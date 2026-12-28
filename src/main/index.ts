@@ -120,7 +120,7 @@ import {
 } from './deep-link'
 import { findKettuDeepLinkInArgv } from '@shared/provider-links'
 import { broadcast, sendCommand } from './events'
-import { fullDiskAccessStatus } from './file-access'
+import { checkFileAccessAfterInstall } from './file-access'
 import { AreaCapture } from './area-capture'
 import { GlobalShortcut, toggleMainWindow } from './global-shortcut'
 import { HostAdmin } from './host-admin'
@@ -495,6 +495,7 @@ async function start(): Promise<void> {
       null,
     (id) => themeFolder.packageRoots?.get(id) ?? pluginThemes.packageRoots?.get(id) ?? null,
   )
+  const previousVersion = appState.get().lastRunVersion
   const start = loginStart(settings.get(), wasOpenedAtLogin)
 
   // The system's languages are read once; macOS and Windows ask for a restart to change them.
@@ -3338,7 +3339,13 @@ async function start(): Promise<void> {
       }).catch(() => log.warn('Could not check for stale crashpad handlers from earlier versions'))
     }
     // Remembers access that works now, so that a later refusal reads as stale.
-    void fullDiskAccessStatus()
+    const checkAccess = () => {
+      void checkFileAccessAfterInstall(window, previousVersion, appState).catch(() =>
+        log.warn('Could not check file access after installation'),
+      )
+    }
+    if (window.isVisible()) checkAccess()
+    else window.once('show', checkAccess)
     scheduleShortcutSync()
     startupGc = scheduleMainStartupGc({ log })
   }

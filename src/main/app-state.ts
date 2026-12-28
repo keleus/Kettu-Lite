@@ -61,6 +61,7 @@ export interface AppState {
   betaPromptSnooze: BetaPromptSnooze | null // beta version whose prompt was snoozed until an active-minute target
   dismissedBrowserExtensionUpdate: string | null // offline browser extension version dismissed locally
   lastSignedOut: PersistedSignedOut | null // last passive account sign-out reason preserved across restarts
+  diskAccessGranted?: boolean
   localStateMoved: boolean // whether the window's local storage is at the app's scheme by now
 }
 
@@ -158,6 +159,7 @@ function parseAppState(raw: unknown): AppState | null {
     betaPromptSnooze = null,
     dismissedBrowserExtensionUpdate = null,
     lastSignedOut = null,
+    diskAccessGranted,
     localStateMoved = false,
   } = raw as Record<string, unknown>
   const optionalString = (value: unknown): value is string | null =>
@@ -191,6 +193,7 @@ function parseAppState(raw: unknown): AppState | null {
     betaPromptSnooze: parseBetaPromptSnooze(betaPromptSnooze),
     dismissedBrowserExtensionUpdate,
     lastSignedOut: parsePersistedSignedOut(lastSignedOut),
+    ...(typeof diskAccessGranted === 'boolean' ? { diskAccessGranted } : {}),
     localStateMoved: localStateMoved === true,
   }
 }
@@ -326,6 +329,7 @@ export class AppStateStore {
       sameBetaPromptSnooze(next.betaPromptSnooze, this.state.betaPromptSnooze) &&
       next.dismissedBrowserExtensionUpdate === this.state.dismissedBrowserExtensionUpdate &&
       samePersistedSignedOut(next.lastSignedOut, this.state.lastSignedOut) &&
+      next.diskAccessGranted === this.state.diskAccessGranted &&
       next.localStateMoved === this.state.localStateMoved
     ) {
       return

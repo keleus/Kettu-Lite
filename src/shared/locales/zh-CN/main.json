@@ -446,6 +446,10 @@
     "notSignedIn": "后台服务没有登录 Kettu 账号。"
   },
   "fileAccess": {
+    "restoreTitle": "检查 Kettu Lite 的文件访问权限",
+    "restoreDetail": "完全磁盘访问权限已关闭。如果此前已授权，请在系统设置中添加或开启 Kettu Lite，然后重新打开应用。也可以在需要时仅授权单个文件。",
+    "settings": "打开系统设置",
+    "later": "稍后",
     "openTitle": "允许 Kettu 读取这个文件",
     "openButton": "允许"
   },

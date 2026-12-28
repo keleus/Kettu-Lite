@@ -25,6 +25,7 @@ import {
 import { probeFullDiskAccess } from '../agent-host/file-access/probe'
 import { startAccessRecovery } from '../agent-host/file-access/start-recovery'
 import { normalizeMacAppPath } from './computer-use'
+import type { AppStateStore } from './app-state'
 import { t } from './i18n'
 
 export const FULL_DISK_ACCESS_PANE =
@@ -38,11 +39,46 @@ export async function openFullDiskAccessSettings(): Promise<void> {
 
 /** Whether a probe found Full Disk Access on earlier in this run. */
 let grantedThisRun = false
+let accessState: AppStateStore | undefined
+
+/** Older builds did not record the grant. Offer help once on an existing profile. */
+export async function checkFileAccessAfterInstall(
+  window: BrowserWindow,
+  previousVersion: string | null,
+  state: AppStateStore,
+): Promise<void> {
+  if (process.platform !== 'darwin') return
+  accessState = state
+  const previous = state.get().diskAccessGranted
+  const status = await fullDiskAccessStatus()
+  if (status !== 'denied' || !app.isPackaged || window.isDestroyed()) return
+  if (previous === false || (previous === undefined && !previousVersion)) {
+    if (previous === undefined) state.update({ diskAccessGranted: false })
+    return
+  }
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'info',
+    message: t('fileAccess.restoreTitle'),
+    detail: t('fileAccess.restoreDetail'),
+    buttons: [t('fileAccess.settings'), t('fileAccess.later')],
+    cancelId: 1,
+    defaultId: 0,
+  })
+  state.update({ diskAccessGranted: false })
+  if (response === 0) {
+    await openFullDiskAccessSettings()
+    window.once('focus', () => void fullDiskAccessStatus().catch(() => {}))
+  }
+}
 
 /** Probes macOS Full Disk Access from a freshly spawned child process. */
 export async function fullDiskAccessStatus(): Promise<FileAccessStatus> {
   const status = await probeFullDiskAccess()
-  if (status === 'granted') grantedThisRun = true
+  if (status === 'granted') {
+    grantedThisRun = true
+    if (accessState && !accessState.get().diskAccessGranted)
+      accessState.update({ diskAccessGranted: true })
+  }
   return status
 }
 

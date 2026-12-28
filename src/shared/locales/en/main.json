@@ -456,6 +456,10 @@
     "notSignedIn": "The daemon is not signed in to a Kettu account."
   },
   "fileAccess": {
+    "restoreTitle": "Review file access for Kettu Lite",
+    "restoreDetail": "Full Disk Access is off. If you previously used it, add or enable Kettu Lite in System Settings, then reopen the app. You can also grant access to individual files when needed.",
+    "settings": "Open System Settings",
+    "later": "Later",
     "openTitle": "Allow Kettu to read this file",
     "openButton": "Allow"
   },
