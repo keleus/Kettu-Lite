@@ -2006,7 +2006,7 @@
     "fromFolder": "从文件夹添加技能…",
     "byHand": "手动填 MCP 服务器…",
     "noMatch": "没有找到「{{query}}」",
-    "marketEmpty": "市场里暂时没有能加的",
+    "marketEmpty": "没有可添加的本地技能或 MCP 服务。",
     "marketFailed": "没能读到市场",
     "retry": "重试",
     "mcpLine": "MCP · {{text}}",

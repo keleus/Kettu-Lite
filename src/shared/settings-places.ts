@@ -16,6 +16,7 @@ export const SETTINGS_SECTIONS = [
   'roles',
   'harnesses',
   'providers',
+  'mcp-skills',
   'memory',
   'workflows',
   'bots',

@@ -11,7 +11,6 @@ import { hasUsableBotSession } from '@renderer/features/bots/bot-tasks'
 import { openBotChat, openSessionHome } from '@renderer/features/bots/open-bot-chat'
 import { runGitMenuAction } from '@renderer/features/git/git-menu'
 import { askRemoveDevice } from '@renderer/features/settings/device-remove'
-import { openMarketplaceLink } from '@renderer/features/marketplace/open-link'
 import { openInboxRequest } from '@renderer/features/inbox/inbox-store'
 import { pickSide } from '@renderer/features/side-window/side-actions'
 import { toggleActiveSidePanel } from '@renderer/features/shell/open-surfaces'
@@ -44,7 +43,6 @@ import { checkForUpdates } from '@renderer/stores/updates'
 import { showZoomHint } from '@renderer/stores/zoom-hint'
 import {
   openBot,
-  openMarketplace,
   openNewSession,
   openProviderSettings,
   openRoutines,
@@ -356,11 +354,11 @@ export function useAppCommands(): void {
           break
         case 'open-marketplace':
           coordinator.cancel()
-          openMarketplace()
+          openSettings('mcp-skills')
           break
         case 'open-marketplace-listing':
           coordinator.cancel()
-          openMarketplaceLink(command.address)
+          openSettings('mcp-skills')
           break
         case 'open-updates':
           coordinator.cancel()

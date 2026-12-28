@@ -2,10 +2,13 @@
 // 由主进程校验、agent-host 工具裁剪与渲染层管理页共享，确保各端规则一致。
 
 /** 支持用户按组开关的 Kettu 内置 MCP 能力组（不含由插件页独立管理的 `plugins`）。 */
+const SESSION_SUBGROUPS = ['delegation', 'sessionManagement', 'decision', 'inbox'] as const
+
 export const KETTU_BUILTIN_GROUPS = [
   'artifacts',
   'genui',
   'sessions',
+  ...SESSION_SUBGROUPS,
   'browser',
   'devices',
   'terminal',
@@ -30,12 +33,19 @@ export const REMOVED_GROUPS: ReadonlySet<string> = new Set([
   'artifacts',
   'memory',
   'computer',
+  'marketplace',
+  'settings',
+  'mcp',
 ])
 
 /** New profiles start with inline visualizations, session coordination and progress. */
 export const LITE_DEFAULT_GROUPS_OFF = KETTU_BUILTIN_GROUPS.filter(
   (group) =>
-    group !== 'sessions' && group !== 'genui' && group !== 'plan' && !REMOVED_GROUPS.has(group),
+    !SESSION_SUBGROUPS.some((id) => id === group) &&
+    group !== 'sessions' &&
+    group !== 'genui' &&
+    group !== 'plan' &&
+    !REMOVED_GROUPS.has(group),
 )
 export const LITE_DEFAULT_TOOLS_OFF = [
   'save_card',
@@ -62,6 +72,10 @@ export const BUILTIN_GROUP_SKILL: Readonly<Partial<Record<KettuBuiltinGroup, str
   artifacts: 'kettu-artifacts',
   genui: 'kettu-genui',
   sessions: 'kettu-sessions',
+  delegation: 'kettu-delegation',
+  sessionManagement: 'kettu-session-management',
+  decision: 'kettu-decision',
+  inbox: 'kettu-inbox',
   workflows: 'kettu-workflows',
   browser: 'kettu-browser',
   devices: 'kettu-devices',
@@ -87,6 +101,20 @@ export const BUILTIN_SKILL_GROUP: Readonly<Record<string, KettuBuiltinGroup>> = 
   'kettu-plugins': 'marketplace',
 }
 
+/** An existing opt-out covers every tool and guide that used to belong to sessions. */
+export function migrateSessionSwitches(settings: {
+  mcp: { kettu: { disabledGroups?: KettuBuiltinGroup[] } }
+  marketplace: { disabledBuiltinSkills?: string[] }
+}): void {
+  const groups = settings.mcp.kettu.disabledGroups
+  const skills = settings.marketplace.disabledBuiltinSkills
+  for (const group of SESSION_SUBGROUPS) {
+    if (groups?.includes('sessions') && !groups.includes(group)) groups.push(group)
+    const skill = BUILTIN_GROUP_SKILL[group]
+    if (skill && skills?.includes('kettu-sessions') && !skills.includes(skill)) skills.push(skill)
+  }
+}
+
 /** The available presets for built-in tools. */
 export type BuiltinMcpPresetId = 'lite' | 'full' | 'coding' | 'minimal'
 
@@ -97,6 +125,7 @@ export const BUILTIN_MCP_PRESETS: Readonly<
   lite: LITE_DEFAULT_GROUPS_OFF,
   full: [],
   coding: [
+    ...SESSION_SUBGROUPS,
     'artifacts',
     'devices',
     'computer',
@@ -111,6 +140,7 @@ export const BUILTIN_MCP_PRESETS: Readonly<
     'workflows',
   ],
   minimal: [
+    ...SESSION_SUBGROUPS,
     'artifacts',
     'genui',
     'sessions',
@@ -264,7 +294,7 @@ export function matchBuiltinPreset(
       !LITE_DEFAULT_TOOLS_OFF.every((name) => tools.has(name))
     )
       return null
-    const groups = new Set(filter?.disabledGroups)
+    const groups = new Set(filter?.disabledGroups?.filter((group) => !REMOVED_GROUPS.has(group)))
     return groups.size === LITE_DEFAULT_GROUPS_OFF.length &&
       LITE_DEFAULT_GROUPS_OFF.every((group) => groups.has(group))
       ? 'lite'

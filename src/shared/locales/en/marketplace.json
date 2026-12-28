@@ -3413,14 +3413,16 @@
     }
   },
   "builtinPage": {
+    "manage": { "mcp": "Manage MCP servers", "skills": "Manage local skills" },
+    "reload": "Reload",
     "presetLabel": "Preset",
-    "localProfile": "Edit builtins.json, mcp.json, instructions.md and skills here. Allowlists and app switches both apply. Restart the host after editing.",
+    "localProfile": "Files here reload automatically. Allowlist and app switches both apply. Reconnect the session for cached instructions, native skills or direct connections.",
     "localSkills": "Additional skills — {{names}}",
     "localServers": "Servers in mcp.json — {{names}}",
     "noBuiltins": "This profile has no optional built-in tools.",
     "gatewayOn": "MCP gateway on. Managed tools load on demand.",
     "gatewayOff": "MCP gateway off. Each server connects separately.",
-    "profileInvalid": "Could not load {{file}}. Built-ins and file-managed servers are disabled until you fix the file and restart.",
+    "profileInvalid": "Cannot read {{file}}. Built-ins, skills and file-managed servers resume automatically after a valid save.",
     "copyPath": "Copy path",
     "presets": {
       "lite": "Lite defaults",
@@ -3468,7 +3470,11 @@
     },
     "openGuide": "View guide",
     "groupNames": {
-      "sessions": "Sessions",
+      "sessions": "Session lookup",
+      "delegation": "Delegation",
+      "sessionManagement": "Session management",
+      "decision": "Visual decisions",
+      "inbox": "Inbox",
       "artifacts": "Artifacts",
       "browser": "Browser",
       "terminal": "Terminal",
@@ -3488,7 +3494,11 @@
       "plugins": "Plugin tools"
     },
     "groupDescriptions": {
-      "sessions": "Split the work with other sessions and agents",
+      "sessions": "Find sessions, hosts and agents or read earlier replies",
+      "delegation": "Start separate work or continue a session",
+      "sessionManagement": "Rename, stop, archive or switch agents",
+      "decision": "Ask for a choice between visual alternatives",
+      "inbox": "Send an important handoff or a decision for later",
       "artifacts": "Show you results as pages, documents, slides and sheets",
       "browser": "Open web pages to check them, click and take screenshots",
       "terminal": "Run commands while you watch",
@@ -3508,7 +3518,7 @@
       "plugins": "What the plugins you installed add"
     },
     "presetLines": {
-      "lite": "Session lookup, collaboration and progress",
+      "lite": "Session lookup, delegation, progress and interactive cards",
       "full": "Every part, for agents that do everything",
       "coding": "What writing and checking code needs",
       "minimal": "The least context, with only the essentials"

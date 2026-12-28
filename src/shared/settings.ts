@@ -550,6 +550,7 @@ export interface SettingsFile {
       off: AgentId[]
       /** 对外开放 Kettu 内置 MCP 给本机其他 Agent 的配置（旧版主机/测试缺省时按默认关闭处理）。 */
       external?: ExternalMcpSettings
+      splitSessions?: true
       disabledGroups?: KettuBuiltinGroup[]
       disabledTools?: string[]
     }
@@ -1606,6 +1607,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     kettu: {
       off: [],
       external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS },
+      splitSessions: true,
       disabledGroups: [...LITE_DEFAULT_GROUPS_OFF],
       disabledTools: [...LITE_DEFAULT_TOOLS_OFF],
     },

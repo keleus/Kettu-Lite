@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import {
   BotIcon,
+  PlugSocketIcon,
   ComputerPhoneSyncIcon,
   ComputerTerminal01Icon,
   HardDriveIcon,
@@ -8,6 +9,7 @@ import {
   SquareLock02Icon,
   WorkflowSquare03Icon,
 } from '@hugeicons/core-free-icons'
+import { lazyPart } from '@renderer/components/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { useCloudOff } from '@renderer/lib/cloud'
@@ -44,6 +46,8 @@ import { useSshServersSection } from './ssh-servers/ssh-servers-section'
 import { useSyncSection } from './sync-section-def'
 import { BotMcpToolGrants } from './bot-mcp-tools'
 import { useSystemPermissionsSection } from './system-permissions-section'
+
+const McpSkills = lazyPart(() => import('./mcp-skills'))
 
 /** The rows with these ids, in this order. */
 function take(section: SectionDef | null | undefined, ids: readonly string[]): RowDef[] {
@@ -422,7 +426,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         ...(cloudOff ? [] : without(account, ['storage'])),
         ...(cloudOff ? [] : under(storageGroup, take(account, ['storage']))),
         ...(cloudOff ? [] : edge(account, 'footer')),
-        ...take(general, ['cloud', 'marketplace-catalog', 'other-connections']),
+        ...take(general, ['cloud', 'other-connections']),
         ...(showSync
           ? [
               linkRow(
@@ -696,6 +700,14 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         roles,
         harnesses,
         providers,
+        {
+          id: 'mcp-skills' as const,
+          title: t('sections.mcp-skills'),
+          description: t('pages.mcp-skills'),
+          icon: PlugSocketIcon,
+          rows: [],
+          footer: <McpSkills />,
+        },
         workflowsPage,
         botsPage,
         devtoolsPage,

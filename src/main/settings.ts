@@ -555,7 +555,8 @@ export class SettingsStore {
     const kettu = settings.mcp.kettu
     const previousGroups = KETTU_BUILTIN_GROUPS.filter(
       (group) =>
-        group === 'computer' || group === 'genui' || LITE_DEFAULT_GROUPS_OFF.includes(group),
+        ['computer', 'genui', 'marketplace', 'settings', 'mcp'].includes(group) ||
+        LITE_DEFAULT_GROUPS_OFF.includes(group),
     )
     const migratedLite =
       JSON.stringify(kettu.disabledGroups) === JSON.stringify(previousGroups) &&

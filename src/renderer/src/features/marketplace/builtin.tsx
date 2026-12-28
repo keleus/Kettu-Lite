@@ -56,6 +56,7 @@ import { useHostScope } from '@renderer/stores/host-scope'
 import { openMarketplace, setMarketplaceSubtab } from '@renderer/stores/view'
 import {
   applyBuiltinMcpPreset,
+  setBuiltinSkillOn,
   setBuiltinMcpGroupOn,
   setBuiltinMcpToolOn,
   useBuiltinFocus,
@@ -82,6 +83,10 @@ import { builtinSkillItemKey } from './model'
 
 const GROUP_ICONS: Record<McpToolGroup, IconSvgElement> = {
   sessions: Message01Icon,
+  delegation: ArtificialIntelligence04Icon,
+  sessionManagement: Settings02Icon,
+  decision: Note01Icon,
+  inbox: Message01Icon,
   artifacts: File02Icon,
   browser: BrowserIcon,
   terminal: ComputerTerminal01Icon,
@@ -140,7 +145,17 @@ function useParts() {
       own.push({ tool, off, bytes: toolBytes(tool) })
       byId.set(tool.group, own)
     }
-    return BUILTIN_GROUP_DISPLAY_ORDER.flatMap((id): Part[] => {
+    const first: McpToolGroup[] = [
+      'sessions',
+      'delegation',
+      'plan',
+      'genui',
+      'sessionManagement',
+      'decision',
+      'inbox',
+    ]
+    const order = [...new Set([...first, ...BUILTIN_GROUP_DISPLAY_ORDER])]
+    return order.flatMap((id): Part[] => {
       const tools = byId.get(id)
       return tools ? [{ id, tools }] : []
     })
@@ -185,6 +200,17 @@ export function BuiltInPage() {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
   const { parts, running, preset, external, cli, lite } = useParts()
+  const reading = scope.useMcpStore((s) => s.reading)
+  const error = scope.useMcpStore((s) => s.error)
+  if (error)
+    return (
+      <div role="alert" className="mkt-built-head">
+        <p className="mkt-note">{error}</p>
+        <MarketButton onClick={() => void scope.useMcpStore.getState().load()}>
+          {t('mcp.retry')}
+        </MarketButton>
+      </div>
+    )
   if (!parts) return <RowBones rows={BUILTIN_GROUPS_FIRST} />
   const groups = new Set<KettuBuiltinGroup>(
     parts.flatMap(({ id }) => (id === 'plugins' ? [] : [id])),
@@ -256,12 +282,21 @@ export function BuiltInPage() {
               </p>
             )}
           </div>
-          <MarketButton
-            look="quiet"
-            onClick={() => copyWithToast(lite.directory, t('builtin.external.copied'))}
-          >
-            {t('builtinPage.copyPath')}
-          </MarketButton>
+          <div className="flex shrink-0 flex-col gap-1">
+            <MarketButton
+              data-profile-reload=""
+              busy={reading}
+              onClick={() => void scope.useMcpStore.getState().reload()}
+            >
+              {t('builtinPage.reload')}
+            </MarketButton>
+            <MarketButton
+              look="quiet"
+              onClick={() => copyWithToast(lite.directory, t('builtin.external.copied'))}
+            >
+              {t('builtinPage.copyPath')}
+            </MarketButton>
+          </div>
         </div>
       )}
       {lite?.configuredServers?.length ? (
@@ -416,6 +451,9 @@ function PartRow({
   const title = t(`builtinPage.groupNames.${id}`)
   const line = t(`builtinPage.groupDescriptions.${id}`)
   const guide = own ? BUILTIN_GROUP_SKILL[id] : undefined
+  const skill = scope.useMarketplaceStore((s) =>
+    s.builtinSkills?.find((item) => item.name === guide),
+  )
   const note =
     id === 'workflows'
       ? t('builtin.runtimeNote.workflows')
@@ -462,17 +500,35 @@ function PartRow({
             {on > 0 &&
               sentenceGap() +
                 t('market.installed.partTokens', { tokens: size(tools.filter((x) => !x.off)) })}
-            {guide && (
+            {skill && guide && (
               <button
                 type="button"
                 onClick={() =>
-                  openMarketplace({ item: builtinSkillItemKey(guide), tab: 'installed' })
+                  openMarketplace({
+                    item: builtinSkillItemKey(guide),
+                    tab: 'installed',
+                    hostId: scope.hostId,
+                  })
                 }
               >
                 {t('builtinPage.openGuide')}
               </button>
             )}
           </p>
+          {skill && (
+            <div className="mkt-tool">
+              <div>
+                <code>{skill.name}</code>
+                <small>{skill.description}</small>
+              </div>
+              <SettingSwitch
+                label={skill.name}
+                checked={skill.enabled}
+                disabled={skill.disabledByGroup}
+                onChange={(next) => void setBuiltinSkillOn(scope, skill.name, next)}
+              />
+            </div>
+          )}
           {tools.map(({ tool, off, bytes }) => (
             <div key={tool.name} className="mkt-tool" data-off={off ? '' : undefined}>
               <div>

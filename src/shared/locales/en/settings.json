@@ -7,6 +7,7 @@
     "openOptions": "Choose {{label}}"
   },
   "sections": {
+    "mcp-skills": "MCP & skills",
     "general": "General",
     "conversation": "Conversation",
     "appearance": "Appearance",
@@ -25,7 +26,7 @@
     "artifacts": "Artifacts",
     "sharing": "Sharing",
     "remote": "Remote control",
-    "marketplace": "Marketplace",
+    "marketplace": "MCP & skills",
     "browser": "Browser",
     "harnesses": "Harnesses",
     "providers": "Model providers",
@@ -823,7 +824,7 @@
       "overview": "Inbox",
       "artifacts": "Artifacts",
       "routines": "Routines",
-      "marketplace": "Marketplace",
+      "marketplace": "MCP & skills",
       "usage": "Usage",
       "remoteDesktop": "Remote Desktop",
       "description": "Listed in the sidebar. Hidden, it still opens from Search.",
@@ -3010,6 +3011,7 @@
     }
   },
   "pages": {
+    "mcp-skills": "Manage local servers, tools and on-demand skills for your agents.",
     "general": "Interface language, how Kettu starts, and window behavior.",
     "conversation": "The composer, how messages show, session titles, the board and questions.",
     "conversation_web": "Composer, message display, titles, board, and questions; host options apply to {{host}}.",
@@ -6702,7 +6704,7 @@
       "pluginBackendInstalledDesc_one": "1 storage backend plugin is installed. Choose it to set up end-to-end encrypted sync.",
       "pluginBackendInstalledDesc_other": "{{count}} storage backend plugins are installed. Choose one to set up end-to-end encrypted sync.",
       "selectPluginBackend": "Select plugin backend",
-      "openMarketplace": "View in Marketplace",
+      "openMarketplace": "Open MCP & skills",
       "useOwnRelayNamed": "Use {{relay}} for sync"
     },
     "dialogs": {

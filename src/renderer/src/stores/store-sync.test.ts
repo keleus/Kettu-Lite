@@ -31673,8 +31673,11 @@ describe('renderer store async synchronization races', { timeout: 20_000 }, () =
         vi.fn().mockResolvedValue({}),
       )
 
-      // checkAllUpdates kicks off usage1 and installed1; newer reads resolve first.
-      const pendingAll = store.getState().checkAllUpdates()
+      // The local update check no longer reads the community catalog.
+      const pendingAll = Promise.all([
+        store.getState().checkAllUpdates(),
+        store.getState().loadCommunityInstalled(true),
+      ])
       const pendingUsage2 = store.getState().loadSkillUsage()
       const pendingInstalled2 = store.getState().loadCommunityInstalled(true)
 

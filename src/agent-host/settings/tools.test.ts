@@ -327,10 +327,10 @@ describe('dedicated global Updates settings section', () => {
   })
 })
 
-describe('25-entry Settings nav regrouping, aliases, and zh-CN section labels (#8599, #8602)', () => {
+describe('26-entry Settings nav regrouping, aliases, and zh-CN section labels (#8599, #8602)', () => {
   const caller = { sessionId: 's1', agentId: 'codex' as const, project: '/project' }
 
-  it('lists the exact 25 sections in three blocks and keeps every alias working', () => {
+  it('lists the exact 26 sections in three blocks and keeps every alias working', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'appearance',
@@ -345,6 +345,7 @@ describe('25-entry Settings nav regrouping, aliases, and zh-CN section labels (#
       'roles',
       'harnesses',
       'providers',
+      'mcp-skills',
       'memory',
       'workflows',
       'bots',
@@ -358,7 +359,7 @@ describe('25-entry Settings nav regrouping, aliases, and zh-CN section labels (#
       'updates',
       'about',
     ])
-    expect(SETTINGS_SECTIONS).toHaveLength(25)
+    expect(SETTINGS_SECTIONS).toHaveLength(26)
 
     expect(Object.hasOwn(SETTINGS_PARTS, 'hosts')).toBe(false)
     expect(Object.hasOwn(SETTINGS_PARTS, 'ssh-servers')).toBe(false)
@@ -844,9 +845,9 @@ describe('SettingsTools for a plugin, which asks nobody', () => {
       expect(failed, id).toBe(true)
       expect(text, id).toContain('closed to plugins: it is the user’s own answer')
     }
-    // The Marketplace's catalog, which says what is recalled, has a row while the cloud is off.
+    // Lite has no catalog setting, even with cloud services off.
     const { text } = await setup(false).change('general.marketplace-catalog', false)
-    expect(text).toContain('closed to plugins')
+    expect(text).toContain('no such setting')
     // One closed row keeps the others of the call from changing.
     const both = await setup().tools.call(plugin, CHANGE_SETTINGS, {
       changes: [

@@ -117,10 +117,14 @@ export const PLUGIN_TOOL_GROUPS = {
       'marketplace_delete',
     ]),
   },
-  sessions: {
-    ...each({ permission: 'sessions.start' }, ['list_targets', 'list_agents', 'start_session']),
+  delegation: {
+    start_session: { permission: 'sessions.start' },
+    send_message: { permission: 'sessions.control' },
+  },
+  decision: { all: IN_SESSION },
+  inbox: { all: IN_SESSION },
+  sessionManagement: {
     ...each({ permission: 'sessions.control' }, [
-      'send_message',
       'stop_session',
       'rename_session',
       'archive_session',
@@ -129,10 +133,12 @@ export const PLUGIN_TOOL_GROUPS = {
       'mark_session_read',
       'switch_session_agent',
     ]),
+  },
+  sessions: {
+    ...each({ permission: 'sessions.start' }, ['list_targets', 'list_agents']),
     // What was said in a session is behind the permission to read it, whoever asks.
     list_sessions: { permission: 'sessions.summary' },
     ...each({ permission: 'sessions.content' }, ['get_session', 'read_session_history']),
-    ...each(IN_SESSION, ['request_decision', 'post_inbox']),
     request_file_access: { closed: 'trust' },
     ...each(AGENT, [
       'set_session_visibility',

@@ -575,6 +575,11 @@ export function hostScopeEvent(hostId: string, event: HostEvent | HostAdminEvent
     case 'market.pluginProgress':
       pluginProgressed(event, other.scope.useMarketplaceStore)
       break
+    case 'mcp.profileChanged':
+      if (other.scope.useMcpStore.getState().status) void other.scope.useMcpStore.getState().load()
+      if (other.scope.useMarketplaceStore.getState().builtinSkills)
+        void other.scope.useMarketplaceStore.getState().loadBuiltinSkills()
+      break
     case 'market.skillTerminalChanged':
       if (other.scope.useMarketplaceStore.getState().skillTerminal)
         void other.scope.useMarketplaceStore.getState().loadSkillTerminal()

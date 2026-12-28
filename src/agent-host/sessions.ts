@@ -12681,13 +12681,6 @@ export class SessionManager {
     aside: boolean,
   ): Promise<McpServer[]> {
     if (!this.deps.mcp || !runtime) return []
-    const live = this.live.get(sessionId)
-    if (live && !aside) {
-      live.libraryPrint = this.deps.mcp.libraryPrint?.(record)
-      live.extensionPrint = this.deps.mcp.extensionPrint?.(record)
-      if (live.thread.session.mcpChanged?.length) this.update(live, { mcpChanged: [] })
-      this.libraryChanges.clearHint(live)
-    }
     const servers = await this.deps.mcp.library(
       sessionId,
       record,
@@ -12702,6 +12695,13 @@ export class SessionManager {
         if (entry) entry.replaces = names
       },
     )
+    const live = this.live.get(sessionId)
+    if (live && !aside) {
+      live.libraryPrint = this.deps.mcp.libraryPrint?.(record)
+      live.extensionPrint = this.deps.mcp.extensionPrint?.(record)
+      if (live.thread.session.mcpChanged?.length) this.update(live, { mcpChanged: [] })
+      this.libraryChanges.clearHint(live)
+    }
     // Remembered while they are in the library, to count what a restart takes away.
     this.deps.mcp.toolNames?.(sessionId)
     return servers

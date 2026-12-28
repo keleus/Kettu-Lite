@@ -2716,7 +2716,15 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
         report: async () => ({ content: [{ type: 'text', text: 'reported' }] }),
         pick: async () => ({ content: [{ type: 'text', text: 'picked' }] }),
       },
-      builtinFilter: () => ({ disabledGroups: ['workflows', 'bots', 'sessions'] as const }),
+      builtinFilter: () => ({
+        disabledGroups: [
+          'workflows',
+          'bots',
+          'sessions',
+          'delegation',
+          'sessionManagement',
+        ] as const,
+      }),
     } as unknown as ArtifactServiceDeps
     const service = new ArtifactService(deps)
     services.push(service)

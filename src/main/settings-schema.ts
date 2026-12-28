@@ -9,6 +9,7 @@ import { isPrereleaseVersion } from '@shared/updates'
 import { startingAgent } from '@shared/agent-availability'
 import { join } from 'node:path'
 import {
+  migrateSessionSwitches,
   isKettuBuiltinGroup,
   KETTU_BUILTIN_GROUPS,
   type KettuBuiltinGroup,
@@ -3560,6 +3561,8 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
   if (raw.marketplace !== undefined) {
     settings.marketplace = readMarketplace(raw.marketplace, problems)
   }
+  const original = isRecord(raw.mcp) && isRecord(raw.mcp.kettu) ? raw.mcp.kettu : {}
+  if (original.splitSessions !== true) migrateSessionSwitches(settings)
   if (raw.disabledAgents !== undefined) {
     if (!Array.isArray(raw.disabledAgents)) problems.push('"disabledAgents" must be an array')
     else settings.disabledAgents = readAgentIds(raw.disabledAgents)
@@ -3984,6 +3987,7 @@ function readMcp(raw: Record<string, unknown>): SettingsFile['mcp'] {
     kettu: {
       off,
       external,
+      splitSessions: true,
       disabledGroups: Array.isArray(kettu.disabledGroups)
         ? disabledGroups
         : [...(DEFAULT_SETTINGS.mcp.kettu.disabledGroups ?? [])],

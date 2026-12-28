@@ -29,10 +29,10 @@ The `lite-signing` environment on `main` holds the Ed25519 release key and fixed
 
 ## Defaults
 
-- New profiles start with session collaboration, progress and essential protocol tools. Stop, archive, rename, inbox and other session management actions start off. Use Marketplace → Installed → Built-in to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
-- No default instructions prescribe reply formatting, reviews, recurring plan updates or suggested next messages. Reply cards are on request. Markdown, charts and file previews still work. Enable GenUI for interactive tools. Trust boundaries for session data, roles and credentials still apply.
+- New profiles start with session lookup, delegation, progress, on-demand visuals and essential protocol tools. Session management, decisions and inbox actions start off. Each group has its own tool switches and can have a separate guide. Use Settings → MCP & skills to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
+- No default instructions prescribe reply formatting, reviews, recurring plan updates or suggested next messages. Reply cards are on request. Markdown, charts and file previews still work. Turn off GenUI to omit its tools and guide. Trust boundaries for session data, roles and credentials still apply.
 - The desktop and host disable the integrated browser, artifacts, publishing and built-in memory. Web links open in the system browser. Historical data and protocol IDs remain intact. Legacy links cannot reopen these features. Workflows that require an artifact deliverable should use ordinary files and text reports.
-- Add skills and MCP servers through Marketplace or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
+- Add skills and MCP servers through Settings → MCP & skills or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
 
 ## One MCP gateway
 
@@ -49,26 +49,26 @@ The names `docs` and `search` are examples. Discovery is available when the gate
 
 ## Manage skills and tools with files
 
-Copy the host's configuration path from Marketplace → Installed → Built-in. The default is `lite/` inside the app data directory. A missing default folder uses Lite defaults. Alternatively, set `KETTU_LITE_CONFIG_DIR` to an existing absolute directory before starting the host. Configuration is per host. Lite only reads the chosen directory. Restart that host and start a new session after edits.
+Copy the host's configuration path from Settings → MCP & skills. The default is `lite/` inside the app data directory. A missing default folder uses Lite defaults. Alternatively, set `KETTU_LITE_CONFIG_DIR` to an existing absolute directory before starting the host. Configuration is per host. Lite only reads the chosen directory. Changes reload automatically. Use **Reload** to apply them immediately. Existing gateway sessions pick up added, changed and removed servers without a host restart. Reconnect the session if you change the connection mode or the agent caches instructions, native skills or the tool list.
 
 - `builtins.json` is optional. See the [minimal example](./examples/lite/builtins.json). `gateway` controls routing for managed services. The `tools` and `skills` allowlists restrict built-in names. Omit either to follow the application switches, or use an empty array to disable that category. An allowlist cannot enable removed or disabled capabilities. Turning off a group disables its linked skill. Use `{"tools":[],"skills":[],"gateway":true}` for external MCP only.
 - Use `descriptions` for per-tool text overrides of up to 2048 characters each. Permissions and parameter schemas stay the same. Optional `instructions.md` contains your own additional instructions. The default adds none.
 - Replace a built-in skill with `skills/<built-in-name>/SKILL.md`. Include a YAML header and body as in the [session example](./examples/lite/skills/kettu-sessions/SKILL.md). Agents supporting skill directories read generated copies. Other agents can read the same body with `read_kettu_guide`. Include `read_kettu_guide`, `list_skills` and `read_skill` in a custom allowlist when needed.
-- Add `"extraSkills": ["project-notes"]` to `builtins.json` to enable the [custom example](./examples/lite/skills/project-notes/SKILL.md). Each entry loads `skills/<name>/SKILL.md` for sessions using Kettu MCP. You can specify up to 128 single-file skills, including with `"skills": []`. Agents reading them via tools need `list_skills` and `read_skill`. A Marketplace skill with the same name takes precedence. Use the Marketplace or native agent directories for multi-file skills, scripts or agent-specific assignment.
-- Use UTF-8. Limits are 64 KiB each for `builtins.json` and each `SKILL.md`, 16 KiB for `instructions.md`, and 256 KiB for `mcp.json`. Invalid configuration, unknown names, symlinks outside the directory or unreadable files disable built-ins, additional skills and file-managed services. The page identifies the failing file. Correct it and restart.
+- Add `"extraSkills": ["project-notes"]` to `builtins.json` to enable the [custom example](./examples/lite/skills/project-notes/SKILL.md). Each entry loads `skills/<name>/SKILL.md` for sessions using Kettu MCP. You can specify up to 128 single-file skills, including with `"skills": []`. Agents reading them via tools need `list_skills` and `read_skill`. An installed skill with the same name takes precedence. Use local installation or native agent directories for multi-file skills, scripts or agent-specific assignment.
+- Use UTF-8. Limits are 64 KiB each for `builtins.json` and each `SKILL.md`, 16 KiB for `instructions.md`, and 256 KiB for `mcp.json`. Invalid configuration, unknown names, symlinks outside the directory or unreadable files disable built-ins, additional skills and file-managed services. The page identifies the failing file. Fix the file to restore service automatically.
 
 ### Manage external MCP servers on the host
 
-Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Both examples are disabled. Replace the endpoint or command, remove the corresponding `disabled` flag and restart. The file can run local commands, so only use trusted directories and services. It stays read-only and local to this host, outside Marketplace sync.
+Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Both examples are disabled. Replace the endpoint or command, remove the corresponding `disabled` flag and save. The file can run local commands, so only use trusted directories and services. It stays read-only and local to this host, outside sync.
 
-- Put each server under `mcpServers`. Use up to 48 lowercase letters, digits, hyphens and underscores, starting with a letter or digit. The name `kettu` is reserved. Marketplace entries with the same name or endpoint take precedence, including disabled ones.
-- Use `url` and optional `headers` for remote services, with `"type": "sse"` for SSE. Local commands take `command`, `args` and optional `env`. Reference credentials through environment variables, such as `"Authorization": "Bearer ${NOTES_TOKEN}"`. Use the Marketplace for OAuth sign-in.
+- Put each server under `mcpServers`. Use up to 48 lowercase letters, digits, hyphens and underscores, starting with a letter or digit. The name `kettu` is reserved. Local library entries with the same name or endpoint take precedence, including disabled ones.
+- Use `url` and optional `headers` for remote services, with `"type": "sse"` for SSE. Local commands take `command`, `args` and optional `env`. Reference credentials through environment variables, such as `"Authorization": "Bearer ${NOTES_TOKEN}"`. Use a locally installed server for OAuth sign-in.
 - Optional arrays `agents`, `projects` and `toolsOff` restrict agent IDs, limit access to absolute project paths and turn off named tools. Omit them to use normal assignments. A broad search can start multiple servers. Use an empty query to list just their names, or add `server` to target one.
-- Review changed tool definitions for file-managed or project servers in the MCP list in the session’s usage popover. For file-managed servers, you can also review them under Marketplace → Installed → Built-in. Affected tools remain on hold until you accept their changes.
+- Review changed tool definitions for file-managed or project servers in the MCP list in the session’s usage popover. For file-managed servers, you can also review them under Settings → MCP & skills. Affected tools remain on hold until you accept their changes.
 
 ## Workflows and extensions
 
-### Workflows & Marketplace
+### Workflows
 
 <table>
   <tr>
@@ -80,15 +80,6 @@ Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Bo
       <br><br>
       <b>Visual Workflows, Routines &amp; Usage</b><br>
       Orchestrate multi-agent flowcharts with human review gates, schedule recurring <b>Routines</b>, and track live plan rate-limit rings on <b>Usage</b>.
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./assets/marketplace-dark.webp">
-        <img src="./assets/marketplace-light.webp" width="100%" alt="Kettu Marketplace showing official plugins, skills, MCP servers, and workflows">
-      </picture>
-      <br><br>
-      <b>Universal Marketplace &amp; Bots</b><br>
-      Install sandboxed plugins (Linear, Feishu/Lark, Sentry, GitHub), skills, workflows, one-click OAuth MCP servers, and chat-channel <b>Bots</b> once — shared across all your agents.
     </td>
   </tr>
 </table>
@@ -146,8 +137,6 @@ Missing an agent you use? [Request it in an issue](https://github.com/KettuAI/Ke
 | [**KettuAI/android**](https://github.com/KettuAI/android)     | Native Kotlin & Jetpack Compose app for Android (Android 8.0+)                   |
 | [**KettuAI/harmonyos**](https://github.com/KettuAI/harmonyos) | Community-driven native ArkTS & ArkUI app for HarmonyOS NEXT (API 23+)           |
 | [**KettuAI/relay**](https://github.com/KettuAI/relay)         | Lightweight Go self-hosted relay server (`kettu-relay`) for E2E encrypted remote |
-| [**KettuAI/plugins**](https://github.com/KettuAI/plugins)     | Official sandboxed plugins for the Kettu Marketplace (`@kettu-labs`)             |
-| [**KettuAI/workflows**](https://github.com/KettuAI/workflows) | Official multi-agent workflow definitions for the Kettu Marketplace              |
 | [**KettuAI/themes**](https://github.com/KettuAI/themes)       | Community and official color themes catalog                                      |
 
 ## Contributors

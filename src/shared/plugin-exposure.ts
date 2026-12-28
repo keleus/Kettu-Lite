@@ -192,6 +192,7 @@ export const HOST_METHODS_OPEN = {
   ],
   'extensions.register': [
     'mcp.retry',
+    'mcp.reload',
     'market.importMcp',
     'market.mcpTerminalPlan',
     'market.mcpTerminalOn',

@@ -137,6 +137,7 @@ export function marketValidators(
   return {
     'mcp.status': none,
     'mcp.retry': none,
+    'mcp.reload': none,
     'mcp.rotateExternalToken': none,
     'market.catalog': marketRead,
     'market.search': (params) => {

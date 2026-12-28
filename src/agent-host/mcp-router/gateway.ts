@@ -36,15 +36,31 @@ const message = (text: string, failed = false): CallToolResult => ({
 export class GatewayRoutes {
   private readonly bySession = new Map<string, Assignment>()
 
+  private readonly refreshers = new Map<string, () => void>()
+
+  watch(id: string, refresh: () => void): void {
+    this.refreshers.set(id, refresh)
+  }
+
+  refresh(): void {
+    for (const [id, refresh] of this.refreshers) {
+      // Invalidate even in-flight lookups before resolving the new list.
+      this.bySession.delete(id)
+      refresh()
+    }
+  }
+
   get active(): boolean {
     return this.bySession.size > 0
   }
 
   reset(): void {
+    this.refreshers.clear()
     this.bySession.clear()
   }
 
   clear(sessionId: string): boolean {
+    this.refreshers.delete(sessionId)
     return this.bySession.delete(sessionId)
   }
 

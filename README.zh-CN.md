@@ -29,10 +29,10 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 
 ## 默认行为
 
-- 新配置只启用会话协作和进度计划组，保留必要的协议工具。会话管理中的停止、归档、重命名、收件箱等操作默认关闭。到「市场 → 已安装 → 内置」调整开关或选择「Lite 默认」恢复。已有明确设置会保留。
-- 默认不追加汇报格式、自动审查、定期更新计划或下一条消息建议。卡片按需展示，Markdown、图表及普通文件预览仍可用。需要交互工具可单独开启 GenUI。会话来源、角色及凭据的安全边界仍然有效。
+- 新配置启用会话查询、任务委派、进度计划和按需可视化，保留必要的协议工具。会话管理、决策、收件箱操作默认关闭。可按组调整工具，也可单独关闭关联技能。到「设置 → MCP 与技能」调整开关或选择「Lite 默认」恢复。已有明确设置会保留。
+- 默认不追加汇报格式、自动审查、定期更新计划或下一条消息建议。卡片按需展示，Markdown、图表及普通文件预览仍可用。关闭 GenUI 可停用相关工具与技能。会话来源、角色及凭据的安全边界仍然有效。
 - 桌面和主机停用内置浏览器、产物、发布和内置记忆。网页链接交给系统浏览器。历史数据与协议标识保留，旧记录中的相关入口不会打开原有功能。依赖产物作为输出的旧工作流需要改用普通文件和文本报告。
-- 可在市场添加自己的技能和 MCP 服务，或直接使用 Agent 的原生配置。需要跨会话记忆时，给对应 Agent 启用外部记忆技能或服务。
+- 可在「设置 → MCP 与技能」添加自己的技能和 MCP 服务，或直接使用 Agent 的原生配置。需要跨会话记忆时，给对应 Agent 启用外部记忆技能或服务。
 
 ## 统一 MCP 网关
 
@@ -49,26 +49,26 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 
 ## 用文件管理技能和工具
 
-在「市场 → 已安装 → 内置」复制当前主机的配置路径。默认是应用数据目录下的 `lite/`，目录不存在时使用 Lite 默认值。也可在启动主机前将 `KETTU_LITE_CONFIG_DIR` 设为已存在目录的绝对路径。每台主机单独配置，只从指定目录读取。修改后重启对应主机，并创建新会话。
+在「设置 → MCP 与技能」复制当前主机的配置路径。默认是应用数据目录下的 `lite/`，目录不存在时使用 Lite 默认值。也可在启动主机前将 `KETTU_LITE_CONFIG_DIR` 设为已存在目录的绝对路径。每台主机单独配置，只从指定目录读取。保存后自动加载，也可点击「重新加载」立即应用。通过网关连接的会话支持直接增删或修改服务，无需重启主机。切换连接模式，或 Agent 缓存了指令、原生技能或工具列表时，可能需要重连会话。
 
 - `builtins.json` 可选。参考[最小示例](./examples/lite/builtins.json)。`gateway` 控制托管服务的路由。`tools`、`skills` 是内置名称白名单，省略该字段时沿用应用开关，空数组关闭该类。白名单只收窄权限，无法恢复已移除功能。关闭整组时对应技能也停用。要仅保留外部 MCP，可以使用 `{"tools":[],"skills":[],"gateway":true}`。
 - `descriptions` 可按工具名覆盖说明，每条最多 2048 个字符，参数格式和权限不变。`instructions.md` 可选，存放自行编写的全局补充说明。默认不添加。
 - `skills/<内置技能名>/SKILL.md` 可替换同名内置技能。文件包含 YAML 头部和正文，参见[会话技能示例](./examples/lite/skills/kettu-sessions/SKILL.md)。支持技能目录的 Agent 读取生成的副本，其他 Agent 可通过 `read_kettu_guide` 获取相同正文。自定义白名单时记得保留所需的 `read_kettu_guide`、`list_skills` 和 `read_skill`。
-- 在 `builtins.json` 中加入 `"extraSkills": ["project-notes"]` 可加载[自定义技能](./examples/lite/skills/project-notes/SKILL.md)。每个名称对应 `skills/<名称>/SKILL.md`，支持最多 128 个单文件技能。即使 `"skills": []` 也可单独启用。它们对启用 Kettu MCP 的会话可用，使用工具读取技能时还需允许 `list_skills` 和 `read_skill`。市场中的同名技能优先。多文件技能、脚本和按 Agent 分配的技能可通过市场或 Agent 自己的技能目录管理。
-- 所有文件使用 UTF-8。`builtins.json` 和每个 `SKILL.md` 的上限各为 64 KiB，`instructions.md` 为 16 KiB，`mcp.json` 为 256 KiB。配置格式错误、名称无效、软链接越界或文件不可读时，主机会停用内置工具、技能及通过这些文件管理的服务，在管理页标出问题文件。修正后重启即可。
+- 在 `builtins.json` 中加入 `"extraSkills": ["project-notes"]` 可加载[自定义技能](./examples/lite/skills/project-notes/SKILL.md)。每个名称对应 `skills/<名称>/SKILL.md`，支持最多 128 个单文件技能。即使 `"skills": []` 也可单独启用。它们对启用 Kettu MCP 的会话可用，使用工具读取技能时还需允许 `list_skills` 和 `read_skill`。本地已安装的同名技能优先。多文件技能、脚本和按 Agent 分配的技能可通过本地安装或 Agent 自己的技能目录管理。
+- 所有文件使用 UTF-8。`builtins.json` 和每个 `SKILL.md` 的上限各为 64 KiB，`instructions.md` 为 16 KiB，`mcp.json` 为 256 KiB。配置格式错误、名称无效、软链接越界或文件不可读时，主机会停用内置工具、技能及通过这些文件管理的服务，在管理页标出问题文件。修正后自动恢复。
 
 ### 在主机上管理外部 MCP
 
-将 [mcp.json 示例](./examples/lite/mcp.json) 放到同一配置目录。示例默认停用。替换服务地址或命令并移除对应的 `disabled` 后重启。配置可以执行本机命令，只使用受信任的目录和服务。该文件由主机只读加载，不会写入市场或同步给其他主机。
+将 [mcp.json 示例](./examples/lite/mcp.json) 放到同一配置目录。示例默认停用。替换服务地址或命令并移除对应的 `disabled` 后保存。配置可以执行本机命令，只使用受信任的目录和服务。该文件由主机只读加载，不会同步给其他主机。
 
-- 在 `mcpServers` 下给每个服务取名，可用小写字母、数字、连字符和下划线，首字符为字母或数字，最长 48 个字符。`kettu` 为保留名称。市场中同名或同一端点的规则优先，包括已关闭的条目。
-- 远程服务使用 `url` 和可选的 `headers`，SSE 可设置 `"type": "sse"`。本地服务使用 `command`、`args` 和可选的 `env`。凭据请使用环境变量引用，例如 `"Authorization": "Bearer ${NOTES_TOKEN}"`。需要 OAuth 登录时在市场连接。
+- 在 `mcpServers` 下给每个服务取名，可用小写字母、数字、连字符和下划线，首字符为字母或数字，最长 48 个字符。`kettu` 为保留名称。本地已安装的同名或同一端点的规则优先，包括已关闭的条目。
+- 远程服务使用 `url` 和可选的 `headers`，SSE 可设置 `"type": "sse"`。本地服务使用 `command`、`args` 和可选的 `env`。凭据请使用环境变量引用，例如 `"Authorization": "Bearer ${NOTES_TOKEN}"`。需要 OAuth 登录时通过本地安装的服务连接。
 - 可用 `agents` 限定 Agent ID、`projects` 限定项目绝对路径、`toolsOff` 禁用指定工具。三个字段都是数组，省略时沿用正常分配且不额外限制。跨服务搜索可能启动多个服务。只想查看服务目录时用空查询，查具体工具时带上 `server`。
-- 文件配置和项目服务的工具定义发生变化时，先在会话输入框的用量面板中打开 MCP 列表，查看变更并确认后才能调用受影响的工具。文件配置的服务也可在「市场 → 已安装 → 内置」审核。
+- 文件配置和项目服务的工具定义发生变化时，先在会话输入框的用量面板中打开 MCP 列表，查看变更并确认后才能调用受影响的工具。文件配置的服务也可在「设置 → MCP 与技能」审核。
 
 ## 工作流与扩展
 
-### 工作流与插件市场
+### 工作流
 
 <table>
   <tr>
@@ -80,15 +80,6 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
       <br><br>
       <b>可视化工作流、定时任务与用量</b><br>
       用流程图编排异构 Agent 流水线并设人工把关节点；用 <b>Routines</b> 定时巡检，在 <b>Usage</b> 实时查看各账号套餐额度圆环与费用。
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./assets/marketplace-dark.webp">
-        <img src="./assets/marketplace-light.webp" width="100%" alt="Kettu Marketplace 插件市场：展示官方插件、Skills、MCP 服务器与工作流">
-      </picture>
-      <br><br>
-      <b>跨 Agent 插件市场与 Bots</b><br>
-      一次安装沙箱插件（Linear、飞书 / Lark、Sentry、GitHub）、Skills、工作流、一键 OAuth MCP 与聊天频道 <b>Bots</b>，全部 Agent 通用共享。
     </td>
   </tr>
 </table>
@@ -146,8 +137,6 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 | [**KettuAI/android**](https://github.com/KettuAI/android)     | 原生 Kotlin & Jetpack Compose Android 应用（Android 8.0+）           |
 | [**KettuAI/harmonyos**](https://github.com/KettuAI/harmonyos) | 社区共建原生 ArkTS & ArkUI 应用（HarmonyOS NEXT，API 23+）           |
 | [**KettuAI/relay**](https://github.com/KettuAI/relay)         | 轻量级 Go 自建中继服务（`kettu-relay`），用于端到端加密远程连接      |
-| [**KettuAI/plugins**](https://github.com/KettuAI/plugins)     | 发布于 Kettu Marketplace（`@kettu-labs`）的官方沙箱插件源码          |
-| [**KettuAI/workflows**](https://github.com/KettuAI/workflows) | 发布于 Kettu Marketplace 的官方多 Agent 工作流模板                   |
 | [**KettuAI/themes**](https://github.com/KettuAI/themes)       | 官方与社区配色主题库                                                 |
 
 ## 贡献者

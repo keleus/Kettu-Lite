@@ -658,7 +658,7 @@ export async function setBuiltinMcpGroupOn(
 ): Promise<void> {
   const current = scope.useSettingsStore.getState().settings.mcp.kettu
   const next = toggleBuiltinGroup(current, group, groupToolNames, enabled)
-  await saveBuiltinMcpFilter(scope, next, t(`builtin.groups.${group}`))
+  await saveBuiltinMcpFilter(scope, next, t(`builtinPage.groupNames.${group}`))
 }
 
 /** 切换 Kettu 内置 MCP 能力组内的单个工具开关（全关自动收敛为整组关闭，关组下开单工具自动转为部分开启）。 */

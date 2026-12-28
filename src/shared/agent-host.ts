@@ -2580,6 +2580,7 @@ export interface HostContract
   'mcp.status': { params: void; result: McpStatus }
   // Listens again when Kettu's MCP server does not, then sends main its port.
   'mcp.retry': { params: void; result: McpStatus }
+  'mcp.reload': { params: void; result: McpStatus }
   // 轮换对外开放 Kettu MCP 本地 HTTP 端点的 Bearer Token，立即踢掉旧令牌会话。
   'mcp.rotateExternalToken': { params: void; result: McpStatus }
   // The Marketplace's catalog of MCP servers from the registry, cached for a day; refresh skips the
@@ -5366,6 +5367,7 @@ export const HOST_METHODS = [
   'agents.draftReport',
   'mcp.status',
   'mcp.retry',
+  'mcp.reload',
   'mcp.rotateExternalToken',
   'market.catalog',
   'market.search',
@@ -6135,6 +6137,7 @@ export type HostEvent =
   | { type: 'usage.changed' } // the figures changed; a page showing them reads again
   | { type: 'usage.externalQuotasChanged' } // external quota sources or cached cards changed
   | { type: 'market.discoveryChanged' }
+  | { type: 'mcp.profileChanged' }
   | { type: 'market.skillTerminalChanged' }
   // How many files of a catalog skill the host has read, a few times a second while it reads them.
   | { type: 'market.skillProgress'; id: string; done: number; total: number }

@@ -33,15 +33,29 @@ import { TOOLS } from './tools'
 const GROUPS: readonly (readonly [readonly Pick<Tool, 'name'>[], McpToolGroup])[] = [
   [MARKET_TOOLS, 'marketplace'],
   [EXTENSION_TOOLS, 'marketplace'],
-  [SESSION_TOOLS, 'sessions'],
+  ...SESSION_TOOLS.map((tool) => {
+    const group: McpToolGroup = [
+      'list_targets',
+      'list_agents',
+      'list_sessions',
+      'get_session',
+      'read_session_history',
+      'set_session_visibility',
+    ].includes(tool.name)
+      ? 'sessions'
+      : ['send_message', 'start_session'].includes(tool.name)
+        ? 'delegation'
+        : 'sessionManagement'
+    return [[tool], group] as const
+  }),
   [PLAN_TOOLS, 'plan'],
   [SUGGEST_TOOLS, 'sessions'],
   [TOOLS, 'artifacts'],
   [DATA_TOOLS, 'artifacts'],
   [GENUI_TOOLS, 'genui'],
   [CARD_TOOLS, 'genui'],
-  [DECISION_TOOLS, 'sessions'],
-  [INBOX_TOOLS, 'sessions'],
+  [DECISION_TOOLS, 'decision'],
+  [INBOX_TOOLS, 'inbox'],
   [FILE_ACCESS_TOOLS, 'sessions'],
   [BROWSER_TOOLS, 'browser'],
   [COMPUTER_TOOLS, 'computer'],

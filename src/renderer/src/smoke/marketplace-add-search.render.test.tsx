@@ -572,7 +572,10 @@ describe('Marketplace skill search by displayed title and multi-word query (#110
         ...s.settings,
         marketplace: {
           ...s.settings.marketplace,
-          skills: [installedSkill],
+          skills: [
+            installedSkill,
+            { ...installedSkill, name: nextjsSkill.name, id: nextjsSkill.id },
+          ],
         },
       },
     }))
@@ -593,7 +596,7 @@ describe('Marketplace skill search by displayed title and multi-word query (#110
     const request = vi.fn(async () => undefined) as unknown as HostRequest
     const store = createMarketplaceStore(request, vi.fn().mockResolvedValue({}))
     store.setState({
-      skills: { catalog: [nextjsSkill], own: [], error: null },
+      skills: { catalog: [], own: [], error: null },
       catalog: { sections: [], fetchedAt: 1, error: null },
     })
 

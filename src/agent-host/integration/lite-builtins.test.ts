@@ -287,7 +287,20 @@ it('starts a file-managed stdio server lazily and keeps its inputs out of app st
   expect((await call(GATEWAY_TOOL, { server: 'local', tool: 'drop', arguments: {} })).isError).toBe(
     true,
   )
-  expect(await readFile(path.join(dir, 'mcp.json'), 'utf8')).toBe(config)
+  const file = path.join(dir, 'mcp.json')
+  expect(await readFile(file, 'utf8')).toBe(config)
+  const echo = () => call(GATEWAY_TOOL, { server: 'local', tool: 'echo', arguments: {} })
+  await writeFile(file, config.replace('test-value', 'replaced'))
+  await port.request('mcp.reload', undefined)
+  expect((await echo()).content[0]).toMatchObject({ text: 'missing' })
+  await writeFile(file, config.replace('["drop"]', '["echo"]'))
+  await port.request('mcp.reload', undefined)
+  expect((await echo()).isError).toBe(true)
+  await writeFile(file, config.replace('fake-agent', 'codex'))
+  await port.request('mcp.reload', undefined)
+  expect(await list()).toEqual([])
+  expect((await echo()).isError).toBe(true)
+  expect(await port.request('sessions.mcpServers', { sessionId: id })).toEqual([])
 })
 
 it('hands out an explicit local skill independently of built-ins and leaves unrelated files alone', async () => {
@@ -350,4 +363,68 @@ steps:
       worktree: false,
     }),
   ).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('note') })
+})
+
+it('keeps administration out of Lite and splits optional session guides', async () => {
+  const { attach, service, port } = await start(undefined, true)
+  await expect(port.request('market.catalog', {})).rejects.toMatchObject({ code: 'unavailable' })
+  await expect(port.request('market.published', undefined)).rejects.toMatchObject({
+    code: 'unavailable',
+  })
+  expect((await port.request('market.skills', { cached: true })).repositories).toEqual([])
+  const { list, call } = attach()
+  const names = (await list()).map((t) => t.name)
+  for (const name of [
+    'search_marketplace',
+    'install_extension',
+    'marketplace_publish',
+    'add_mcp_server',
+    'change_settings',
+  ]) {
+    expect(names).not.toContain(name)
+    expect((await call(name)).isError).toBe(true)
+  }
+  const skills = new Map(kettuSkills(service.guideFlags).map((s) => [s.name, s.text]))
+  expect(skills.get('kettu-sessions')).not.toContain('start_session')
+  expect(skills.get('kettu-delegation')).toContain('start_session')
+  expect(skills.get('kettu-session-management')).toContain('stop_session')
+  expect(skills.get('kettu-decision')).toContain('request_decision')
+  expect(skills.get('kettu-inbox')).toContain('post_inbox')
+  expect(skills.has('kettu-marketplace')).toBe(false)
+})
+
+it('reloads host policy and gateway routes on an existing grant and revokes stale calls', async () => {
+  const dir = await tempFolder('lite-reload-')
+  const policy = path.join(dir, 'builtins.json')
+  const servers = path.join(dir, 'mcp.json')
+  await writeFile(policy, '{"tools":["set_plan"]}')
+  const { port, attach } = await start(dir)
+  const { list, call } = attach()
+  const names = async () => (await list()).map((t) => t.name)
+  expect(await names()).toEqual(['set_plan'])
+  await writeFile(policy, '{"tools":["list_sessions"]}')
+  await expect.poll(names, { timeout: 7000 }).toEqual(['list_sessions'])
+  expect((await call('set_plan')).isError).toBe(true)
+  await writeFile(
+    servers,
+    JSON.stringify({
+      mcpServers: {
+        demo: { url: 'http://127.0.0.1:1/demo' },
+        other: { url: 'http://127.0.0.1:1/other', agents: ['codex'] },
+      },
+    }),
+  )
+  await port.request('mcp.reload', undefined)
+  expect(await names()).toContain('find_tools')
+  const index = JSON.stringify(await call('find_tools', { query: '' }))
+  expect(index).toContain('MCP servers: demo.')
+  expect(index).not.toContain('other')
+  await writeFile(policy, '{')
+  expect((await port.request('mcp.reload', undefined)).lite?.invalidFile).toBe('builtins.json')
+  expect(await names()).toEqual([])
+  expect((await call('list_sessions')).isError).toBe(true)
+  await writeFile(policy, '{"tools":["set_plan"]}')
+  await writeFile(servers, '{"mcpServers":{}}')
+  await port.request('mcp.reload', undefined)
+  expect(await names()).toEqual(['set_plan'])
 })

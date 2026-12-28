@@ -9,6 +9,7 @@ export interface McpStore {
   /** True while a read runs, so the page can hold its skeleton until the first one. */
   reading: boolean
   load(): Promise<void>
+  reload(): Promise<void>
   retry(): Promise<void>
   rotateExternalToken(): Promise<void>
 }
@@ -20,7 +21,7 @@ export function createMcpStore(request: HostRequest): McpStoreHook {
   let latest = 0
   const read = async (
     set: (state: Partial<McpStore>) => void,
-    method: 'mcp.status' | 'mcp.retry' | 'mcp.rotateExternalToken',
+    method: 'mcp.status' | 'mcp.reload' | 'mcp.retry' | 'mcp.rotateExternalToken',
   ): Promise<void> => {
     const id = ++latest
     set({ reading: true, error: null })
@@ -36,6 +37,7 @@ export function createMcpStore(request: HostRequest): McpStoreHook {
     error: null,
     reading: false,
     load: () => read(set, 'mcp.status'),
+    reload: () => read(set, 'mcp.reload'),
     retry: () => read(set, 'mcp.retry'),
     rotateExternalToken: () => read(set, 'mcp.rotateExternalToken'),
   }))

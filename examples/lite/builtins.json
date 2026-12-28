@@ -13,7 +13,7 @@
     "list_skills",
     "read_skill"
   ],
-  "skills": ["kettu-sessions"],
+  "skills": ["kettu-sessions", "kettu-delegation"],
   "descriptions": {
     "get_session": "Read the most recent reply of a local or paired session."
   }

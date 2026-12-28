@@ -29,7 +29,7 @@ import type nodeNet from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type tls from 'node:tls'
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises'
+import { mkdir, realpath, stat } from 'node:fs/promises'
 import WebSocket from 'ws'
 import {
   hasActiveBackgroundWork,
@@ -126,8 +126,6 @@ import {
   runOf,
   serverFor,
   serverName,
-  specInputs,
-  type CatalogServer,
   type MarketConnection,
   MARKET_NAME,
   type MarketServer,
@@ -135,8 +133,6 @@ import {
 } from '@shared/marketplace'
 import { listingIdOf } from '@shared/market-community'
 import {
-  HANDLE,
-  MARKET_WAIT_MS,
   type MarketAccount,
   type MarketCall,
   type MarketCallAnswer,
@@ -172,6 +168,8 @@ import { listedModels } from './claude/user-settings'
 import { STOP_TIMINGS } from './agent-process'
 import { AgentTrees } from './agent-trees'
 import { withProfileServers } from './marketplace/profile-servers'
+import { ProfileWatch } from './guide/profile-watch'
+import { isDeepStrictEqual } from 'node:util'
 import { loadBuiltinProfile, type BuiltinProfile } from './guide/profile'
 import { TOOL_GROUPS } from './artifacts/tool-groups'
 import { LITE_SERVER_PREFIX, type RemovedHostMethod } from '@shared/lite'
@@ -201,18 +199,15 @@ import { AgentManager } from './agents'
 import { processLauncher } from './agent-manager/deps'
 import { buildCatalog, configFolders, type AgentDefinition } from './catalog'
 import { writeCommitMessage } from './commit-message'
-import { writeListing } from './marketplace/listing-writer'
 import { writePullRequestDraft } from './pull-request-draft'
 import { writePlannedWorkflow } from './workflow/planner'
 import {
   COMMIT_MESSAGE_ERROR_KEYS,
   formatHiddenLightTargetError,
-  MARKET_LISTING_ERROR_KEYS,
   formatLightFallbackFrom,
   HiddenLightExecutionError,
   HiddenLightTargetError,
   inspectLightAgent,
-  LISTING_TRANSLATION_ERROR_KEYS,
   PULL_REQUEST_DRAFT_ERROR_KEYS,
   REPORT_DRAFT_ERROR_KEYS,
   supportsHiddenCandidate,
@@ -221,11 +216,7 @@ import {
   type LightAgentCandidateInfo,
 } from './light-model'
 import { reportDraftPrompt, writeReportDraft } from './report-draft'
-import {
-  listingTranslationPrompt,
-  runThoughtTranslationWithFallback,
-  translationFailureLog,
-} from './thought-translation'
+import { runThoughtTranslationWithFallback, translationFailureLog } from './thought-translation'
 import { Diagnostics } from './diagnostics'
 import { isDiskFullError } from './disk-full'
 import { HostError, invalidParams, notFound } from './errors'
@@ -237,7 +228,6 @@ import { HostFsService } from './host-fs'
 import { HtmlPreviews } from './html-preview'
 import { LiveActivityReport } from './live-activity'
 import { MediaService } from './media'
-import { catalogFile, MarketCatalogService } from './marketplace/catalog'
 import { bundlesFile, MarketBundlesService } from './marketplace/bundles'
 import { MarketCommunityService } from './marketplace/community'
 import { MarketIcons } from './marketplace/icons'
@@ -269,16 +259,12 @@ import { pluginReportCall } from './plugins/report'
 import { PluginsService } from './plugins/service'
 import { PluginThemeIndex } from './plugins/theme-index'
 import { pluginsFile as kettuPluginsFile } from './plugins/store'
-import { PublishDrafts } from './marketplace/publish-drafts'
-import { PluginConverter } from './marketplace/plugin-conversions'
 import {
   extractGithubThemeFiles,
   inspectGithubToAdd,
   inspectLocalPath,
 } from './marketplace/inspect'
-import { GithubPublish } from './marketplace/github-publish'
-import { PublishStaging } from './marketplace/publish-staging'
-import { MarketCallError, MarketTools } from './marketplace/publish-tools'
+import { MarketCallError } from './marketplace/publish-tools'
 import { ROUTINE_WAIT_MS, RoutineTools } from './routines/tools'
 import { BotLibrary } from './host/bot-library'
 import { BotAdds } from './marketplace/bot-adds'
@@ -467,7 +453,6 @@ import { approveForAgent, saveForAgent } from './workflow/agent-approval'
 import { WorkflowLibrary, workflowsFile } from './workflow/library'
 import { WorkflowSuggestions, suggestionsFile } from './workflow/suggestions'
 import { needsYouBody } from './workflow/ask-user'
-import { publishWorkflowPrompt } from './workflow/prompts'
 import {
   finalStepDisplayName,
   formatWorkflowCompletionReport,
@@ -789,7 +774,6 @@ export class AgentHost {
   private readonly mcpCheckStates = new Map<string, McpCheck>()
   /** The checks going now, by server id, which a second ask joins. */
   private readonly mcpChecking = new Map<string, Promise<McpCheck>>()
-  private readonly inFlightListingTranslations = new Map<string, Promise<{ translation: string }>>()
   private readonly thoughtTranslations = new TranslationRuns<{
     translation: string
     agent: string
@@ -837,8 +821,6 @@ export class AgentHost {
   private readonly webhookConnector: WebhookConnector
   private webhookRoute: HostSettings['webhookRoute'] = undefined
   private webhookHost: Promise<string> | null = null
-  /** The Marketplace's catalog of MCP servers, from the registry. */
-  private readonly marketCatalog: MarketCatalogService
   /** The host's proxy-aware fetch and anti-DNS-rebinding public fetch for remote MCP checks. */
   private readonly net: typeof fetch
   private readonly releaseNetwork: () => void
@@ -999,14 +981,6 @@ export class AgentHost {
   private sshSecrets: SshSecretsPush = { byId: {}, plainText: false }
   /** The Add server dialog's checks in flight, by request id, so a closed dialog can stop one. */
   private readonly sshDraftProbes = new Map<string, AbortController>()
-  /** What was put off or refused, to publish later. */
-  private readonly publishDrafts: PublishDrafts
-  /** Managed temp staging directories for GitHub snapshots and `.zip` publish flows. */
-  private readonly publishStaging: PublishStaging
-  private readonly githubPublish: GithubPublish
-  /** The Marketplace tools of Kettu's MCP service. */
-  private readonly marketTools: MarketTools
-  private readonly pluginConverter: PluginConverter
   /** What each plugin's script keeps for itself, in its own folder. */
   private readonly pluginStorage = new PluginStorage(
     (pluginId) => this.plugins.folderOf(pluginId),
@@ -1282,7 +1256,7 @@ export class AgentHost {
 
   private constructor(
     private readonly options: HostOptions,
-    private readonly profile: BuiltinProfile,
+    private profile: BuiltinProfile,
     folderMoves: readonly ProjectFolderMove[] = [],
     lastFolderChange: ProjectFolderChangeResult | null = null,
   ) {
@@ -1439,65 +1413,12 @@ export class AgentHost {
     const cardsChanged = () => this.hub.broadcast({ type: 'cards.changed' })
     this.replyCards.onChange = cardsChanged
     this.cardDrafts = new CardDrafts(this.replyCards, cardsChanged)
-    this.publishDrafts = new PublishDrafts(options.userDataPath, log)
-    this.publishStaging = new PublishStaging()
-    this.githubPublish = new GithubPublish({
-      staging: this.publishStaging,
-      appVersion: options.appVersion,
-      check: (folder, github) => this.marketTools.checkFolder(folder, null, github),
-      access: (repository) => this.marketTools.githubAccess(repository),
-    })
-    this.pluginConverter = new PluginConverter({
-      call: (call) => this.marketCall(call),
-      appVersion: options.appVersion,
-      folder: path.join(options.userDataPath, 'plugin-conversions'),
-      platform: options.platform,
-      staging: this.publishStaging,
-    })
     const marketIcons = new MarketIcons({
       dir: path.join(options.userDataPath, 'marketplace-icons'),
       log,
       call: (call) => this.marketCall(call),
     })
     this.marketIcons = marketIcons
-    this.marketTools = new MarketTools({
-      account: () => this.marketAccount,
-      call: (call) => this.marketCall(call),
-      ask: (sessionId, ask) => this.sessions.marketAsked(sessionId, ask, MARKET_WAIT_MS),
-      // An external MCP client never counts as Full access or Auto.
-      gate: (sessionId, action) =>
-        isExternalStarter(sessionId) ? 'default' : this.sessions.gate(sessionId, action),
-      record: (sessionId, ask) => this.sessions.marketRecorded(sessionId, ask),
-      settle: (sessionId, entryId, outcome) =>
-        this.sessions.marketSettled(sessionId, entryId, outcome),
-      tell: (sessionId, text) => {
-        this.sessions.sendCardAnswer(sessionId, text).catch((error: unknown) => {
-          log('warn', `Could not tell a session about its card: ${(error as Error).message}`)
-        })
-      },
-      drafts: this.publishDrafts,
-      changed: () => this.hub.broadcast({ type: 'market.publishedChanged' }),
-      agentOf: (sessionId) => this.sessions.sessionAgent(sessionId),
-      sessionTitle: (sessionId) => this.sessions.title(sessionId),
-      taskWorkflow: async (taskId) => {
-        const draft = this.tasks.writtenDraft(taskId)
-        if (!draft) return null
-        const text = await this.workflowSuggestions.draftText(draft)
-        return { title: this.tasks.get(taskId).title, text }
-      },
-      taskWorkflowFolder: (taskId) => {
-        try {
-          return this.tasks.writtenDraft(taskId) ? this.taskPublishFolder(taskId) : null
-        } catch (error) {
-          if (error instanceof HostError && error.code === 'not_found') return null
-          throw error
-        }
-      },
-      converter: this.pluginConverter,
-      appVersion: options.appVersion,
-      home: options.homeDir ?? os.homedir(),
-      icon: (icon) => marketIcons.waited(icon),
-    })
     this.settingsTools = new SettingsTools({
       platform,
       read: () => this.settingsCall({ kind: 'read' }),
@@ -1722,14 +1643,7 @@ export class AgentHost {
       sessionFolder: (sessionId) =>
         this.sessions.sessionFolder(sessionId) ?? this.sessions.sessionProject(sessionId),
       detectSignIn: (url) => this.marketConnections.detect(url, {}),
-      catalogServer: async (id) => {
-        const catalog = await this.marketCatalog.catalog(false, true)
-        const listed = catalog.sections.flatMap((section) => section.items)
-        const found = listed.find((item) => item.id === id)
-        if (found) return found
-        const search = await this.marketCatalog.search(id.split('/').pop() ?? id)
-        return search.items.find((item) => item.id === id) ?? null
-      },
+      catalogServer: async () => null,
       put: async (servers) => {
         await this.settingsCall({
           kind: 'change',
@@ -1751,26 +1665,8 @@ export class AgentHost {
       },
       searchCommunity: (query) => this.marketCommunity.directory(query),
       getListing: (id) => this.marketCommunity.listing(id),
-      skillCatalog: async () => {
-        const res = await this.marketSkills.skills(false, true)
-        return { catalog: res.catalog, error: res.error }
-      },
-      searchMcpCatalog: async (query) => {
-        if (query) {
-          const res = await this.marketCatalog.search(query)
-          return { items: res.items, error: res.error }
-        }
-        const catalog = await this.marketCatalog.catalog(false, true)
-        const seen = new Set<string>()
-        const items = catalog.sections.flatMap((section) =>
-          section.items.filter((item) => {
-            if (seen.has(item.id)) return false
-            seen.add(item.id)
-            return true
-          }),
-        )
-        return { items, error: catalog.error }
-      },
+      skillCatalog: async () => ({ catalog: [], error: null }),
+      searchMcpCatalog: async () => ({ items: [], error: null }),
       mcpServers: () => this.settings.marketplace.mcp,
       listPlugins: () => this.plugins.list(),
       inspectPlugin: (source) => this.plugins.inspect(source),
@@ -2030,11 +1926,6 @@ export class AgentHost {
       changed: (changed) => this.sendOptions(changed.agentId, changed),
     })
     this.preparedRecords = new PreparedRecords(preparedFile(options.userDataPath, log))
-    this.marketCatalog = new MarketCatalogService({
-      file: catalogFile(options.userDataPath, log),
-      log,
-      fetch: net,
-    })
     this.marketConnections = new MarketConnectionsService({
       log,
       servers: () => this.settings.marketplace.mcp,
@@ -2193,7 +2084,7 @@ export class AgentHost {
       appVersion: options.appVersion,
       log,
       account: () => this.marketAccount,
-      catalogEnabled: () => this.settings.marketplaceCatalog !== false,
+      catalogEnabled: () => false,
       call: (call) => this.marketCall(call),
       kept: () => [
         ...[...this.settings.marketplace.skills, ...this.settings.marketplace.mcp].flatMap(
@@ -2229,6 +2120,7 @@ export class AgentHost {
     })
     void this.marketBundles.sweep()
     this.marketSkills = new MarketSkillsService({
+      repositories: [],
       settingsUnread,
       userDataPath: options.userDataPath,
       file: skillsCatalogFile(options.userDataPath, log),
@@ -2249,7 +2141,7 @@ export class AgentHost {
       },
       ownSkills: () => {
         const flags = this.artifactService.guideFlags
-        if (!profile.extraSkills.size) return flags
+        if (!this.profile.extraSkills.size) return flags
         return {
           ...flags,
           reservedSkills: new Set(this.settings.marketplace.skills.map((skill) => skill.name)),
@@ -2568,11 +2460,7 @@ export class AgentHost {
       },
       sessionProject: (sessionId) => this.sessions.sessionProject(sessionId),
       sessionFolder: (sessionId) => this.sessions.sessionFolder(sessionId),
-      market: this.marketTools,
-      extensions: this.extensionTools,
-      settings: this.settingsTools,
       routines: this.routineTools,
-      mcp: this.mcpTools,
       bots: this.botTools,
       genui: this.genuiTools,
       cards: new CardTools(this.cardDrafts, () => this.settings.replyCards !== 'off'),
@@ -2586,7 +2474,7 @@ export class AgentHost {
           if (isExternalStarter(sessionId)) return this.marketSkills.externalSkills()
           const record = this.sessions.toolRecord(sessionId)
           const skills = record ? this.sessionSkills.read(record) : null
-          if (!skills || !profile.extraSkills.size) return skills
+          if (!skills || !this.profile.extraSkills.size) return skills
           return [...skills, ...this.marketSkills.profileSkills()]
         },
         onRead: (skillName) => {
@@ -3398,13 +3286,22 @@ export class AgentHost {
               ? (record.worktree.cwd ?? record.worktree.path)
               : record.projectPath
           const declared = project.map((server) => this.projectServer(server))
-          const library = [
-            ...this.managedServers().filter(
-              (server) =>
-                !server.id.startsWith(LITE_SERVER_PREFIX) || this.carriesServer(record, server),
-            ),
-            ...declared,
-          ]
+          // Removing a managed server must not silently transfer its alias to a shadowed file entry.
+          const shadowed = new Set<string>()
+          const library = () => {
+            const managed = this.managedServers()
+            const ids = new Set(managed.map((s) => s.id))
+            for (const server of this.profile.mcp.servers)
+              if (!ids.has(server.id)) shadowed.add(server.id)
+            return [
+              ...managed.filter(
+                (server) =>
+                  !server.id.startsWith(LITE_SERVER_PREFIX) ||
+                  (!shadowed.has(server.id) && this.carriesServer(record, server)),
+              ),
+              ...declared,
+            ]
+          }
           const router = this.artifactService.routerAccess(
             sessionId,
             record.projectPath,
@@ -3413,7 +3310,7 @@ export class AgentHost {
               !this.mcpRouter.offIn(sessionId).has(server.id) &&
               (this.projectServers.has(server.id) || this.carriesServer(record, server)),
           )
-          if (library.length === 0) return []
+          if (!taken.includes(SERVICE_NAME) && !library().length) return []
           const realFolder = folder ? await realpath(folder).catch(() => null) : null
           const projects = [...new Set([folder, realFolder].filter((p): p is string => Boolean(p)))]
           const own = await sessionOwnMcp({
@@ -3428,7 +3325,7 @@ export class AgentHost {
             projects,
             getEnv: (name, agent) => this.env.get(name, agent),
           })
-          return libraryServers(library, this.routedKeys(), record.agentId, transports, {
+          const config: Parameters<typeof libraryServers>[4] = {
             platform,
             taken,
             project: toolProject(record),
@@ -3465,21 +3362,45 @@ export class AgentHost {
             oauth: { access: (server) => this.marketConnections.access(server) },
             router,
             bridge: this.mcpBridge,
-            gateway: profile.gateway && taken.includes(SERVICE_NAME) ? 'all' : undefined,
+            gateway: this.profile.gateway && taken.includes(SERVICE_NAME) ? 'all' : undefined,
             gatewayReplaces,
             fellBack: (server, why) =>
               this.diagnostics.log(
                 'warn',
                 `MCP server ${server.name} for ${record.agentId}: ${why}`,
               ),
-          })
+          }
+          if (router && taken.includes(SERVICE_NAME)) {
+            router.onRefresh(() => {
+              for (const [id, item] of handed) if (item.how === 'gateway') handed.delete(id)
+              this.sessionToolNames.delete(sessionId)
+              if (!this.profile.gateway || this.settings.mcp.kettu.off.includes(record.agentId))
+                return
+              libraryServers(library(), this.routedKeys(), record.agentId, transports, {
+                ...config,
+                gateway: 'all',
+                gatewayReplaces: undefined,
+                router: { ...router, allow: () => {} },
+                carry: this.toolSets.carryOf(record),
+                handed: (server, name, how) => {
+                  if (how === 'gateway') handed.set(server.id, { name, how })
+                },
+                skipped: undefined,
+                copies: undefined,
+                fellBack: undefined,
+              })
+            })
+          }
+          return libraryServers(library(), this.routedKeys(), record.agentId, transports, config)
         },
         extensionPrint: (record) => this.extensionPrint(record),
         toolNames: (sessionId) => this.toolNamesOf(sessionId),
         problems: (sessionId) => this.mcpProblems.of(sessionId),
         libraryPrint: (record) => {
-          const handed = this.managedServers().filter((server) =>
-            this.carriesServer(record, server),
+          const handed = this.managedServers().filter(
+            (server) =>
+              this.sessionMcp.get(record.id)?.get(server.id)?.how !== 'gateway' &&
+              this.carriesServer(record, server),
           )
           return Object.fromEntries(
             handed.map((server) => [
@@ -3525,7 +3446,6 @@ export class AgentHost {
         memoryTools: (sessionId) => this.artifactService.memoryAccessFor(sessionId),
         turnEnded: (sessionId) => {
           this.emitCliSessionEvent({ hostId: null, sessionId, kind: 'turn_ended' })
-          this.marketTools.turnEnded(sessionId)
           this.settingsTools.turnEnded(sessionId)
           this.routineTools.turnEnded(sessionId)
           this.mcpTools.turnEnded(sessionId)
@@ -4681,7 +4601,7 @@ export class AgentHost {
       tools: {
         kept: () => this.settings.marketplace,
         connected: (serverId) => this.marketConnections.view()[serverId]?.state === 'connected',
-        resolve: (kind, ref) => this.marketTool(kind, ref),
+        resolve: async () => null,
         install: (tool) => this.installMarketTool(tool),
       },
       tasks: {
@@ -4844,13 +4764,21 @@ export class AgentHost {
       writeLog(level, 'host', message),
     )
     const { options, moves, last } = pre
-    const profile = await loadBuiltinProfile(
-      options.userDataPath,
-      options.baseEnv.KETTU_LITE_CONFIG_DIR,
-      (name) => TOOL_GROUPS.has(name),
-      (message) => startupLog('warn', message),
-    )
+    const readProfile = () =>
+      loadBuiltinProfile(
+        options.userDataPath,
+        options.baseEnv.KETTU_LITE_CONFIG_DIR,
+        (name) => TOOL_GROUPS.has(name),
+        (message) => startupLog('warn', message),
+      )
+    const profile = await readProfile()
     const host = new AgentHost(options, profile, moves, last)
+    host.profileWatch = new ProfileWatch(
+      profile,
+      readProfile,
+      (next) => host.replaceProfile(next),
+      () => startupLog('warn', 'Could not refresh the local MCP profile.'),
+    )
     options.onCreated?.(host)
     const { remembered, updates, listing, manifest, pendingUpdateResume, loadedAgentProviders } =
       await loadStartupStores(startup, {
@@ -5084,6 +5012,7 @@ export class AgentHost {
           }
         : {}),
     })
+    host.profileWatch.start()
     return host
   }
 
@@ -5428,37 +5357,6 @@ export class AgentHost {
     return this.workflowSuggestions.saveDraft(draft)
   }
 
-  /** Where a task's workflow is kept while it is published, as the Marketplace tools write it. */
-  private taskPublishFolder(taskId: string): string {
-    return path.join(this.options.userDataPath, 'workflows-to-publish', taskId)
-  }
-
-  /**
-   * Publish to the Marketplace: the agent of the conversation the task started from gets the
-   * task's workflow and is asked to make it general and publish it, handing the text back to the
-   * Marketplace tools, so it writes no file of its own.
-   */
-  private async publishTaskWorkflow(taskId: string): Promise<void> {
-    const draft = this.tasks.writtenDraft(taskId)
-    if (!draft) throw new HostError('conflict', t('tasks.notWritten'))
-    const view = this.tasks.get(taskId)
-    const sessionId = view.from?.sessionId
-    if (!sessionId || !this.sessions.has(sessionId)) throw notFound(t('tasks.noOrigin'))
-    // The agent's general version is kept when the user asks again.
-    const kept = await readFile(
-      path.join(this.taskPublishFolder(taskId), 'workflow.yaml'),
-      'utf8',
-    ).catch(() => null)
-    const own = await this.workflowSuggestions.draftText(draft)
-    const general = kept !== null && kept !== own
-    await this.sessions.sendCardAnswer(
-      sessionId,
-      publishWorkflowPrompt(view, general ? kept : own, general),
-    )
-    const entry = await this.sessions.taskDelivery(sessionId, taskId)
-    if (entry) this.sessions.taskPublishAsked(sessionId, entry.id)
-  }
-
   /** Who shows a session in front now: any window or device, whether a local window, and which devices. */
   private front(sessionId: string, focusedOnly = false): AttentionFront {
     const ports = this.sessions.showing(sessionId, focusedOnly)
@@ -5697,6 +5595,10 @@ export class AgentHost {
       this.tasks.recheck()
     }
     this.namedCounts.libraryChanged(previous.marketplace, next.marketplace)
+    if (!isDeepStrictEqual(previous.mcp.kettu.off, next.mcp.kettu.off)) {
+      this.artifactService.refreshRoutes()
+      void this.artifactService.notifyBuiltinConfigChanged()
+    }
     this.marketKeysChanged(previous.marketplace.mcp)
     if (JSON.stringify(previous.marketplace.mcp) !== JSON.stringify(next.marketplace.mcp)) {
       void this.marketBundles.sweep()
@@ -5806,64 +5708,6 @@ export class AgentHost {
   }
 
   /**
-   * The Marketplace entry a workflow names a tool by, as its card shows it: a Kettu Marketplace
-   * listing, an MCP Registry server or a skill of the catalog; null when there is none.
-   */
-  private async marketTool(kind: 'mcp' | 'skill', ref: string): Promise<SuggestedTool | null> {
-    const listing = listingIdOf(ref)
-    if (kind === 'mcp') {
-      let server: CatalogServer | null
-      if (listing) {
-        const found = await this.marketCommunity.listing(listing)
-        server =
-          found.state === 'listed' && found.listing.kind === 'mcp-server' ? found.server : null
-      } else {
-        server = (await this.marketCatalog.search(ref)).items.find((s) => s.id === ref) ?? null
-      }
-      if (!server) return null
-      const setup =
-        server.spec.type === 'http' && server.spec.oauth
-          ? 'sign-in'
-          : specInputs(server.spec).some((input) => input.required)
-            ? 'keys'
-            : 'none'
-      return {
-        kind,
-        ref,
-        title: server.title,
-        description: server.description || null,
-        server,
-        skill: null,
-        setup,
-      }
-    }
-    if (listing) {
-      const found = await this.marketCommunity.listing(listing)
-      if (found.state !== 'listed' || found.listing.kind !== 'skill') return null
-      return {
-        kind,
-        ref,
-        title: found.listing.name,
-        description: found.listing.description || null,
-        server: null,
-        skill: { kind: 'kettu', id: listing },
-        setup: 'none',
-      }
-    }
-    const skill = (await this.marketSkills.skills()).catalog.find((s) => s.id === ref)
-    if (!skill) return null
-    return {
-      kind,
-      ref,
-      title: skill.name,
-      description: skill.description || null,
-      server: null,
-      skill: { kind: 'catalog', id: ref },
-      setup: 'none',
-    }
-  }
-
-  /**
    * Installs a tool a workflow card's Start names, for every agent as the Marketplace installs by
    * default, or turns on the one Kettu keeps off. The change is an edit of the list its owner
    * holds, so it never writes over another install made meanwhile.
@@ -5924,25 +5768,6 @@ export class AgentHost {
       if ('error' in answer) throw new MarketCallError(answer.error)
       return answer.result as MarketResults[K]
     })
-  }
-
-  /** A first publish's publisher name; a name the service refuses keeps the card waiting. */
-  private async setPublisher(handle: string): Promise<void> {
-    if (!HANDLE.test(handle))
-      throw new HostError('invalid_params', t('marketPublish.handleInvalid'))
-    try {
-      await this.marketTools.setPublisher(handle)
-    } catch (error) {
-      if (!(error instanceof MarketCallError)) throw error
-      const { code, message } = error.failure
-      if (code === 'handle_taken') {
-        throw new HostError('conflict', t('marketPublish.handleTaken', { handle }))
-      }
-      if (code === 'invalid_request') {
-        throw new HostError('invalid_params', t('marketPublish.handleInvalid'))
-      }
-      throw new HostError('unavailable', t('marketPublish.publisherFailed', { reason: message }))
-    }
   }
 
   /** Moves the paths to the system's trash, which only main reaches; the daemon has none. */
@@ -7343,6 +7168,29 @@ export class AgentHost {
     )
   }
 
+  private profileWatch!: ProfileWatch
+
+  private async replaceProfile(next: BuiltinProfile): Promise<void> {
+    const previous = this.profile
+    const changed = new Set<string>()
+    for (const [id, values] of next.mcp.keys)
+      if (!isDeepStrictEqual(values, previous.mcp.keys.get(id))) changed.add(id)
+    for (const id of previous.mcp.keys.keys()) if (!next.mcp.keys.has(id)) changed.add(id)
+    const definitions = new Map(next.mcp.servers.map((server) => [server.id, server]))
+    for (const server of previous.mcp.servers)
+      if (!isDeepStrictEqual(server, definitions.get(server.id))) changed.add(server.id)
+    this.profile = next
+    this.managedCache = undefined
+    this.artifactService.setProfile(next)
+    this.mcpRouter.serversChanged(changed)
+    this.artifactService.refreshRoutes(changed)
+    this.sessionToolNames.clear()
+    this.hub.broadcast({ type: 'mcp.profileChanged' })
+    await this.artifactService.notifyBuiltinConfigChanged()
+    if (!previous.sameSkills(next)) await this.ownSkillsChanged()
+    else this.sessions.libraryChanged(() => false)
+  }
+
   private managedCache?: { source: MarketServer[]; merged: MarketServer[] }
   private managedServers(): MarketServer[] {
     const source = this.settings.marketplace.mcp
@@ -7488,7 +7336,11 @@ export class AgentHost {
       .update(
         JSON.stringify([
           mcp
-            .filter((server) => carriesTool('mcp', server, carry, agentId, project))
+            .filter(
+              (server) =>
+                this.sessionMcp.get(record.id)?.get(server.id)?.how !== 'gateway' &&
+                carriesTool('mcp', server, carry, agentId, project),
+            )
             .map((server) => [server.id, server.name, server.spec, runOf(server).mode === 'agent']),
           this.marketSkills.loadsSkills(agentId)
             ? [
@@ -7583,6 +7435,7 @@ export class AgentHost {
     }
     if (action === 'reconnect') return this.mcpRouter.reconnect(sessionId, serverId)
     this.mcpRouter.setSessionOff(sessionId, serverId, action === 'off')
+    if (handed.how === 'gateway') await this.artifactService.notifySessionToolsChanged(sessionId)
   }
 
   /** Every MCP server instance's stderr for a problem report, with keys masked. */
@@ -7610,7 +7463,7 @@ export class AgentHost {
       this.plugins.usesSecret(pluginId, key) ? (this.pluginSecrets[pluginId]?.[key] ?? null) : null,
     )
     const values = (held: MarketKeys) => JSON.stringify([...held].map(([id, of]) => [id, ...of]))
-    if (servers === now && values(before) === values(next)) return
+    if (isDeepStrictEqual(servers, now) && values(before) === values(next)) return
     this.marketKeys = next
     this.marketChanged(servers, before)
     for (const server of now) {
@@ -7657,6 +7510,8 @@ export class AgentHost {
         .map((server) => server.id),
     )
     this.mcpRouter.serversChanged(changed)
+    this.artifactService.refreshRoutes()
+    void this.artifactService.notifyBuiltinConfigChanged()
     // Projects do not change what an agent is handed in general, only which sessions get it.
     const projects = (list: typeof servers, agentId: AgentId): string =>
       JSON.stringify(
@@ -8504,53 +8359,6 @@ export class AgentHost {
     }
   }
 
-  /** The publish page's listing text, written by the lightweight model from the folder's files. */
-  private async writeListingText(
-    request: HostParams<'market.writeListing'>,
-  ): Promise<HostResult<'market.writeListing'>> {
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    try {
-      const { value } = await runConfiguredTask({
-        api: this.resolveApiModel,
-        setting: this.settings.lightModel,
-        preferredAgentId: this.preferredAgent(null),
-        candidates: this.lightCandidates(null),
-        inspect: (agentId) => this.inspectLightAgent(agentId),
-        ensureReady: (agentId) => this.agents.ensureReady(agentId),
-        agentName: (agentId) => this.agents.name(agentId),
-        log: (line) => this.diagnostics.log('warn', line),
-        run: async (runtime, target) => {
-          await mkdir(dir, { recursive: true })
-          return this.runLightWithProvider(target, null, null, (providerLaunch) =>
-            writeListing(runtime, {
-              dir,
-              request,
-              model: target.model,
-              log: (line) => this.diagnostics.log('warn', line),
-              ...(providerLaunch ? { providerLaunch } : {}),
-            }),
-          )
-        },
-      })
-      return value
-    } catch (error) {
-      if (error instanceof HiddenLightTargetError) {
-        throw new HostError(
-          'agent_error',
-          formatHiddenLightTargetError(error, MARKET_LISTING_ERROR_KEYS, (id) =>
-            this.agents.name(id),
-          ),
-        )
-      }
-      const agentId = error instanceof HiddenLightExecutionError ? error.agentId : null
-      const cause = error instanceof HiddenLightExecutionError ? error.cause : error
-      const agent = agentId ? this.agents.name(agentId) : ''
-      const reason = cause instanceof Error ? cause.message : String(cause)
-      this.diagnostics.log('warn', `${agent}: could not write listing text: ${logText(cause)}`)
-      throw new HostError('agent_error', t('marketPublish.writeFailed', { agent, reason }))
-    }
-  }
-
   /** Generates or refines a `format: 2` workflow YAML in place using a hidden lightweight session. */
   private async planWorkflow(
     params: HostParams<'workflows.plan'>,
@@ -8853,94 +8661,6 @@ export class AgentHost {
         keys: THOUGHT_TRANSLATION_ERROR_KEYS,
         failed: 'thought.translateFailed',
         targetCode: params.auto ? 'unavailable' : 'agent_error',
-      })
-    }
-  }
-
-  /**
-   * Translates a Marketplace listing's description into `language` with the lightweight model,
-   * for its page only: nothing is stored. Concurrent identical requests share one run.
-   */
-  private translateListing(
-    params: HostParams<'market.translateListing'>,
-  ): Promise<{ translation: string }> {
-    const digest = createHash('sha256').update(params.text).digest('hex')
-    const key = `listing\0${params.language}\0${digest}`
-    const existing = this.inFlightListingTranslations.get(key)
-    if (existing) return existing
-    const run = this.runListingTranslation(params).finally(() => {
-      if (this.inFlightListingTranslations.get(key) === run) {
-        this.inFlightListingTranslations.delete(key)
-      }
-    })
-    this.inFlightListingTranslations.set(key, run)
-    return run
-  }
-
-  private async runListingTranslation(
-    params: HostParams<'market.translateListing'>,
-  ): Promise<{ translation: string }> {
-    const preferred = this.preferredAgent(null)
-    const lightAgents = this.sessions.lightAgents()
-    const anchorAgent = preferred ?? lightAgents[0]?.agentId ?? null
-    const choice = this.settings.thinkingTranslationModel
-    if (anchorAgent === null && choice?.mode !== 'api' && this.settings.lightModel.mode !== 'api') {
-      throw this.translationFailure(new HiddenLightTargetError('no-agent'), {
-        what: 'a listing',
-        text: params.text,
-        activeAgentId: null,
-        keys: LISTING_TRANSLATION_ERROR_KEYS,
-        failed: 'thought.listingFailed',
-        targetCode: 'unavailable',
-      })
-    }
-    const override =
-      this.settings.thinkingTranslationModel ?? DEFAULT_SETTINGS.general.thinkingTranslationModel
-    const overrideInfo =
-      override.mode === 'pinned' ? this.inspectLightAgent(override.agentId) : null
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    let activeAgentId: AgentId | null = null
-    try {
-      const result = await runThoughtTranslationWithFallback({
-        api: this.resolveApiModel,
-        lightModel: this.settings.lightModel,
-        thinkingTranslationModel: override,
-        thinkingTranslationAgentAvailable:
-          overrideInfo !== null && overrideInfo.usable && supportsHiddenCandidate(overrideInfo),
-        sessionAgentId: anchorAgent,
-        sessionAgentAvailable:
-          anchorAgent !== null && (this.inspectLightAgent(anchorAgent)?.usable ?? false),
-        sessionModel: null,
-        preferredAgentId: preferred,
-        fallbackLightAgentId: lightAgents[0]?.agentId ?? null,
-        fallbackCandidates: this.lightCandidates(null, [
-          preferred,
-          ...lightAgents.map((candidate) => candidate.agentId),
-        ]),
-        inspect: (agentId) => this.inspectLightAgent(agentId),
-        dir,
-        text: params.text,
-        language: params.language,
-        prompt: listingTranslationPrompt,
-        ensureReady: async (agentId) => {
-          activeAgentId = agentId
-          await mkdir(dir, { recursive: true })
-          return this.agents.ensureReady(agentId)
-        },
-        runWithProvider: (target, execute) =>
-          this.runLightWithProvider(target, null, null, execute),
-        agentName: (agentId) => this.agents.name(agentId),
-        log: (line) => this.diagnostics.log('warn', line),
-      })
-      return { translation: result.translation }
-    } catch (error) {
-      throw this.translationFailure(error, {
-        what: 'a listing',
-        text: params.text,
-        activeAgentId,
-        keys: LISTING_TRANSLATION_ERROR_KEYS,
-        failed: 'thought.listingFailed',
-        targetCode: 'unavailable',
       })
     }
   }
@@ -9362,7 +9082,6 @@ export class AgentHost {
       ['writing agent gateways', () => this.gateways.flush()],
       ['writing prepared sessions', () => this.preparedRecords.flush()],
       ['writing attachments', () => this.attachments.flush()],
-      ['writing the market catalog', () => this.marketCatalog.flush()],
       ['writing found MCP servers', () => this.mcpDiscovery.flush()],
       ['writing skills', () => this.marketSkills.flush()],
       ['writing skill usage', () => this.skillUsage.flush()],
@@ -9370,7 +9089,6 @@ export class AgentHost {
       ['writing plugins', () => this.plugins.flush()],
       ['writing what plugins did', () => this.pluginActivity.flush()],
       ['writing plugin recalls', () => this.pluginRecalls.flush()],
-      ['writing publish drafts', () => this.publishDrafts.flush()],
       ['writing workflows', () => this.workflowLibrary.flush()],
       ['writing workflow suggestions', () => this.workflowSuggestions.flush()],
       ['writing the agent inbox', () => this.agentInbox.flush()],
@@ -9391,6 +9109,7 @@ export class AgentHost {
       clearTimeout(this.activityTimer)
       this.activityTimer = null
     }
+    this.profileWatch.dispose()
     this.housekeeping.dispose()
     this.folderChange.dispose()
     this.stopping ??= (async () => {
@@ -9475,7 +9194,6 @@ export class AgentHost {
           ['stopping the Antigravity worker', () => stopAgyWorker()],
           ['stopping page previews', () => this.htmlPreviews.stop()],
           ['stopping project watches', () => this.projects.dispose()],
-          ['clearing staged publishes', () => this.publishStaging.disposeAll()],
         ],
         QUIT_LIMITS.stopMs,
         log,
@@ -9849,9 +9567,6 @@ export class AgentHost {
       'agents.lightAgents': () => ({ agents: this.sessions.lightAgents() }),
       'agents.draftReport': (params) => this.draftReport(params),
       'mcp.status': () => this.mcpStatus(),
-      'market.catalog': ({ refresh, cached }) =>
-        this.marketCatalog.catalog(refresh === true, cached === true),
-      'market.search': ({ query }) => this.marketCatalog.search(query),
       'market.keys': () => keyState(this.settings.marketplace.mcp, this.marketKeys),
       'market.discoverMcp': () => this.mcpDiscovery.scan(),
       'market.dismissMcpNotice': ({ id }) => this.mcpDiscovery.dismiss(id),
@@ -9936,8 +9651,6 @@ export class AgentHost {
       'market.ownPlugins': ({ refresh }) => this.ownPlugins.plugins(refresh === true),
       'market.skills': ({ refresh, cached }) =>
         this.marketSkills.skills(refresh === true, cached === true),
-      'market.skillRepository': ({ id, refresh }) =>
-        this.marketSkills.repository(id, refresh === true),
       'market.addSkill': ({ source }) => this.marketSkills.add(source, this.saveSkill),
       'market.cancelAddSkill': ({ id }) => this.marketSkills.cancelAdd(id),
       'market.skillFiles': (params) => this.marketSkills.skillFiles(params),
@@ -10017,63 +9730,7 @@ export class AgentHost {
       'agentInbox.archiveReports': (params) => ({
         count: this.agentInbox.archiveReports(params),
       }),
-      'market.answerPublish': ({ sessionId, entryId, ...answer }, { device }) =>
-        this.sessions.answerMarket(
-          sessionId,
-          entryId,
-          answer,
-          (handle) => this.setPublisher(handle),
-          fromDevice(device),
-        ),
-      'market.publishDrafts': async () => {
-        await this.publishDrafts.ready
-        return { drafts: this.publishDrafts.list() }
-      },
-      // Saved as the publisher types, so Published is not told: its list reads drafts on its own.
-      'market.saveDraftEdits': ({ path: folder, listingId, manifest, edits }) =>
-        this.publishDrafts.saveEdits(folder, listingId, manifest, edits),
-      'market.discardPublishDraft': async ({ id }) => {
-        await this.publishDrafts.remove(id)
-        this.hub.broadcast({ type: 'market.publishedChanged' })
-      },
       'market.account': () => ({ account: this.marketAccount }),
-      'market.published': async () => {
-        await this.publishDrafts.ready
-        return this.marketTools.published()
-      },
-      'market.setPublisher': ({ handle }) => this.marketTools.renamePublisher(handle),
-      'market.updateListing': ({ id, change }) => this.marketTools.updateListing(id, change),
-      'market.writeListingText': ({ id, locale, text }) =>
-        this.marketTools.writeListingText(id, locale, text),
-      'market.uploadScreenshot': ({ id, type, data }) =>
-        this.marketTools.uploadScreenshot(id, type, data),
-      'market.screenshot': ({ shot }) => this.marketIcons.waited(shot, 'preview'),
-      'market.withdrawVersion': ({ id, version }) => this.marketTools.withdrawVersion(id, version),
-      'market.deleteListing': ({ id }) => this.marketTools.deleteListing(id),
-      'market.versionFiles': ({ id, version }) => this.marketTools.versionFiles(id, version),
-      'market.checkFolder': async ({ path: folder, draftId }) => {
-        await this.publishDrafts.ready
-        if (folder.toLowerCase().endsWith('.zip')) {
-          const stagedDir = await this.publishStaging.stageLocalZipFile(folder)
-          try {
-            const plan = await this.marketTools.checkFolder(stagedDir, draftId ?? null)
-            const keep =
-              Boolean(plan.ask) ||
-              Boolean(plan.convertible) ||
-              Boolean(plan.candidates && plan.candidates.length > 0)
-            if (!keep) {
-              await this.publishStaging.discard(stagedDir)
-              return { ...plan, sourceLabel: path.basename(folder) }
-            }
-            return { ...plan, stagedPath: stagedDir, sourceLabel: path.basename(folder) }
-          } catch (error) {
-            await this.publishStaging.discard(stagedDir)
-            throw error
-          }
-        }
-        const github = this.publishStaging.githubOf(folder)
-        return this.marketTools.checkFolder(folder, draftId ?? null, github)
-      },
       'market.inspectGithub': ({ url }) => inspectGithubToAdd(url, this.options.appVersion),
       'market.inspectLocal': ({ path: target }) => this.marketSkills.inspectLocal(target),
       'market.releaseLocal': ({ path: folder }) => this.marketSkills.releaseLocal(folder),
@@ -10126,104 +9783,14 @@ export class AgentHost {
           }))
         return { themes }
       },
-      'market.checkGithubPublish': async (request) => {
-        await this.publishDrafts.ready
-        return this.githubPublish.plan(request)
-      },
-      'market.githubAccess': ({ repository }) => this.marketTools.githubAccess(repository, true),
-      'market.claimListing': ({ id }) => this.marketTools.claimListing(id),
-      'market.createSourceDraft': ({ id }) => this.marketTools.createSourceDraft(id),
-      'market.checkSourceDraft': async ({ id, draft: draftId }) => {
-        await this.publishDrafts.ready
-        const found = await this.marketTools.sourceDraft(id, draftId)
-        const { repository, folder, follow, draft } = found
-        const release = draft.tag ? `/releases/tag/${encodeURIComponent(draft.tag)}` : ''
-        return this.githubPublish.plan(
-          {
-            url: `https://github.com/${repository}${release}`,
-            subpath: folder,
-            follow: draft.tag ? 'release' : follow,
-            ...(draft.commit ? { commit: draft.commit } : {}),
-          },
-          { listing: id, id: draftId },
-        )
-      },
-      'market.dismissSourceDraft': ({ id, draft }) =>
-        this.marketTools.dismissSourceDraft(id, draft),
-      'market.unpinField': ({ id, path: field }) => this.marketTools.unpinField(id, field),
-      'market.checkZipPublish': async ({ fileName, dataBase64 }) => {
-        await this.publishDrafts.ready
-        const stagedDir = await this.publishStaging.stageZipBuffer(
-          Buffer.from(dataBase64, 'base64'),
-        )
-        try {
-          const plan = await this.marketTools.checkFolder(stagedDir, null)
-          const keep =
-            Boolean(plan.ask) ||
-            Boolean(plan.convertible) ||
-            Boolean(plan.candidates && plan.candidates.length > 0)
-          if (!keep) {
-            await this.publishStaging.discard(stagedDir)
-            return { ...plan, sourceLabel: fileName }
-          }
-          return { ...plan, stagedPath: stagedDir, sourceLabel: fileName }
-        } catch (error) {
-          await this.publishStaging.discard(stagedDir)
-          throw error
-        }
-      },
-      'market.discardPublishStaging': async ({ path: targetPath }) => {
-        await this.publishStaging.discard(targetPath)
-      },
-      'market.writeListing': (params) => this.writeListingText(params),
-      'market.convertFolder': ({ path: folder }) => this.pluginConverter.folder(folder),
-      'market.convertListing': ({ id }) => this.pluginConverter.listing(id),
-      'market.publishFolder': async ({
-        path: folder,
-        draftId,
-        visibility,
-        notes,
-        fixes,
-        version,
-        handle,
-        listing,
-      }) => {
-        await this.publishDrafts.ready
-        // A first publish sets the publisher name before anything is uploaded, as the card does.
-        if (handle !== undefined) await this.setPublisher(handle)
-        const staged = this.publishStaging.isStagedPath(folder)
-        const result = await this.marketTools.publishFolder(folder, {
-          draftId: draftId ?? null,
-          visibility: visibility ?? null,
-          notes: notes ?? null,
-          ...(fixes ? { fixes } : {}),
-          ...(version ? { version } : {}),
-          listing: listing ?? null,
-          ...(staged ? { ephemeral: true, github: this.publishStaging.githubOf(folder) } : {}),
-        })
-        if (staged) await this.publishStaging.discard(folder)
-        return result
-      },
-      'market.community': ({ refresh, ...query }) =>
-        this.marketCommunity.directory(query, refresh === true),
-      'market.communityListing': ({ id }) => this.marketCommunity.listing(id),
-      'market.people': ({ call }) => this.marketCommunity.people(call),
-      'market.sharedListing': ({ address }) => this.marketCommunity.shared(address),
-      'market.communityNeeds': ({ id }) => this.marketCommunity.needs(id),
-      'market.communityFeatured': ({ refresh }) => this.marketCommunity.featured(refresh === true),
-      'market.communityWorkflow': ({ id }) => this.marketCommunity.workflow(id),
-      'market.communityInstalled': ({ refresh }) =>
-        this.marketCommunity.installed(refresh === true),
-      'market.addCommunityWorkflow': ({ id, approve }) =>
-        this.marketCommunity.installWorkflow(id, approve ? { approve: true } : undefined),
-      'market.reportCommunity': (report) =>
-        this.marketCommunity.report({ kind: 'report', ...report }),
-      'market.translateListing': (params) => this.translateListing(params),
-      'market.bundlePrepare': ({ id }) => this.marketBundles.prepare(id),
       'market.bundlePrepareLocal': ({ path: filePath }) =>
         this.marketBundles.prepareLocal(filePath),
       'market.bundleCommit': ({ token, values }) => this.marketBundles.commit(token, values),
       'market.bundleCancel': ({ token }) => this.marketBundles.cancel(token),
+      'mcp.reload': async () => {
+        await this.profileWatch.reload()
+        return this.mcpStatus()
+      },
       'mcp.retry': async () => {
         await this.artifactService.start()
         await this.syncExternalMcp()
@@ -11383,7 +10950,6 @@ export class AgentHost {
         return view
       },
       'tasks.saveWorkflow': ({ taskId }) => this.saveTaskWorkflow(taskId),
-      'tasks.publishWorkflow': ({ taskId }) => this.publishTaskWorkflow(taskId),
       'sessions.removeAll': async () => {
         await sessions.removeAll()
         this.options.send({ type: 'host:media-revoke', sessionId: null })

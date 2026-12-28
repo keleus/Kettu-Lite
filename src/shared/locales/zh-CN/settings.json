@@ -7,6 +7,7 @@
     "openOptions": "选择{{label}}"
   },
   "sections": {
+    "mcp-skills": "MCP 与技能",
     "general": "通用",
     "conversation": "对话",
     "appearance": "外观",
@@ -25,7 +26,7 @@
     "artifacts": "产物",
     "sharing": "分享",
     "remote": "远程控制",
-    "marketplace": "市场",
+    "marketplace": "MCP 与技能",
     "browser": "浏览器",
     "harnesses": "Harness",
     "providers": "模型服务商",
@@ -821,7 +822,7 @@
       "overview": "收件箱",
       "artifacts": "产物",
       "routines": "定时任务",
-      "marketplace": "市场",
+      "marketplace": "MCP 与技能",
       "usage": "用量",
       "remoteDesktop": "远程桌面",
       "description": "在侧边栏列出。隐藏后仍能从搜索打开。",
@@ -2988,6 +2989,7 @@
     }
   },
   "pages": {
+    "mcp-skills": "管理本机服务、智能体可用的工具和按需加载的技能。",
     "general": "界面语言、Kettu 怎么启动，以及窗口的行为。",
     "conversation": "输入框、消息怎么显示、会话标题、看板和问答。",
     "conversation_web": "输入框、消息显示、标题、看板和问答；部分选项作用于 {{host}}。",
@@ -6570,7 +6572,7 @@
       "pluginBackendDesc": "用同一套端到端加密将配置存到私有 Git、WebDAV 或 S3。",
       "pluginBackendInstalledDesc_other": "已检测到 {{count}} 个存储后端插件，选择一个即可继续初始化端到端加密同步。",
       "selectPluginBackend": "选择插件后端",
-      "openMarketplace": "去 Marketplace 查看",
+      "openMarketplace": "打开 MCP 与技能",
       "useOwnRelayNamed": "使用 {{relay}} 同步"
     },
     "dialogs": {

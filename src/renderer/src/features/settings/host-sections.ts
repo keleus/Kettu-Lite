@@ -25,6 +25,7 @@ export const HOST_SECTIONS: ReadonlySet<SettingsPart> = new Set<SettingsPart>([
   'roles',
   'harnesses',
   'providers',
+  'mcp-skills',
   'memory',
   'workflows',
   'bots',

@@ -50,6 +50,11 @@ const on = (spec: SkillSpec, flags: GuideFlags): boolean =>
 /** 各 guide 主题所属的内置 MCP 能力组。 */
 const TOPIC_TO_GROUP: Readonly<Record<GuideTopic, KettuBuiltinGroup>> = {
   sessions: 'sessions',
+  delegation: 'delegation',
+  sessionManagement: 'sessionManagement',
+  decision: 'decision',
+  inbox: 'inbox',
+
   workflows: 'workflows',
   devices: 'devices',
   terminals: 'terminal',
@@ -181,7 +186,8 @@ export function guideBlock(text: string): string {
 
 /** MCP clients may repeat these instructions under every tool. Keep only trust boundaries here. */
 export function serviceInstructions(flags: GuideFlags, scope: string | null): string {
-  const sessions = isGuideGroupEnabled('sessions', flags)
+  const sessions =
+    isGuideGroupEnabled('sessions', flags) || isGuideGroupEnabled('delegation', flags)
   const computer = isGuideGroupEnabled('computer', flags)
   const terminal = isGuideGroupEnabled('terminal', flags)
   const input = terminal || computer || isGuideGroupEnabled('browser', flags)

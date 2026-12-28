@@ -1,3 +1,4 @@
+import { useMcpStore } from '@renderer/stores/mcp'
 import type { HostEvent, SessionSummary } from '@shared/agent-host'
 import { hasValidAgentId, type AgentId } from '@shared/agents'
 import {
@@ -593,6 +594,11 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
     case 'market.pluginProgress':
       pluginProgressed(event)
       break
+    case 'mcp.profileChanged':
+      if (useMcpStore.getState().status) void useMcpStore.getState().load()
+      if (useMarketplaceStore.getState().builtinSkills)
+        void useMarketplaceStore.getState().loadBuiltinSkills()
+      break
     case 'market.skillTerminalChanged':
       if (useMarketplaceStore.getState().skillTerminal)
         void useMarketplaceStore.getState().loadSkillTerminal()
@@ -681,11 +687,7 @@ let marketplaceWarmupInterval: ReturnType<typeof setInterval> | null = null
 function runMarketplaceWarmup(): void {
   const market = useMarketplaceStore.getState()
   const settings = useSettingsStore.getState().settings
-  const tasks: Promise<unknown>[] = [
-    market.loadPlugins(),
-    market.loadCommunityInstalled(false),
-    useWorkflowsStore.getState().load(null),
-  ]
+  const tasks: Promise<unknown>[] = [market.loadPlugins(), useWorkflowsStore.getState().load(null)]
   if (settings.marketplace.skills.length > 0) {
     tasks.push(market.checkSkillUpdates())
   }

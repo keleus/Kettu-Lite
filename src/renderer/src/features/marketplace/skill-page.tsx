@@ -313,7 +313,7 @@ function BuiltinSkillPage({ name, back }: { name: string; back: ItemBack }) {
         group
           ? {
               label: t('skills.linkedMcpGroup'),
-              value: t(`builtin.groups.${group}`),
+              value: t(`builtinPage.groupNames.${group}`),
               onClick: () => openBuiltinMcpGroup(group),
             }
           : null,

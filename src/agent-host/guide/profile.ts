@@ -1,6 +1,7 @@
 // A host uses one immutable profile for discovery, dispatch and skill materialization.
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { BUILTIN_SKILL_GROUP, REMOVED_GROUPS } from '@shared/kettu-builtin'
 import { SKILL_NAME } from '@shared/marketplace'
@@ -41,6 +42,16 @@ export class BuiltinProfile {
     this.instructions = options.instructions ?? ''
     this.extraSkills = options.extraSkills ?? new Set()
     this.overrides = options.overrides ?? new Map()
+  }
+
+  sameSkills(other: BuiltinProfile): boolean {
+    const selection = ({ skills, tools, overrides, extraSkills }: ProfileOptions) => ({
+      skills,
+      tools,
+      overrides,
+      extraSkills,
+    })
+    return isDeepStrictEqual(selection(this.options), selection(other.options))
   }
 
   status(): LiteProfileStatus {
@@ -221,10 +232,10 @@ export async function loadBuiltinProfile(
     warn(
       'Invalid or unreadable Kettu Lite configuration (' +
         source +
-        '). Built-ins disabled until restart.',
+        '). Built-ins disabled until the next valid reload.',
     )
     return new BuiltinProfile(
-      { tools: new Set(), skills: new Set() },
+      { tools: new Set(), skills: new Set(), gateway: false },
       path.isAbsolute(configured) ? configured : 'KETTU_LITE_CONFIG_DIR',
       source,
     )

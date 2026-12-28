@@ -5402,6 +5402,31 @@ describe('Kettu 内置 MCP 能力组与单工具裁剪配置校验与合并', ()
     expect(cleared.mcp.kettu.external).toBeDefined()
   })
 
+  it('keeps old session opt-outs without coupling the new switches after migration', async () => {
+    const kettu = { disabledGroups: ['sessions'] }
+    const marketplace = { disabledBuiltinSkills: ['kettu-sessions'] }
+    await save({ version: 1, mcp: { kettu }, marketplace })
+    const legacy = (await SettingsStore.load(dir)).get()
+    expect(legacy.mcp.kettu.disabledGroups).toEqual([
+      'sessions',
+      'delegation',
+      'sessionManagement',
+      'decision',
+      'inbox',
+    ])
+    expect(legacy.marketplace.disabledBuiltinSkills).toEqual([
+      'kettu-sessions',
+      'kettu-delegation',
+      'kettu-session-management',
+      'kettu-decision',
+      'kettu-inbox',
+    ])
+    await save({ version: 1, mcp: { kettu: { ...kettu, splitSessions: true } }, marketplace })
+    const split = (await SettingsStore.load(dir)).get()
+    expect(split.mcp.kettu.disabledGroups).toEqual(['sessions'])
+    expect(split.marketplace.disabledBuiltinSkills).toEqual(['kettu-sessions'])
+  })
+
   it('starts quiet and distinguishes an explicit empty filter from a missing filter', async () => {
     expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).not.toContain('genui')
     expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).not.toContain('sessions')

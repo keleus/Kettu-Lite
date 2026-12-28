@@ -1,4 +1,4 @@
-import type { RemovedHostMethod } from '@shared/lite'
+import { isRemovedHostMethod, type RemovedHostMethod } from '@shared/lite'
 // The clients' ports, windows' and paired devices': the request/response/event envelope,
 // validation and dispatch.
 
@@ -743,7 +743,8 @@ export class PortHub {
   ): Promise<HostResult<M> | DeviceResult<M>> {
     const handlers: Partial<Handlers> = this.deps.handlers
     const handler = handlers[method]
-    if (!handler) throw new HostError('unavailable', 'This feature is unavailable in Kettu Lite.')
+    if (!handler || isRemovedHostMethod(method))
+      throw new HostError('unavailable', 'This feature is unavailable in Kettu Lite.')
     let params: HostParams<M>
     try {
       params = this.deps.validators[method](raw)

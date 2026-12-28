@@ -533,7 +533,7 @@ export class ArtifactService {
   /** Why the last `start()` could not listen; cleared once it does. */
   private startError: string | null = null
   private readonly blockedGroups = new Set<KettuBuiltinGroup>()
-  private readonly serviceTools: Tool[]
+  private serviceTools: Tool[] = []
   private readonly platform: Platform
 
   constructor(private readonly deps: ArtifactServiceDeps) {
@@ -588,19 +588,7 @@ export class ArtifactService {
     this.memoryTools = deps.memory ? new MemoryTools(deps.memory) : null
     this.workflowTools = deps.workflow ? new WorkflowTools(deps.workflow) : null
     this.skillTools = deps.skills ? new SkillTools(deps.skills) : null
-    if (deps.profile) {
-      const allowed = new Set<KettuBuiltinGroup>()
-      for (const [name, group] of TOOL_GROUPS) {
-        if (group !== 'plugins' && !INFRA_TOOLS.has(name) && deps.profile.allowsTool(name, group)) {
-          allowed.add(group)
-        }
-      }
-      for (const group of KETTU_BUILTIN_GROUPS)
-        if (!allowed.has(group)) this.blockedGroups.add(group)
-    }
-    this.serviceTools = this.profileTools(
-      deps.computer ? [...SERVICE_TOOLS, ...COMPUTER_TOOLS] : SERVICE_TOOLS,
-    )
+    this.setProfile(deps.profile)
     const browserCall = deps.browserCall
     this.browserTools = deps.profile
       ? null
@@ -1057,6 +1045,33 @@ export class ArtifactService {
     return this.deps.market?.on === true
   }
 
+  setProfile(profile: BuiltinProfile | undefined): void {
+    const { deps } = this
+    deps.profile = profile
+    this.blockedGroups.clear()
+    if (deps.profile) {
+      const allowed = new Set<KettuBuiltinGroup>()
+      for (const [name, group] of TOOL_GROUPS) {
+        if (group !== 'plugins' && !INFRA_TOOLS.has(name) && deps.profile.allowsTool(name, group)) {
+          allowed.add(group)
+        }
+      }
+      for (const group of KETTU_BUILTIN_GROUPS)
+        if (!allowed.has(group)) this.blockedGroups.add(group)
+    }
+    this.serviceTools = this.profileTools(
+      deps.computer ? [...SERVICE_TOOLS, ...COMPUTER_TOOLS] : SERVICE_TOOLS,
+    )
+  }
+
+  refreshRoutes(revoked?: ReadonlySet<string>): void {
+    for (const grant of this.grants.values()) {
+      // A direct connection cannot inherit a new definition under its old ID.
+      if (revoked) for (const id of revoked) grant.servers.delete(id)
+      grant.gated.refresh()
+    }
+  }
+
   /**
    * 运行时安全兜底：
    * - Workflow 步骤会话强制保留 `report_step` / `pick_step_agents`，防止工作流执行卡死；
@@ -1138,6 +1153,8 @@ export class ArtifactService {
     ) {
       groups.add('bots')
       groups.add('sessions')
+      groups.add('delegation')
+      groups.add('sessionManagement')
     }
     return groups
   }
@@ -1684,6 +1701,7 @@ export class ArtifactService {
     token: string
     allow(serverIds: readonly string[]): void
     gate(serverIds: readonly string[], names?: ReadonlyMap<string, string>): void
+    onRefresh(refresh: () => void): void
   } | null {
     if (this.port === null) return null
     const grant = process
@@ -1700,6 +1718,7 @@ export class ArtifactService {
         for (const id of serverIds) grant.servers.add(id)
       },
       gate: (serverIds, names) => grant.gated.add(sessionId, serverIds, names, allowed),
+      onRefresh: (refresh) => grant.gated.watch(sessionId, refresh),
     }
   }
 
@@ -2727,6 +2746,18 @@ export class ArtifactService {
       }
       const flags = this.guideFlagsFor(caller.sessionId)
       const signal = this.combineRequestSignal(extra.signal)
+      if (
+        this.deps.profile &&
+        (name === GATEWAY_TOOL || name === FIND_TOOL) &&
+        !grant.gated.active &&
+        !grant.gateway &&
+        !grant.tiered
+      ) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'This gateway is no longer available.' }],
+        }
+      }
       if (name === GATEWAY_TOOL && (grant.gateway || grant.tiered || grant.gated.active)) {
         return withTextFallback(await this.callGateway(sdk, grant, caller, input, flags, signal))
       }

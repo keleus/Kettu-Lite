@@ -3292,14 +3292,16 @@
     }
   },
   "builtinPage": {
+    "manage": { "mcp": "管理 MCP 服务", "skills": "管理本地技能" },
+    "reload": "重新加载",
     "presetLabel": "预设",
-    "localProfile": "在此目录管理 builtins.json、mcp.json、instructions.md 和 skills。外部白名单与应用开关同时生效，修改后请重启主机。",
+    "localProfile": "此目录的配置自动加载。内置工具受白名单和应用开关共同限制。已注入的提示词、原生技能和直连服务可能需要重新连接会话。",
     "localSkills": "附加技能为 {{names}}",
     "localServers": "mcp.json 中的服务为 {{names}}",
     "noBuiltins": "当前配置没有可调整的内置工具。",
     "gatewayOn": "MCP 网关已开启，按需加载托管工具。",
     "gatewayOff": "MCP 网关已关闭，各服务独立连接。",
-    "profileInvalid": "无法读取 {{file}}，已关闭内置工具、技能和文件配置的服务。请修正配置后重启。",
+    "profileInvalid": "无法读取 {{file}}，已暂停内置工具、技能和文件配置的服务。保存有效配置后自动恢复。",
     "copyPath": "复制路径",
     "presets": {
       "lite": "Lite 默认",
@@ -3347,7 +3349,11 @@
     },
     "openGuide": "查看说明",
     "groupNames": {
-      "sessions": "会话",
+      "sessions": "会话查询",
+      "delegation": "任务委派",
+      "sessionManagement": "会话管理",
+      "decision": "视觉决策",
+      "inbox": "收件箱",
       "artifacts": "产物",
       "browser": "浏览器",
       "terminal": "终端",
@@ -3367,7 +3373,11 @@
       "plugins": "插件工具"
     },
     "groupDescriptions": {
-      "sessions": "把活分给别的会话和智能体一起做",
+      "sessions": "查找会话、主机和智能体，读取历史消息",
+      "delegation": "新建协作会话或继续已有会话",
+      "sessionManagement": "重命名、停止、归档或切换智能体",
+      "decision": "展示需要选择的视觉方案",
+      "inbox": "提交需要稍后处理的重要事项",
       "artifacts": "把结果做成网页、文档、幻灯片或表格给你看",
       "browser": "打开网页看效果，也能点击和截图",
       "terminal": "在终端里跑命令，过程你都看得到",
@@ -3387,7 +3397,7 @@
       "plugins": "你装的插件带来的能力"
     },
     "presetLines": {
-      "lite": "会话查询、协作与进度计划",
+      "lite": "会话查询、任务委派、进度和交互卡片",
       "full": "每一项都开，什么活都能干",
       "coding": "只留写代码和检查要用的",
       "minimal": "占用最少，只留最基本的"

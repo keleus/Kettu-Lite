@@ -101,6 +101,11 @@ export const TIERED_TOOLS: ReadonlySet<string> = new Set([
 /** The group of tools each guide topic is about, for the tools it lists to call by the gateway. */
 export const TOPIC_GROUPS: Partial<Record<GuideTopic, McpToolGroup>> = {
   sessions: 'sessions',
+  delegation: 'delegation',
+  sessionManagement: 'sessionManagement',
+  decision: 'decision',
+  inbox: 'inbox',
+
   workflows: 'workflows',
   devices: 'devices',
   terminals: 'terminal',
