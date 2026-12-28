@@ -3,10 +3,11 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 
 const version = process.argv[2]
 /** @type {{version: string, files: {url: string, size: number, sha512: string}[]}} */
-const feed = JSON.parse(readFileSync(0, 'utf8'))
+const feed = parse(readFileSync('release/latest-mac.yml', 'utf8'))
 if (
   !version ||
   !/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version) ||

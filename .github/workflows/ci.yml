@@ -4,8 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [dev]
-  workflow_call:
+    branches: [dev, main]
 
 permissions:
   contents: read

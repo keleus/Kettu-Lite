@@ -2,7 +2,7 @@
 
 [English](./README.md) · [上游 Kettu](https://github.com/KettuAI/Kettu) · [配置示例](./examples/lite/builtins.json)
 
-这是 Kettu 的精简分支。保留多 Agent 会话、本地与远程主机协作、用量统计、文件预览、Git 和终端。下方的客户端及生态介绍来自上游项目，可从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 下载安装包，也可在本地构建。安装包沿用 Kettu 的应用名与标识，安装时可能覆盖已有的 Kettu 并复用其数据，请先备份。
+这是 Kettu 的精简分支。保留多 Agent 会话、本地与远程主机协作、用量统计、文件预览、Git 和终端。下方的客户端及生态介绍来自上游项目，可从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 下载安装包，也可在本地构建。应用现已更名为 Kettu Lite，沿用 Kettu 的应用标识和已有数据目录，请先备份。
 
 ## 本地运行
 
@@ -23,9 +23,9 @@ pnpm dev
 
 Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEASES_URL` 指定私有 HTTP 或 HTTPS 镜像，下载时只允许同源跳转。Lite 会忽略继承的 GitHub 和 Kettu 下载服务地址。离线安装可用 `install.sh --local-archive`，同时提供已验签的 `KETTU_CHECKSUMS`。
 
-目前只打包 macOS Apple Silicon（ARM64）的 DMG。其他平台、独立 Daemon、Web 客户端和协议桥暂不提供下载。向 `main` 推送代码会自动运行 [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml)，签名包在 CI 中保留 14 天，不会自动发布。需要指定版本时，在 `main` 上手动运行 Package Lite，内测用 `X.Y.Z-beta.N`，正式版用 `X.Y.Z`。把成功的运行 ID 填入 [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml)，工作流会核对签名、提交和校验值，默认先创建草稿。
+目前只打包 macOS Apple Silicon（ARM64）的 DMG。向 `main` 推送代码会运行 [Linux 检查](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml)。打包和签名在安装了 Xcode 26 或更高版本及 Rust 的 Apple Silicon Mac 上本地完成。在干净的 `main` 工作区执行 `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` 生成内测包，正式版使用 `X.Y.Z`。
 
-只有 `main` 分支可以使用 `lite-signing` 环境中的 Ed25519 发布密钥和固定的 macOS 签名证书。客户端会验证更新清单的签名。macOS 应用使用自签证书，未经 Apple 公证，通过 DMG 更新。安装前可核对发布页的 `SHA256SUMS` 及其签名。
+脚本从 `KETTU_SIGNING_DIR`（默认 `~/.config/kettu-lite/signing`）读取签名文件，将已校验的 DMG、签名更新清单及校验文件写入 `dist/releases/v<版本号>/`。在 GitHub Releases 上选择 `build-info.json` 中记录的提交，一起发布该目录中的所有文件。内测版需标记为 Pre-release。应用使用自签证书，未经 Apple 公证。
 
 ## 默认行为
 

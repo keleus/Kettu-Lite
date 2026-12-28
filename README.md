@@ -2,7 +2,7 @@
 
 [简体中文](./README.zh-CN.md) · [Upstream Kettu](https://github.com/KettuAI/Kettu) · [Example configuration](./examples/lite/builtins.json)
 
-This fork keeps multi-agent sessions, collaboration across paired hosts, usage tracking, file previews, Git and terminals. The client and ecosystem information below comes from the upstream project. Download [Kettu Lite](https://github.com/keleus/Kettu-Lite/releases) or build it locally. The installer still uses the Kettu name and application ID. Installing it over Kettu can replace the existing application and reuse its data. Back up your profile first.
+This fork keeps multi-agent sessions, collaboration across paired hosts, usage tracking, file previews, Git and terminals. The client and ecosystem information below comes from the upstream project. Download [Kettu Lite](https://github.com/keleus/Kettu-Lite/releases) or build it locally. The app is now named Kettu Lite. It keeps the Kettu application ID and existing profile. Back up your profile first.
 
 ## Run locally
 
@@ -23,9 +23,9 @@ The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/re
 
 The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 
-Packaging currently targets only the macOS Apple Silicon DMG. Other platforms and the separate daemon, web client and protocol bridge have no downloads in this release. Pushes to `main` that change code run [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml) and keep the signed build for 14 days. A push creates no release. To release a specific version, run Package Lite on `main` with `X.Y.Z-beta.N` for a pre-release or `X.Y.Z` for a stable release. Give [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml) the successful run ID. It checks the signature, commit and checksums and creates a draft by default.
+The release target is a macOS Apple Silicon DMG. Pushes to `main` run [Linux checks](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml). Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version.
 
-The `lite-signing` environment on `main` holds the Ed25519 release key and fixed macOS signing identity. The app verifies signed update manifests. The macOS app is self-signed and has no Apple notarization, so updates use a DMG. Check the release's signed `SHA256SUMS` before installing.
+The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/kettu-lite/signing`) and writes the verified DMG, signed update manifest and checksums to `dist/releases/v<version>/`. Publish all files together on GitHub Releases at the commit in `build-info.json`. Mark beta releases as pre-releases. The app is self-signed without Apple notarization.
 
 ## Defaults
 
