@@ -6,7 +6,7 @@ import type { PullRequestContext } from './git/pull-request-context'
 import { LocalizedError } from './localized-error'
 import { askSmallModel, type ModelPick } from './outline-titles'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
-import type { HiddenRuntime } from './reports'
+import type { LightRuntime } from './providers/api-model'
 
 const TITLE_CHARS = 100
 const BODY_CHARS = 8_000
@@ -100,7 +100,7 @@ export interface PullRequestDraftRequest {
  * answers with no title.
  */
 export async function writePullRequestDraft(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: PullRequestDraftRequest,
 ): Promise<{ title: string; body: string }> {
   const reply = await askSmallModel(runtime, {

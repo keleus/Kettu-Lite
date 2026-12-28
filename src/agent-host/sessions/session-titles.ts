@@ -1,3 +1,4 @@
+import { type TaskTarget, type TaskResult, type LightRuntime } from '../providers/api-model'
 import { mkdir } from 'node:fs/promises'
 import {
   isWorkflowStepSystemPromptTitle,
@@ -26,9 +27,7 @@ import {
   HiddenLightTargetError,
   inspectLightAgent,
   SESSION_TITLE_ERROR_KEYS,
-  type LightTarget,
   type PinnedLightFallback,
-  type RunHiddenLightTaskResult,
 } from '../light-model'
 import {
   expectsNonLatinScript,
@@ -91,11 +90,11 @@ export interface SessionTitlesHost {
     ensureReady?: (agentId: AgentId) => Promise<HiddenRuntime>
     inspect?: (agentId: AgentId) => ReturnType<typeof inspectLightAgent>
     run(
-      runtime: HiddenRuntime,
-      target: LightTarget,
+      runtime: LightRuntime,
+      target: TaskTarget,
       providerLaunch?: SessionProviderLaunchSpec,
     ): Promise<T>
-  }): Promise<RunHiddenLightTaskResult<T>>
+  }): Promise<TaskResult<T>>
   saveRecord(sessionId: string): void
   syncUpstreamTitle(sessionId: string, title: string, options?: { dedupe?: boolean }): void
 }
@@ -376,7 +375,7 @@ export class SessionTitles {
 
   private async askTitle(
     writer: Parameters<typeof writeSessionTitle>[0],
-    model: LightTarget['model'],
+    model: TaskTarget['model'],
     message: UserContent[],
     language?: string | null,
     providerLaunch?: SessionProviderLaunchSpec,
@@ -396,7 +395,7 @@ export class SessionTitles {
 
   private async askTitleFromContext(
     writer: Parameters<typeof writeSessionTitleFromContext>[0],
-    model: LightTarget['model'],
+    model: TaskTarget['model'],
     context: string,
     language?: string | null,
     providerLaunch?: SessionProviderLaunchSpec,
@@ -640,6 +639,7 @@ export class SessionTitles {
       : (record.model ?? null)
     const startSeq = this.host.titleMutationSeq.get(sessionId) ?? 0
     let rawTitle: string
+    let directName: string | undefined
     let usedAgentId: AgentId
     let fallback: PinnedLightFallback | null
     try {
@@ -663,7 +663,8 @@ export class SessionTitles {
         },
       })
       rawTitle = result.value
-      usedAgentId = result.target.agentId
+      usedAgentId = result.target.agentId ?? record.agentId
+      if (result.target.agentId === null) directName = result.target.name
       fallback = result.fallback
     } catch (error) {
       if (error instanceof HostError) throw error
@@ -685,7 +686,7 @@ export class SessionTitles {
       )
       throw new HostError('agent_error', t('session.title.failed', { agent, reason }))
     }
-    const agent = this.host.deps.agents.name(usedAgentId)
+    const agent = directName ?? this.host.deps.agents.name(usedAgentId)
     const cleaned = titleWithoutAhead(rawTitle).trim()
     if (!cleaned) {
       const reason = t('light.noTitle')

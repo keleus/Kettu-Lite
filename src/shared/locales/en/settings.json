@@ -153,7 +153,7 @@
       "apiHint": "Use for lightweight tasks and translation. Never add these models to an agent.",
       "apiMissing": "API model unavailable",
       "name": "Model for lightweight tasks",
-      "description": "Writes titles, branch names, commit messages, report drafts and thinking translations, on that agent’s plan.",
+      "description": "Use an agent or a direct API model for titles, branches, commits, report drafts, thinking translations and island command summaries.",
       "keywords": "model small title branch outline commit report translate translation thought thinking reasoning credits plan",
       "small": "Pick a small model",
       "smallHint": "A small model of the session’s agent",

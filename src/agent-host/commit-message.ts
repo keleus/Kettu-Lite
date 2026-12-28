@@ -6,7 +6,7 @@ import type { CommitContext } from './git/commit-context'
 import { LocalizedError } from './localized-error'
 import { askSmallModel, type ModelPick } from './outline-titles'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
-import type { HiddenRuntime } from './reports'
+import type { LightRuntime } from './providers/api-model'
 
 /** A reply's message keeps this many characters at most. */
 const MESSAGE_CHARS = 4_000
@@ -99,7 +99,7 @@ export interface CommitMessageRequest {
  * answers with no message.
  */
 export async function writeCommitMessage(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: CommitMessageRequest,
 ): Promise<string> {
   const reply = await askSmallModel(runtime, {

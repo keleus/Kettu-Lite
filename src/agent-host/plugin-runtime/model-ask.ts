@@ -328,6 +328,12 @@ export class ModelAsk {
     signal: AbortSignal,
   ): Promise<ModelAnswer> {
     const parts = this.parts()
+    const choice = parts.settings.lightModel
+    if (choice.mode === 'api') {
+      const chosen = this.named(choice.providerId, choice.model)
+      if (!chosen.provider.apiOnly) throw new Error('API provider unavailable')
+      return this.provider(context, chosen, question, deltas, signal)
+    }
     const { agents, light, log } = parts
     const { pluginId } = context
     const dir = path.join(parts.userDataPath, 'agent-reports')

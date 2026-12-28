@@ -20,6 +20,7 @@ import {
   type RunHiddenLightTaskResult,
 } from './light-model'
 import { LocalizedError, logText } from './localized-error'
+import type { ApiResolver, LightRuntime } from './providers/api-model'
 import { askSmallModelWithModel, type ModelPick } from './outline-titles'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
 import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './reports'
@@ -125,7 +126,7 @@ export interface ThoughtTranslationTargetInput {
   thinkingTranslationAgentAvailable?: boolean
   /** Whether a pinned `lightModel` agent is installed, enabled and usable (when `inspect` is omitted). */
   lightModelAgentAvailable?: boolean
-  sessionAgentId: AgentId
+  sessionAgentId: AgentId | null
   sessionAgentAvailable: boolean
   sessionModel: string | null
   preferredAgentId: AgentId | null
@@ -242,7 +243,7 @@ export interface ThoughtTranslationResult {
  * returns no translation.
  */
 export async function translateThoughtSummary(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: ThoughtTranslationRequest,
 ): Promise<ThoughtTranslationResult> {
   const { messages: reply, model } = await askSmallModelWithModel(runtime, {
@@ -264,6 +265,7 @@ export async function translateThoughtSummary(
 }
 
 export interface ThoughtTranslationRunInput extends ThoughtTranslationTargetInput {
+  api?: ApiResolver
   dir: string
   text: string
   language: string
@@ -280,7 +282,7 @@ export interface ThoughtTranslationRunInput extends ThoughtTranslationTargetInpu
 }
 
 export interface ThoughtTranslationRunResult extends ThoughtTranslationResult {
-  agentId: AgentId
+  agentId: AgentId | null
   agent: string
   /** Set when a pinned translation or lightweight model was unavailable and fell back. */
   fallbackFrom?: string
@@ -422,6 +424,27 @@ export async function runThoughtTranslationWithFallback(
   const effectiveLightModel: LightModel = sameMissingPinnedModel
     ? { mode: 'small' }
     : input.lightModel
+
+  const direct =
+    override?.mode === 'api'
+      ? override
+      : effectiveLightModel.mode === 'api'
+        ? effectiveLightModel
+        : null
+  if (direct) {
+    if (!input.api) throw new Error('API provider unavailable')
+    const runtime = input.api(direct)
+    const result = await translateThoughtSummary(runtime, {
+      dir: input.dir,
+      text: input.text,
+      language: input.language,
+      model: { small: false, model: direct.model },
+      prompt: input.prompt,
+      log: input.log,
+      timeoutMs: input.timeoutMs,
+    })
+    return { ...result, agentId: null, agent: runtime.name }
+  }
 
   const effectiveInspect = (agentId: AgentId): LightAgentCandidateInfo | null => {
     if (failedOverrideAgent !== null && agentId === failedOverrideAgent) return null

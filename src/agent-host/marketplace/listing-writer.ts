@@ -9,7 +9,7 @@ import { CATEGORY_SLUG, LISTING_ABOUT_CHARS } from '@shared/market-publish'
 import { LocalizedError } from '../localized-error'
 import { askSmallModel, type ModelPick } from '../outline-titles'
 import type { SessionProviderLaunchSpec } from '../providers/adapters'
-import type { HiddenRuntime } from '../reports'
+import type { LightRuntime } from '../providers/api-model'
 
 /** The files of a folder the model reads, in this order, and how much of them at most. */
 const CONTEXT_FILES = [
@@ -142,7 +142,7 @@ export interface ListingWriteRun {
 
 /** Asks the agent's small model in a hidden session of its own, then removes it. */
 export async function writeListing(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   run: ListingWriteRun,
 ): Promise<ListingWritten> {
   const { request } = run

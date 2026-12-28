@@ -12,7 +12,7 @@ import {
 import { targetLanguageLabel } from './language-label'
 import { writeTitles, type ModelPick } from './outline-titles'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
-import type { HiddenRuntime } from './reports'
+import type { LightRuntime } from './providers/api-model'
 import { isPreambleSummaryTitle, repeatsFirstMessage, titleWithoutAhead } from './session-updates'
 
 /** The message keeps this much of its text for the title's prompt. */
@@ -486,7 +486,7 @@ export function titleMessageText(message: readonly UserContent[]): string {
  * timeout or answers with no title.
  */
 export function writeSessionTitle(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: SessionTitleRequest,
 ): Promise<string> {
   return writeOneText(runtime, request, titleMessageText(request.message), {
@@ -502,7 +502,7 @@ export function writeSessionTitle(
  * then removes the hidden session.
  */
 export function writeSessionTitleFromContext(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: RegenerateSessionTitleRequest,
 ): Promise<string> {
   return writeOneText(runtime, request, request.context, {
@@ -519,7 +519,7 @@ export function writeSessionTitleFromContext(
  * removes the hidden session.
  */
 export function localizeSessionTitle(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: LocalizeSessionTitleRequest,
 ): Promise<string> {
   return writeOneText(runtime, request, request.title.trim(), {
@@ -534,7 +534,7 @@ export function localizeSessionTitle(
  * context in `request.language` (and optional `request.constraints`), then removes the hidden session.
  */
 export function regenerateSessionTitle(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: RegenerateSessionTitleRequest,
 ): Promise<string> {
   return writeOneText(runtime, request, request.context, {
@@ -575,7 +575,7 @@ export function stepTitleInstruction(
  * Asks a lightweight model in a hidden session for a concise dynamic title suffix for a workflow
  * step round, then removes the hidden session.
  */
-export function writeStepTitle(runtime: HiddenRuntime, request: StepTitleRequest): Promise<string> {
+export function writeStepTitle(runtime: LightRuntime, request: StepTitleRequest): Promise<string> {
   return writeOneText(runtime, request, request.summary.trim(), {
     name: 'the workflow step title',
     what: 'step title',
@@ -588,7 +588,7 @@ export function writeStepTitle(runtime: HiddenRuntime, request: StepTitleRequest
  * message asks for. The reply is untrusted: only a slug's characters of it may name anything.
  */
 export function writeBranchSlug(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: BranchSlugRequest,
 ): Promise<string> {
   return writeOneText(runtime, request, titleMessageText(request.message), {
@@ -599,7 +599,7 @@ export function writeBranchSlug(
 }
 
 async function writeOneText(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: Pick<SessionTitleRequest, 'dir' | 'model' | 'log' | 'timeoutMs' | 'providerLaunch'>,
   text: string,
   {

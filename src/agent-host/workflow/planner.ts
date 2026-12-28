@@ -11,7 +11,7 @@ import type {
 import { LocalizedError } from '../localized-error'
 import { askSmallModel, type ModelPick } from '../outline-titles'
 import type { SessionProviderLaunchSpec } from '../providers/adapters'
-import type { HiddenRuntime } from '../reports'
+import type { LightRuntime } from '../providers/api-model'
 import { parseWorkflow } from './format'
 
 const SUMMARY_CHARS = 320
@@ -195,7 +195,7 @@ export function parsePlannedWorkflow(reply: string): PlannedWorkflowOutput {
  * validation-repair pass if the first draft contains schema or graph issues.
  */
 export async function writePlannedWorkflow(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: PlanWorkflowRequest,
 ): Promise<PlannedWorkflowOutput> {
   const idleTimeoutMs = request.timeoutMs ?? PLAN_IDLE_TIMEOUT_MS

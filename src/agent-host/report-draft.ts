@@ -6,7 +6,7 @@ import { REPORT_DRAFT_MAX, REPORT_ERROR_MAX, type ReportOrigin } from '@shared/r
 import type { AgentEvent, LogEntry } from './diagnostics'
 import { askSmallModel, type ModelPick } from './outline-titles'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
-import type { HiddenRuntime } from './reports'
+import type { LightRuntime } from './providers/api-model'
 
 /** Records older than this say nothing about what the user reports now. */
 export const RECORD_WINDOW_MS = 10 * 60 * 1000
@@ -150,7 +150,7 @@ export interface ReportDraftRequest {
  * trace, fails or takes longer than the timeout.
  */
 export async function writeReportDraft(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: ReportDraftRequest,
 ): Promise<string | null> {
   const reply = await askSmallModel(runtime, {

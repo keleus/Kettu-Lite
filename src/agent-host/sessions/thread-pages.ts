@@ -1,3 +1,4 @@
+import { type TaskTarget, type TaskResult, type LightRuntime } from '../providers/api-model'
 import { mkdir } from 'node:fs/promises'
 import type {
   ConversationHit,
@@ -44,12 +45,7 @@ import type {
 import type { HiddenRuntime } from '../reports'
 import type { JsonFileSaveOptions, SessionRecord } from '../storage'
 import { SUMMARY_RETRY_MS, writeTitles } from '../outline-titles'
-import {
-  HiddenLightExecutionError,
-  type inspectLightAgent,
-  type LightTarget,
-  type RunHiddenLightTaskResult,
-} from '../light-model'
+import { HiddenLightExecutionError, type inspectLightAgent } from '../light-model'
 import {
   imageBlobs,
   opensTurn,
@@ -128,11 +124,11 @@ export interface ThreadPagesHost {
     ensureReady?: (agentId: AgentId) => Promise<HiddenRuntime>
     inspect?: (agentId: AgentId) => ReturnType<typeof inspectLightAgent>
     run(
-      runtime: HiddenRuntime,
-      target: LightTarget,
+      runtime: LightRuntime,
+      target: TaskTarget,
       providerLaunch?: SessionProviderLaunchSpec,
     ): Promise<T>
-  }): Promise<RunHiddenLightTaskResult<T>>
+  }): Promise<TaskResult<T>>
   isArchived(record: SessionRecord): boolean
   isProjectArchived(
     record: Pick<SessionRecord, 'projectPath' | 'projectOwner' | 'scratch'>,
@@ -1103,7 +1099,7 @@ export class ThreadPages {
         preferredModel: model,
         preferredProvider: record.provider ?? null,
         run: async (runtime, target, providerLaunch) => {
-          writer = target.agentId
+          writer = target.agentId ?? record.agentId
           await mkdir(this.host.deps.reportsDir, { recursive: true })
           return writeTitles(runtime, {
             dir: this.host.deps.reportsDir,

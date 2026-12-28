@@ -999,7 +999,7 @@ function agentItems(
 }
 
 function sanitizePinnedAgentObject(value: unknown): unknown {
-  if (!isRecord(value)) return undefined
+  if (!isRecord(value) || value.mode === 'api') return undefined
   if (value.mode === 'pinned') {
     const agentId = value.agentId
     if (typeof agentId !== 'string' || !isHarnessId(agentId)) return undefined

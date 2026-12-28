@@ -1,3 +1,4 @@
+import { type TaskTarget, type TaskResult, type LightRuntime } from '../providers/api-model'
 import { lstat, mkdir, realpath as fsRealpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SessionSummary } from '@shared/agent-host'
@@ -34,8 +35,6 @@ import {
   HiddenLightExecutionError,
   HiddenLightTargetError,
   type inspectLightAgent,
-  type LightTarget,
-  type RunHiddenLightTaskResult,
 } from '../light-model'
 import { titleMessageText, writeBranchSlug } from '../session-titles'
 import { newTurnScope } from '../session-updates'
@@ -108,11 +107,11 @@ export interface SessionWorktreesHost {
     ensureReady?: (agentId: AgentId) => Promise<HiddenRuntime>
     inspect?: (agentId: AgentId) => ReturnType<typeof inspectLightAgent>
     run(
-      runtime: HiddenRuntime,
-      target: LightTarget,
+      runtime: LightRuntime,
+      target: TaskTarget,
       providerLaunch?: SessionProviderLaunchSpec,
     ): Promise<T>
-  }): Promise<RunHiddenLightTaskResult<T>>
+  }): Promise<TaskResult<T>>
   isArchived(record: SessionRecord): boolean
   worktreeSummary(worktree: NonNullable<SessionRecord['worktree']>): SessionWorktree
   closeAll(

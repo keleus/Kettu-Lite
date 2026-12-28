@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   MAX_SESSION_TITLE_CONSTRAINTS_CHARS,
   SESSION_TITLE_DATE_PLACEHOLDERS,
+  type ApiModel,
   type LightModel,
   type ThinkingTranslationModel,
 } from '@shared/settings'
@@ -36,7 +37,7 @@ import { namedModelText } from '@renderer/features/agents/model-origins'
 import { ControlError, SetInput, SelectFace, SettingSwitch } from './controls'
 import { harnessOf } from '@shared/agents'
 import { supportsModelProviders, type AgentProvidersConfig } from '@shared/agent-providers'
-import type { ModelProvider } from '@shared/providers'
+import { offeredProviderModels, type ModelProvider } from '@shared/providers'
 import {
   clearedBoundProvidersFor,
   useAgentProvidersStore,
@@ -171,7 +172,10 @@ function useLightModelAgents() {
     hiddenAgents,
     hiddenAgentsList,
     /** Read, and no agent can take Kettu's own requests. */
-    noneUsable: agentsState.status === 'loaded' && agentsState.list.length === 0,
+    noneUsable:
+      agentsState.status === 'loaded' &&
+      agentsState.list.length === 0 &&
+      !hostProviders.some((p) => p.apiOnly && offeredProviderModels(p).length),
     load,
   }
 }
@@ -284,6 +288,40 @@ function PinnedModelMenuGroup({
   )
 }
 
+function ApiModels({
+  providers,
+  selected,
+  choose,
+}: {
+  providers: readonly ModelProvider[]
+  selected: ApiModel | null
+  choose: (m: ApiModel) => void
+}) {
+  const { t } = useTranslation('settings')
+  return providers
+    .filter((p) => p.apiOnly && !p.disabled && offeredProviderModels(p).length > 0)
+    .map((p) => (
+      <DropdownMenuSub key={p.id}>
+        <DropdownMenuSubTrigger>
+          <span className="truncate">{p.name} · API</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-h-80 w-64 overflow-y-auto">
+          <DropdownMenuRadioGroup
+            value={selected?.providerId === p.id ? selected.model : ''}
+            onValueChange={(model) => choose({ mode: 'api', providerId: p.id, model })}
+          >
+            <DropdownMenuLabel>{t('general.lightModel.api')}</DropdownMenuLabel>
+            {offeredProviderModels(p).map((model) => (
+              <DropdownMenuRadioItem key={model.id} value={model.id} closeOnClick>
+                <span className="truncate">{model.name ?? model.id}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ))
+}
+
 /** The model Kettu's own requests ask: a small one, the session's, or one agent's pinned model. */
 export function LightModelChoice({ label }: { label: string }) {
   const { t } = useTranslation('settings')
@@ -302,6 +340,15 @@ export function LightModelChoice({ label }: { label: string }) {
   // A host older than the setting has none, and works as its default.
   const value: LightModel = useSettings().general.lightModel ?? DEFAULT_SETTINGS.general.lightModel
   const [apply, error] = useApply()
+  const api = value.mode === 'api' ? value : null
+  const direct =
+    api &&
+    hostProviders.find(
+      (p) =>
+        p.apiOnly &&
+        p.id === api.providerId &&
+        offeredProviderModels(p).some((m) => m.id === api.model),
+    )
   const pinned = value.mode === 'pinned' ? value : null
   const current = pinned
     ? pinnedValue(pinned.agentId, rowValue(options[pinned.agentId], pinned.model))
@@ -316,9 +363,11 @@ export function LightModelChoice({ label }: { label: string }) {
       }
     : undefined
   const named = pinned ? modelName(options[pinned.agentId], pinned.model, pinnedProviderCtx) : null
-  const face = pinned
-    ? pinnedFace(agentName(pinned.agentId, hostId), named, pinned.model)
-    : { value: t(`general.lightModel.${value.mode}`) }
+  const face = api
+    ? { value: direct ? direct.name + ' · ' + api.model : api.model }
+    : pinned
+      ? pinnedFace(agentName(pinned.agentId, hostId), named, pinned.model)
+      : { value: t(`general.lightModel.${value.mode}`) }
   const unavailable =
     pinned && agents !== null && !agents.some((agent) => agent.agentId === pinned.agentId)
       ? t('general.lightModel.unavailable', { agent: agentName(pinned.agentId, hostId) })
@@ -328,7 +377,9 @@ export function LightModelChoice({ label }: { label: string }) {
   }
   return (
     <>
-      <ControlError error={error ?? unavailable} />
+      <ControlError
+        error={error ?? (api && !direct ? t('general.lightModel.apiMissing') : unavailable)}
+      />
       <DropdownMenu onOpenChange={(open) => open && load(true)}>
         <DropdownMenuTrigger className="ui-ss-select k-select" aria-label={label}>
           <SelectFace
@@ -352,6 +403,7 @@ export function LightModelChoice({ label }: { label: string }) {
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
+          <ApiModels providers={hostProviders} selected={api} choose={choose} />
           <PinnedModelMenuGroup
             current={current}
             onPick={(agentId, model) => choose({ mode: 'pinned', agentId, model })}
@@ -433,6 +485,15 @@ export function ThinkingTranslationModelChoice({
     useSettings().general.thinkingTranslationModel ??
     DEFAULT_SETTINGS.general.thinkingTranslationModel
   const [apply, error] = useApply()
+  const api = value.mode === 'api' ? value : null
+  const direct =
+    api &&
+    hostProviders.find(
+      (p) =>
+        p.apiOnly &&
+        p.id === api.providerId &&
+        offeredProviderModels(p).some((m) => m.id === api.model),
+    )
   const pinned = value.mode === 'pinned' ? value : null
   const pinnedRow = pinned ? rowValue(options[pinned.agentId], pinned.model) : ''
   const current = pinned ? pinnedValue(pinned.agentId, pinnedRow) : 'follow'
@@ -447,9 +508,11 @@ export function ThinkingTranslationModelChoice({
     : undefined
   const named = pinned ? modelName(options[pinned.agentId], pinned.model, pinnedProviderCtx) : null
   const pinnedDisplayName = named && namedModelText(named)
-  const face = pinned
-    ? pinnedFace(agentName(pinned.agentId, hostId), named, pinned.model)
-    : { value: t('general.thinkingTranslationModel.follow') }
+  const face = api
+    ? { value: direct ? direct.name + ' · ' + api.model : api.model }
+    : pinned
+      ? pinnedFace(agentName(pinned.agentId, hostId), named, pinned.model)
+      : { value: t('general.thinkingTranslationModel.follow') }
   const pinnedAgentListed =
     pinned !== null && agents !== null && agents.some((agent) => agent.agentId === pinned.agentId)
   const pinnedGroups = pinned ? modelGroups(options[pinned.agentId], pinnedProviderCtx) : []
@@ -474,7 +537,9 @@ export function ThinkingTranslationModelChoice({
   }
   return (
     <>
-      <ControlError error={error ?? unavailable} />
+      <ControlError
+        error={error ?? (api && !direct ? t('general.lightModel.apiMissing') : unavailable)}
+      />
       <DropdownMenu onOpenChange={(open) => !disabled && open && load(true)}>
         <DropdownMenuTrigger
           disabled={disabled}
@@ -497,6 +562,7 @@ export function ThinkingTranslationModelChoice({
               </span>
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <ApiModels providers={hostProviders} selected={api} choose={choose} />
           <PinnedModelMenuGroup
             current={current}
             onPick={(agentId, model) => choose({ mode: 'pinned', agentId, model })}

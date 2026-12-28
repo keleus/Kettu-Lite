@@ -11,6 +11,9 @@ import type { ProviderModel, ProviderPresetManifest } from '@shared/providers'
 import { applyProviderModelToggle, applyProviderModelUpsert } from '@shared/provider-mutation-queue'
 import { withEditedPrice } from '@shared/provider-price'
 import { sanitizeModelProviderStructure } from '../../main/sync/provider'
+import { directModel, runConfiguredTask } from './api-model'
+import { createHttpOpener } from '../plugin-runtime/http-open'
+import { translateThoughtSummary } from '../thought-translation'
 import { buildSessionProviderLaunch } from './adapters'
 import { validateOptionalSessionProvider } from './agent-validate'
 import { isValidModelId, matchExistingProvider, validateModelId } from './backup'
@@ -259,6 +262,67 @@ describe('provider preset manifest signing and merging', () => {
     expect(await port.getProvider(created.id)).toBeNull()
     expect(port.getProviderSync?.(created.id)).toBeNull()
     expect(await port.readProviderKey(created.id)).toBeNull()
+  })
+
+  it('sends a translation to the selected endpoint without starting a harness', async () => {
+    const server = createServer((request, response) => {
+      if (
+        request.url !== '/v1/chat/completions' ||
+        request.headers.authorization !== 'Bearer direct-test-key'
+      ) {
+        response.writeHead(403).end()
+        return
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.end('data: {"choices":[{"delta":{"content":"translated"}}]}\n\ndata: [DONE]\n\n')
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = server.address()
+      if (!address || typeof address === 'string') throw new Error('No local port')
+      const userDataPath = await makeTempDir()
+      const library = new ProviderLibrary({ userDataPath, saveSecretKey: async () => {} })
+      await library.load()
+      const provider = await library.create({
+        name: 'Direct',
+        apiOnly: true,
+        apiKey: 'direct-test-key',
+        authKind: 'bearer',
+        endpoints: { chat: 'http://127.0.0.1:' + address.port + '/v1' },
+        models: [
+          { id: 'small', contextWindow: null, price: null, enabled: true, source: 'custom' },
+        ],
+      })
+      const setting = { mode: 'api' as const, providerId: provider.id, model: 'small' }
+      const noAgent = (): never => {
+        throw new Error('Unexpected harness access')
+      }
+      const result = await runConfiguredTask({
+        setting,
+        api: (choice) => directModel(library, createHttpOpener(), choice),
+        preferredAgentId: null,
+        candidates: [],
+        inspect: noAgent,
+        ensureReady: noAgent,
+        agentName: noAgent,
+        log: () => {},
+        run: (runtime, target) =>
+          translateThoughtSummary(runtime, {
+            dir: userDataPath,
+            text: 'source',
+            language: 'en',
+            model: target.model,
+            log: () => {},
+          }),
+      })
+      expect(result.value).toEqual({ translation: 'translated', model: 'small' })
+      expect(result.target.agentId).toBeNull()
+      await library.update(provider.id, { disabled: true })
+      expect(() => directModel(library, createHttpOpener(), setting)).toThrow()
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
   })
 
   it('merges preset updates while preserving user-modified models and disabled toggles', async () => {

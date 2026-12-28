@@ -1,3 +1,4 @@
+import { directModel, runConfiguredTask, type TaskTarget } from './providers/api-model'
 import { randomUUID as mcpId } from 'node:crypto'
 import { githubReferenceOf } from '@shared/git'
 import type { ProjectFolderLink, ProjectLinkTarget } from '@shared/files'
@@ -211,12 +212,10 @@ import {
   LISTING_TRANSLATION_ERROR_KEYS,
   PULL_REQUEST_DRAFT_ERROR_KEYS,
   REPORT_DRAFT_ERROR_KEYS,
-  runHiddenLightTask,
   supportsHiddenCandidate,
   THOUGHT_TRANSLATION_ERROR_KEYS,
   type HiddenLightErrorKeys,
   type LightAgentCandidateInfo,
-  type LightTarget,
 } from './light-model'
 import { reportDraftPrompt, writeReportDraft } from './report-draft'
 import {
@@ -3146,6 +3145,7 @@ export class AgentHost {
       sessionStart: (sessionId) => this.sessionStart(sessionId),
       importDiscovery: this.importDiscovery,
       computerUseEnabled: () => false,
+      resolveApiModel: this.resolveApiModel,
       agentProviders: this.agentProviders,
       providerUsed: (providerId) => {
         void this.providers.refreshBalances({ providerIds: [providerId] })
@@ -8415,13 +8415,17 @@ export class AgentHost {
     })
   }
 
+  private readonly resolveApiModel: import('./providers/api-model').ApiResolver = (choice) =>
+    directModel(this.providerLibrary, (request) => this.pluginNet.open(request), choice)
+
   /** Runs a host lightweight task with any Kettu model provider configured for `target.agentId`. */
   private runLightWithProvider<T>(
-    target: LightTarget,
+    target: TaskTarget,
     preferredAgentId: AgentId | null,
     preferredProvider: { providerId: string; model?: string | null } | null,
     execute: (providerLaunch: SessionProviderLaunchSpec | undefined) => Promise<T>,
   ): Promise<T> {
+    if (target.agentId === null) return execute(undefined)
     const status = this.agents.status(target.agentId)
     const missingOfficialSignIn = status.signIn === 'required' || status.account?.kind === 'none'
     return this.agentProviders.runLightTaskWithProvider(
@@ -8452,7 +8456,8 @@ export class AgentHost {
     )
     const dir = path.join(this.options.userDataPath, 'agent-reports')
     try {
-      const { value } = await runHiddenLightTask({
+      const { value } = await runConfiguredTask({
+        api: this.resolveApiModel,
         setting: this.settings.lightModel,
         preferredAgentId: this.preferredAgent(projectPath),
         candidates: this.lightCandidates(projectPath),
@@ -8498,7 +8503,8 @@ export class AgentHost {
   ): Promise<HostResult<'market.writeListing'>> {
     const dir = path.join(this.options.userDataPath, 'agent-reports')
     try {
-      const { value } = await runHiddenLightTask({
+      const { value } = await runConfiguredTask({
+        api: this.resolveApiModel,
         setting: this.settings.lightModel,
         preferredAgentId: this.preferredAgent(null),
         candidates: this.lightCandidates(null),
@@ -8557,7 +8563,8 @@ export class AgentHost {
       this.activeWorkflowPlans.set(planId, controller)
     }
     try {
-      const { value } = await runHiddenLightTask({
+      const { value } = await runConfiguredTask({
+        api: this.resolveApiModel,
         setting: this.settings.lightModel,
         preferredAgentId,
         candidates,
@@ -8626,7 +8633,8 @@ export class AgentHost {
     const context = await this.gitProjectCall(projectPath, (g, p) => g.pullRequestContext(p, base))
     const dir = path.join(this.options.userDataPath, 'agent-reports')
     try {
-      const { target, value, fallback } = await runHiddenLightTask({
+      const { target, value, fallback } = await runConfiguredTask({
+        api: this.resolveApiModel,
         setting: this.settings.lightModel,
         preferredAgentId: this.preferredAgent(projectPath),
         candidates: this.lightCandidates(projectPath),
@@ -8648,7 +8656,7 @@ export class AgentHost {
         },
       })
       const agentName = (id: AgentId): string => this.agents.name(id)
-      return fallback
+      return fallback && target.agentId !== null
         ? {
             ...value,
             agent: agentName(target.agentId),
@@ -8712,7 +8720,8 @@ export class AgentHost {
         target,
         value: draft,
         fallback,
-      } = await runHiddenLightTask({
+      } = await runConfiguredTask({
+        api: this.resolveApiModel,
         setting: this.settings.lightModel,
         preferredAgentId: agentId,
         preferredModel: model,
@@ -8737,8 +8746,8 @@ export class AgentHost {
       const agentName = (id: AgentId): string => this.agents.name(id)
       return {
         draft,
-        agent: agentName(target.agentId),
-        ...(fallback
+        agent: target.agentId === null ? target.name : agentName(target.agentId),
+        ...(fallback && target.agentId !== null
           ? { fallbackFrom: formatLightFallbackFrom(fallback, target.agentId, agentName) }
           : {}),
       }
@@ -8796,6 +8805,7 @@ export class AgentHost {
     let activeAgentId: AgentId | null = null
     try {
       const result = await runThoughtTranslationWithFallback({
+        api: this.resolveApiModel,
         lightModel: this.settings.lightModel,
         thinkingTranslationModel: override,
         thinkingTranslationAgentAvailable: overrideAvailable,
@@ -8866,7 +8876,8 @@ export class AgentHost {
     const preferred = this.preferredAgent(null)
     const lightAgents = this.sessions.lightAgents()
     const anchorAgent = preferred ?? lightAgents[0]?.agentId ?? null
-    if (anchorAgent === null) {
+    const choice = this.settings.thinkingTranslationModel
+    if (anchorAgent === null && choice?.mode !== 'api' && this.settings.lightModel.mode !== 'api') {
       throw this.translationFailure(new HiddenLightTargetError('no-agent'), {
         what: 'a listing',
         text: params.text,
@@ -8884,12 +8895,14 @@ export class AgentHost {
     let activeAgentId: AgentId | null = null
     try {
       const result = await runThoughtTranslationWithFallback({
+        api: this.resolveApiModel,
         lightModel: this.settings.lightModel,
         thinkingTranslationModel: override,
         thinkingTranslationAgentAvailable:
           overrideInfo !== null && overrideInfo.usable && supportsHiddenCandidate(overrideInfo),
         sessionAgentId: anchorAgent,
-        sessionAgentAvailable: this.inspectLightAgent(anchorAgent)?.usable ?? false,
+        sessionAgentAvailable:
+          anchorAgent !== null && (this.inspectLightAgent(anchorAgent)?.usable ?? false),
         sessionModel: null,
         preferredAgentId: preferred,
         fallbackLightAgentId: lightAgents[0]?.agentId ?? null,

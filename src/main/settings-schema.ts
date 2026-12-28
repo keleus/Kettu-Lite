@@ -303,37 +303,33 @@ const isSessionTitleConstraintsValue: Check = (value, path) =>
     ? null
     : `"${path}" must be a single-line trimmed string of at most ${MAX_SESSION_TITLE_CONSTRAINTS_CHARS} characters without control characters`
 
-/** One of the three choices, a pinned one with an agent id and a model id and nothing else. */
-const isLightModel: Check = (value, path) => {
-  const problem = `"${path}" must be {"mode":"small"}, {"mode":"session"} or a pinned agent and model`
-  if (!isRecord(value)) return problem
-  const keys = Object.keys(value)
-  if (value.mode === 'small' || value.mode === 'session') return keys.length === 1 ? null : problem
-  if (value.mode !== 'pinned' || keys.length !== 3 || !isAgentId(value.agentId)) return problem
-  const { model } = value
-  return typeof model === 'string' &&
-    model.trim() !== '' &&
-    model.length <= LIGHT_MODEL_CHARS &&
-    !model.includes('\0')
-    ? null
-    : problem
+function modelChoice(modes: readonly string[]): Check {
+  const choices = modes.map((mode) => JSON.stringify({ mode })).join(', ')
+  return (value, path) => {
+    const problem = `"${path}" must be ${choices}, a pinned agent and model or a local API model`
+    if (!isRecord(value)) return problem
+    const count = Object.keys(value).length
+    if (typeof value.mode === 'string' && modes.includes(value.mode))
+      return count === 1 ? null : problem
+    if (
+      count !== 3 ||
+      typeof value.model !== 'string' ||
+      value.model.trim() === '' ||
+      value.model.length > LIGHT_MODEL_CHARS ||
+      value.model.includes('\0')
+    )
+      return problem
+    if (value.mode === 'api')
+      return typeof value.providerId === 'string' &&
+        /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value.providerId)
+        ? null
+        : problem
+    return value.mode === 'pinned' && isAgentId(value.agentId) ? null : problem
+  }
 }
 
-/** Follow the lightweight task model, or a pinned agent and model and nothing else. */
-const isThinkingTranslationModel: Check = (value, path) => {
-  const problem = `"${path}" must be {"mode":"follow"} or a pinned agent and model`
-  if (!isRecord(value)) return problem
-  const keys = Object.keys(value)
-  if (value.mode === 'follow') return keys.length === 1 ? null : problem
-  if (value.mode !== 'pinned' || keys.length !== 3 || !isAgentId(value.agentId)) return problem
-  const { model } = value
-  return typeof model === 'string' &&
-    model.trim() !== '' &&
-    model.length <= LIGHT_MODEL_CHARS &&
-    !model.includes('\0')
-    ? null
-    : problem
-}
+const isLightModel = modelChoice(['small', 'session'])
+const isThinkingTranslationModel = modelChoice(['follow'])
 
 /** Auto, follow the originating session, or a pinned step-capable agent, model and optional effort. */
 const isWorkflowDefaultStepAgent: Check = (value, path) => {

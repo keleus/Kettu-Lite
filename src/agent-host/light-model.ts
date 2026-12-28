@@ -162,6 +162,7 @@ export interface ResolveHiddenLightTargetsInput {
 export function resolveHiddenLightTargets(
   input: ResolveHiddenLightTargetsInput,
 ): HiddenLightTargetResolution {
+  if (input.setting.mode === 'api') return { kind: 'no-agent' }
   const buildFallbackTargets = (
     excludeAgentId: AgentId | null,
     fallbackSetting: LightModel,

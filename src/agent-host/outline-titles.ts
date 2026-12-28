@@ -9,6 +9,7 @@ import { REMOVAL_WAIT_MS, settledWithin } from './agent-manager/timings'
 import { modelRefusal } from './light-refusals'
 import { LocalizedError } from './localized-error'
 import type { SessionProviderLaunchSpec } from './providers/adapters'
+import type { LightRuntime } from './providers/api-model'
 import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './reports'
 
 /** At most this many messages go in one summary, the newest first... */
@@ -196,9 +197,10 @@ export interface SmallModelAnswer {
  * longer offers a pinned model, fails or takes longer than the timeout.
  */
 export async function askSmallModelWithModel(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: SmallModelRequest,
 ): Promise<SmallModelAnswer> {
+  if ('ask' in runtime) return runtime.ask(request)
   // A provider's launch names its one model; `runLightLaunch` is where that one gives way.
   if (!request.model.small || request.providerLaunch) return askOnce(runtime, request)
   const refused = runtime.refusedModels?.() ?? new Set<string>()
@@ -417,7 +419,7 @@ async function askOnce(
  * than the timeout.
  */
 export async function askSmallModel(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: SmallModelRequest,
 ): Promise<string[]> {
   return (await askSmallModelWithModel(runtime, request)).messages
@@ -429,7 +431,7 @@ export async function askSmallModel(
  * timeout or answers with nothing that parses.
  */
 export async function writeTitles(
-  runtime: HiddenRuntime,
+  runtime: LightRuntime,
   request: SummaryRequest,
 ): Promise<OutlineTitle[]> {
   const { positions, prompt } = summaryPrompt(request.messages, request.cut, request.instruction)

@@ -612,6 +612,7 @@ export interface SessionManagerDeps {
   git(): GitServiceApi | null
   events: SessionEvents
   /** Agent-scoped model provider manager (direct upstream or local protocol conversion). */
+  resolveApiModel?: import('../providers/api-model').ApiResolver
   agentProviders?: AgentProviderManager
   /** A turn on this model provider ended. Must return at once. */
   providerUsed?: (providerId: string) => void

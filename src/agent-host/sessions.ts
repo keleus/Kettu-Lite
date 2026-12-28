@@ -1,3 +1,9 @@
+import {
+  runConfiguredTask,
+  type TaskTarget,
+  type TaskResult,
+  type LightRuntime,
+} from './providers/api-model'
 // Live sessions: the authoritative thread state, prompts, permissions, cancellation, the
 // session lifecycle, sub-sessions, and the session index.
 
@@ -717,12 +723,7 @@ import {
 import { turnIsLater } from './sessions/last-turn-reasons'
 import { RunningTurns } from './sessions/running-turns'
 import { SUMMARY_RETRY_MS } from './outline-titles'
-import {
-  inspectLightAgent,
-  runHiddenLightTask,
-  type LightTarget,
-  type RunHiddenLightTaskResult,
-} from './light-model'
+import { inspectLightAgent } from './light-model'
 import { SideChatQueue, answersForOthers } from './side-chat'
 import {
   agySuggestMode,
@@ -29921,12 +29922,13 @@ export class SessionManager {
     ensureReady?: (agentId: AgentId) => Promise<HiddenRuntime>
     inspect?: (agentId: AgentId) => ReturnType<typeof inspectLightAgent>
     run(
-      runtime: HiddenRuntime,
-      target: LightTarget,
+      runtime: LightRuntime,
+      target: TaskTarget,
       providerLaunch?: SessionProviderLaunchSpec,
     ): Promise<T>
-  }): Promise<RunHiddenLightTaskResult<T>> {
-    return runHiddenLightTask({
+  }): Promise<TaskResult<T>> {
+    return runConfiguredTask({
+      api: this.deps.resolveApiModel,
       setting: this.deps.settings().lightModel,
       preferredAgentId: options.preferredAgentId,
       preferredModel: options.preferredModel ?? null,
@@ -29937,7 +29939,8 @@ export class SessionManager {
       log: (line) => this.deps.diagnostics.log('warn', line),
       run: (runtime, target) => {
         const agentProviders = this.deps.agentProviders
-        if (!agentProviders) return options.run(runtime, target, undefined)
+        if (!agentProviders || target.agentId === null)
+          return options.run(runtime, target, undefined)
         const status = this.deps.agents.status?.(target.agentId)
         const missingOfficialSignIn =
           status?.signIn === 'required' || status?.account?.kind === 'none'

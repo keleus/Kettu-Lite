@@ -62,8 +62,13 @@ export function withoutLocalChoices(
 ): Record<string, unknown> {
   const next = { ...arrived }
   for (const key of AGENT_SETTINGS) {
-    const agentId = localAgentOf(valueAt(settings, key))
-    if (agentId !== null && isPresent(settings, agentId)) delete next[key]
+    const choice = valueAt(settings, key)
+    const agentId = localAgentOf(choice)
+    if (
+      (isRecord(choice) && choice['mode'] === 'api') ||
+      (agentId !== null && isPresent(settings, agentId))
+    )
+      delete next[key]
   }
   return next
 }

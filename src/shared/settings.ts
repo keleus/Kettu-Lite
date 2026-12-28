@@ -226,15 +226,19 @@ export type ThoughtExpandMode = (typeof THOUGHT_EXPAND_MODES)[number]
  * commit messages and problem report drafts. `small`: a small model of the task's agent, else the
  * session's; `session`: the session's agent and model; `pinned`: one agent and model for all.
  */
+export type ApiModel = { mode: 'api'; providerId: string; model: string }
 export type LightModel =
-  { mode: 'small' } | { mode: 'session' } | { mode: 'pinned'; agentId: AgentId; model: string }
+  | ApiModel
+  | { mode: 'small' }
+  | { mode: 'session' }
+  | { mode: 'pinned'; agentId: AgentId; model: string }
 
 /**
  * The model Kettu asks when translating thinking summaries. `follow`: use the general lightweight
  * task model setting; `pinned`: override thinking translation with one dedicated agent and model.
  */
 export type ThinkingTranslationModel =
-  { mode: 'follow' } | { mode: 'pinned'; agentId: AgentId; model: string }
+  ApiModel | { mode: 'follow' } | { mode: 'pinned'; agentId: AgentId; model: string }
 
 /** A pinned model's id at most, in characters. */
 export const LIGHT_MODEL_CHARS = 200
