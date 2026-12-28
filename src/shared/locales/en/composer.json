@@ -460,6 +460,7 @@
       "turnOff": "Turn off for this session",
       "openPage": "Open server page",
       "project": "This project’s",
+      "fileManaged": "From file",
       "review": "Review",
       "actionFailed": "{{name}}: {{error}}"
     }

@@ -1,12 +1,7 @@
 name: CNB Mirror
 
-# 在 GitHub Release 正式发布后自动镜像桌面端 28 资产与多架构 Docker 镜像至腾讯云 CNB；
-# 同时每小时自动巡检 KettuAI/android 最新正式版并以独立标签 `android-v<ver>`（绝不影响桌面端 latest）同步至 CNB。
+# Upstream mirror maintenance is opt-in for Lite.
 on:
-  release:
-    types: [published, released]
-  schedule:
-    - cron: '15 * * * *'
   workflow_dispatch:
     inputs:
       target:
@@ -165,7 +160,7 @@ jobs:
             echo "version=$version"
             echo "minor=${version%.*}"
             echo "latest=$latest"
-            echo "src_image=ghcr.io/kettuai/kettu"
+            echo "src_image=ghcr.io/keleus/kettu-lite"
             echo "dest_image=docker.cnb.cool/$repo_lower"
           } >> "$GITHUB_OUTPUT"
 

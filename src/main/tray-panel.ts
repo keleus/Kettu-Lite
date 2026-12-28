@@ -69,7 +69,6 @@ export type OpenTarget =
 const PAGE_COMMANDS = {
   usage: 'open-usage',
   routines: 'open-routines',
-  artifacts: 'open-artifacts',
   marketplace: 'open-marketplace',
 } as const
 

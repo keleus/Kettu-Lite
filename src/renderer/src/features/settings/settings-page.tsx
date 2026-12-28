@@ -368,14 +368,6 @@ function SettingsLayout({
       openSettingsRow('appearance', null, asked)
       return
     }
-    // Redirect legacy Browser / Permissions site & always-allow rows into Always allow sub-pages.
-    if (
-      (active === 'browser' || (active === 'permissions' && item === null)) &&
-      (asked === 'allowed-sites' || asked === 'remembered-sites')
-    ) {
-      openSettingsRow('permissions', 'always-allow-sites', asked)
-      return
-    }
     if (active === 'permissions' && item === null && asked === 'allowed-devices') {
       openSettingsRow('permissions', 'always-allow-devices', asked)
       return
@@ -387,15 +379,6 @@ function SettingsLayout({
     // Redirect legacy lists that are now behind an Always allow row.
     if (active === 'permissions' && item === null && asked === 'no-allowed-apps') {
       openSettingsRow('permissions', null, 'always-allow-apps')
-      return
-    }
-    if (active === 'permissions' && item === null && asked === 'page-permissions') {
-      openSettingsRow('permissions', null, 'always-allow-artifacts')
-      return
-    }
-    // Redirect legacy Browser proxy row to Advanced > Network.
-    if (active === 'browser' && asked === 'proxy') {
-      openSettingsRow('advanced', null, 'browser-proxy')
       return
     }
     // Custom model IDs are set on each agent's page, so a link that names no agent opens the first.

@@ -5,6 +5,7 @@ import type { AgentId } from '@shared/thread'
 import {
   compareReleaseVersions,
   isBetaVotingOpen,
+  isPrereleaseVersion,
   normalizeReleaseVersion,
   shouldDismissUpdatedNoticeOnReleaseNotesClose,
   transitionReleaseNotesOpen,
@@ -388,10 +389,9 @@ export async function snoozeBetaPrompt(): Promise<void> {
 
 /** Returns whether this computer is currently running a Beta build. */
 export function useIsLocalBetaBuild(): boolean {
-  const beta = useUpdatesStore((s) => s.beta)
-  const statusChannel = useUpdatesStore((s) => s.status?.channel)
-  if (beta?.status) return beta.status.isActiveBeta
-  return statusChannel === 'beta'
+  return useUpdatesStore(
+    (s) => isPrereleaseVersion(s.status?.current ?? '') || s.status?.channel === 'beta',
+  )
 }
 
 export async function initUpdates(): Promise<void> {

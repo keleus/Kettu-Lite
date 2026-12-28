@@ -188,7 +188,6 @@ export class HostInboxController {
       ...(req.facts ? { facts: req.facts } : {}),
       ...(req.suggestions ? { suggestions: req.suggestions } : {}),
       ...(req.link ? { link: req.link } : {}),
-      ...(req.artifacts ? { artifacts: req.artifacts } : {}),
       unread: true,
     })
     return { id: created.id, title: created.title, status: 'open' }

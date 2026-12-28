@@ -75,7 +75,6 @@ export const TaskDeliveryEntry = memo(function TaskDeliveryEntry({
       </header>
       <DeliverableRows
         deliverables={entry.deliverables}
-        panel={sessionId}
         projectPath={summary.projectPath}
         local={hostId === null}
         className="pl-6"

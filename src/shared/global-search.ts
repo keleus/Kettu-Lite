@@ -37,7 +37,6 @@ export const GLOBAL_SEARCH_SCOPES: readonly GlobalSearchScope[] = [
   'tasks',
   'workflows',
   'conversations',
-  'artifacts',
   'routines',
   'projects',
   'settings',

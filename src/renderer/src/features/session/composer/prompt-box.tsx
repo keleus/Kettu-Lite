@@ -68,13 +68,10 @@ import { loadKettuCommands } from '@renderer/stores/kettu-commands'
 import { useOverlayPresence } from '@renderer/stores/overlays'
 import { useWebHostStore } from '@renderer/stores/web-host'
 import { TextDialog, type TextDialogTarget } from '../attachments/text-dialog'
-import { ArtifactPickerPopover, AttachedArtifactChips } from './artifact-picker'
 import { attachArtifactToDraft, toAttachedArtifact } from './artifact-attachments'
-import { useArtifactDrop } from './artifact-drop'
 import { ArtifactsNote } from './artifacts-note'
 import { AttachmentTray } from './attachment-tray'
 import { attachHostFiles, attachHostFolder, attachMention } from './attachments'
-import { BrowserAnnotationChips } from './browser-annotation-chips'
 import { DelegateAgentPickerPopover, DelegateRecipientChip } from './delegate-picker'
 import { setDraftDelegateTarget, type DelegateTarget } from './delegation'
 import { readDraft } from './drafts'
@@ -123,7 +120,7 @@ import {
   useParentPermissionContext,
   type AddModelMentionInput,
 } from './model-mentions'
-import { useMentionBrowserTabs, type BrowserTabMentionRow } from './mention-surfaces'
+import { type BrowserTabMentionRow } from './mention-surfaces'
 import {
   disambiguateMentionDirs,
   mentionAttachName,
@@ -136,9 +133,7 @@ import {
 } from './mentions'
 import {
   ARTIFACT_BROWSE_PAGE_SIZE,
-  ARTIFACT_MATCHES,
   ASSIGN_MODEL_ENTRY_ROW,
-  BROWSE_ARTIFACTS_ROW,
   BROWSE_FILES_ROW,
   firstSelectablePopoverIndex,
   HOST_INLINE_LIMIT,
@@ -157,7 +152,6 @@ import {
   isPluginRow,
   isProjectSessionRow,
   moveSelectablePopoverHighlight,
-  NO_ARTIFACT_ROWS,
   NO_KEYS,
   popoverItemKey,
   SESSION_BROWSE_PAGE_SIZE,
@@ -165,7 +159,6 @@ import {
   type ArtifactBrowseState,
   type ArtifactMentionRow,
   type BotMentionRow,
-  type BrowseArtifactsMentionRow,
   type BrowseHostsMentionRow,
   type BrowseSessionsMentionRow,
   type HostMentionRow,
@@ -209,7 +202,6 @@ import { useGitHubRefPicker } from './use-github-ref-picker'
 import { useMentionList } from './use-mention-list'
 import { usePluginMentions, type PluginRow } from './use-plugin-mentions'
 import { useBoxText, type PromptBoxState } from './use-prompt-box'
-import { useSelectableArtifacts } from './use-selectable-artifacts'
 import { usePanelProjectOwner } from '@renderer/stores/panel-owner'
 
 const HostFilePickerDialog = lazySoon(() =>
@@ -360,7 +352,6 @@ export const PromptBox = memo(function PromptBox({
     return hostPath(candidate)
   }, [box.artifactProjectPath, box.noProject, box.projectPath, hostId])
   const group = useRef<HTMLDivElement>(null)
-  useArtifactDrop(group, draft, hostId, disabled)
   const removal = useAttachmentRemoval(draft, editor, box.setError)
   const popup = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -902,38 +893,6 @@ export const PromptBox = memo(function PromptBox({
     projectOwner,
   )
   const browseFiles = firstScreen && canBrowseFiles && mention?.query === ''
-  // The same choice as the `+` menu's Attach artifact.
-  const selectable = useSelectableArtifacts({
-    enabled: firstScreen || artifactBrowseMode,
-    refresh: firstScreen || artifactBrowseMode,
-    draft,
-    projectPath: box.artifactProjectPath,
-    noProject: box.noProject,
-    hostId,
-    query: mention?.query ?? '',
-    titleOnly: true,
-  })
-  const artifactLimit = artifactBrowseMode
-    ? artifactBrowse.visibleLimit
-    : firstScreen && mention?.query !== ''
-      ? ARTIFACT_MATCHES
-      : 0
-  const artifactRows = useMemo<ArtifactMentionRow[]>(
-    () =>
-      artifactLimit === 0
-        ? NO_ARTIFACT_ROWS
-        : selectable.items
-            .slice(0, artifactLimit)
-            .map((artifact) => ({ kind: 'artifact', artifact })),
-    [selectable.items, artifactLimit],
-  )
-  const moreArtifacts = selectable.items.length - artifactRows.length
-  const artifactsEntry = useMemo<BrowseArtifactsMentionRow | null>(() => {
-    if (!firstScreen) return null
-    if (mention?.query === '') return BROWSE_ARTIFACTS_ROW
-    return moreArtifacts > 0 ? { kind: 'browse_artifacts', moreCount: moreArtifacts } : null
-  }, [firstScreen, mention?.query, moreArtifacts])
-  const browserTabs = useMentionBrowserTabs(box.sidePanel, firstScreen ? mention!.query : null)
   const plugins = usePluginMentions(hostId, firstScreen ? mention!.query : null)
   const mentions = useMemo<MentionView>(
     () => ({
@@ -968,12 +927,12 @@ export const PromptBox = memo(function PromptBox({
       modelCandidates: modelCandidateRows,
       browseFiles,
       artifactBrowseMode,
-      artifactsEntry,
-      artifacts: artifactRows,
-      hasMoreArtifacts: moreArtifacts > 0,
-      artifactsAvailable: selectable.availableCount,
-      artifactsNote: selectable.note,
-      browserTabs,
+      artifactsEntry: null,
+      artifacts: [],
+      hasMoreArtifacts: false,
+      artifactsAvailable: 0,
+      artifactsNote: null,
+      browserTabs: [],
       plugins,
     }),
     [
@@ -1009,12 +968,6 @@ export const PromptBox = memo(function PromptBox({
       modelCandidateRows,
       browseFiles,
       artifactBrowseMode,
-      artifactsEntry,
-      artifactRows,
-      moreArtifacts,
-      selectable.availableCount,
-      selectable.note,
-      browserTabs,
       plugins,
     ],
   )
@@ -1030,8 +983,6 @@ export const PromptBox = memo(function PromptBox({
       hostBrowseMode ||
       sessionBrowseMode ||
       artifactBrowseMode ||
-      artifactsEntry !== null ||
-      artifactRows.length > 0 ||
       botRows.length > 0 ||
       hasModelAssignEntry ||
       modelCandidateRows.length > 0 ||
@@ -1045,7 +996,6 @@ export const PromptBox = memo(function PromptBox({
       (!inBotChat && files.noProject) ||
       files.used ||
       files.rows.length > 0 ||
-      browserTabs.length > 0 ||
       plugins.visible ||
       (mention!.query !== '' && canBrowseFiles && !filesReady))
 
@@ -1906,7 +1856,6 @@ export const PromptBox = memo(function PromptBox({
         open ||
         modelAssignState !== null ||
         chipModePopover !== null ||
-        box.artifactPickerOpen ||
         box.delegatePickerOpen ||
         box.remoteFolderPickerOpen ||
         box.remoteFilePickerOpen ||
@@ -2065,8 +2014,6 @@ export const PromptBox = memo(function PromptBox({
           onChange={box.openDelegatePicker}
           onLeave={box.focus}
         />
-        <AttachedArtifactChips draft={draft} sessionId={box.sessionId} onLeave={box.focus} />
-        <BrowserAnnotationChips draft={draft} onLeave={box.focus} />
         <AttachmentTray
           draft={draft}
           sessionId={box.sessionId}
@@ -2853,16 +2800,6 @@ export const PromptBox = memo(function PromptBox({
           </HostPopoverTopLayer>
         </Popover.Portal>
       </Popover.Root>
-      <ArtifactPickerPopover
-        open={box.artifactPickerOpen}
-        onOpenChange={box.setArtifactPickerOpen}
-        anchor={group}
-        draft={draft}
-        projectPath={box.artifactProjectPath}
-        noProject={box.noProject}
-        hostId={hostId}
-        onPicked={() => requestAnimationFrame(() => box.focus())}
-      />
       {effectiveCanAssignModel && (
         <ModelAssignPopover
           open={modelAssignState !== null}

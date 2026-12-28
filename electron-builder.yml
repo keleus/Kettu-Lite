@@ -24,6 +24,7 @@ extraResources:
     filter:
       - '**/*'
       - '!kettu-protocol-bridge*'
+      - '!kettu-browser-host*'
   # Cua Driver's program, which computer use runs, as tools/install/cua-driver.mjs fetched it for
   # the target; a build without it has no computer use.
   - from: resources/cua-driver
@@ -59,10 +60,12 @@ afterPack: ./tools/workflow/win-program-info.mjs
 # debug mode (--debug) opens its inspectors from code instead, which the fuse leaves working.
 electronFuses:
   enableNodeCliInspectArguments: false
+# Both signed feeds use latest*.yml. Only the source chosen by the app differs.
+detectUpdateChannel: false
 publish:
   provider: github
-  owner: KettuAI
-  repo: Kettu
+  owner: keleus
+  repo: Kettu-Lite
   releaseType: draft
 
 mac:
@@ -94,11 +97,9 @@ mac:
   target:
     - dmg
   entitlementsInherit: build/entitlements.mac.plist
-  # Ad-hoc signing, for local builds and releases without the signing secrets; a Developer ID
-  # build uses electron-builder.mac-signed.yml. Left
-  # unsigned, a downloaded build is reported as damaged; an ad-hoc signature keeps the bundle
-  # valid, so Gatekeeper offers Open Anyway instead. The hardened runtime would refuse to load the
-  # ad-hoc signed Electron framework (no Team ID), so it is on only with the Developer ID.
+  # Local builds use ad-hoc signing. Lite CI supplies a fixed certificate via
+  # mac-sign-app.mjs and verifies the identity before publishing. Only a
+  # Developer ID build can use hardened runtime and Squirrel.Mac.
   identity: '-'
   hardenedRuntime: false
   notarize: false
@@ -198,6 +199,7 @@ nsis:
   uninstallDisplayName: ${productName}
 
 linux:
+  executableName: kettu
   target: AppImage
   category: Development
   # Standard Freedesktop hicolor icon sizes (16..512 px); a lone 1024 px PNG is ignored by desktop

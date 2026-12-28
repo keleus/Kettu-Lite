@@ -230,7 +230,7 @@ export function uiDomain(parts: () => PluginHostParts): PluginDomain {
           const { artifacts, userActions } = parts()
           const id = text({ id: given }, 'id', ID_CHARS)
           if (userActions.latest(pluginId) === null) throw clickNeeded('ui.openArtifact')
-          const found = await artifacts.get(id).catch(() => null)
+          const found = await artifacts?.get(id).catch(() => null)
           if (!found) throw new Error(`There is no artifact ${id}`)
           const portId = userActions.take(pluginId)
           if (portId === null) throw clickNeeded('ui.openArtifact')

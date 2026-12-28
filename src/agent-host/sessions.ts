@@ -990,7 +990,7 @@ import {
   RESUMES_AT_PROMPT,
 } from './sessions/notices'
 import { Drawings } from './sessions/drawings'
-import { mcpNote, mcpNotices } from './sessions/mcp-notices'
+import { mcpNotices } from './sessions/mcp-notices'
 import { McpBridgeFallback } from './sessions/mcp-bridge-fallback'
 import { retryWaitState } from './sessions/model-retry'
 import { contextAfterSwitch, providerWindow } from './sessions/model-window'
@@ -1085,8 +1085,7 @@ import { EmptyRetry } from './sessions/empty-retry'
 import { PluginRequests } from './sessions/plugin-requests'
 import { requestFacts } from './plugin-runtime/hooks'
 import { PluginRouting } from './sessions/plugin-routing'
-import { PlanNotes, unfinishedPlan } from './sessions/plan-notes'
-import { ToolReminders } from './sessions/tool-reminders'
+import { timedPlanPatch } from './sessions/plan-notes'
 import { PluginSteering } from './sessions/plugin-steering'
 import { FollowedBrowser } from './sessions/followed-browser'
 import type { StartFromToolParams } from './sessions/start-from-tool'
@@ -1610,19 +1609,7 @@ export class SessionManager {
     emit: (live, patches) => void this.emit(live, patches),
     log: (level, message) => this.deps.diagnostics.log(level, message),
   })
-  private readonly toolReminders = new ToolReminders({
-    given: (sessionId) => this.deps.mcp?.given?.(sessionId) ?? null,
-    log: (message) => this.deps.diagnostics.log('info', message),
-  })
   private readonly mcpBridgeFallback = new McpBridgeFallback()
-  private readonly planNotes = new PlanNotes({
-    now: () => this.now(),
-    waits: (live) =>
-      live.thread.session.waitingBackground === true || this.blockingWaitingCount(live) > 0,
-    quiet: ({ record }) =>
-      this.deps.agents.runtime(record.agentId)?.init.capabilities.quietSteering === true,
-    log: (message) => this.deps.diagnostics.log('warn', message),
-  })
   /** Which sessions of a routine's old runs stay. */
   readonly runRetention: RunRetention
   private readonly outsideTurns: OutsideTurns
@@ -4629,9 +4616,8 @@ export class SessionManager {
 
   /** Applies `patch` while maintaining step-to-child session links on plan entries. */
   private applyWithPlanLinks(live: Live, patch: Patch): { applied: boolean; changedPlan: boolean } {
-    const normalized = this.planNotes.timed(live, this.enrichPlanPatch(live, patch))
+    const normalized = timedPlanPatch(live, this.enrichPlanPatch(live, patch), this.now())
     if (this.apply(live, normalized) === false) return { applied: false, changedPlan: false }
-    this.planNotes.applied(live, normalized)
     let changedPlan = changesPlan(live.thread, normalized)
     if (
       normalized.op === 'entry.add' &&
@@ -11369,7 +11355,6 @@ export class SessionManager {
       agyPoisonedProcess: false,
       agyMcpNoticeAgentId: null,
       mcpNoticed: new Set(),
-      mcpTold: new Map(),
       harnessVersion: null,
       resumeRead: null,
       lastCacheSample: null,
@@ -11501,11 +11486,7 @@ export class SessionManager {
     const projectHooks = this.projectGate.projectHooksGate(sessionId)
     const ownRaw = this.kettuServers(sessionId, record, runtime, freshPrefix)
     if (!options?.aside) this.mcpBridgeFallback.noteHanded(sessionId, ownRaw)
-    const own =
-      ownRaw.length > 0 && harnessOf(record.agentId) === 'pi' && this.deps.mcp?.directTools
-        ? await this.withPiDirectTools(sessionId, record, ownRaw)
-        : ownRaw
-    const reached = own.length > 0
+    const reached = ownRaw.length > 0
     if (record.origin === 'task') {
       const live = this.live.get(sessionId)
       const structured = Boolean(
@@ -11543,10 +11524,15 @@ export class SessionManager {
       sessionId,
       record,
       runtime,
-      own,
+      ownRaw,
       project.servers,
       options?.aside === true,
     )
+    // The library has now supplied this session's gateway routes, including for Pi.
+    const own =
+      reached && harnessOf(record.agentId) === 'pi' && this.deps.mcp?.directTools
+        ? await this.withPiDirectTools(sessionId, record, ownRaw)
+        : ownRaw
     const suggestMode = this.suggestModeFor(record, runtime, freshPrefix)
     const planTool = this.usesPlanTool(record, runtime)
     const agySuggestRoute = this.pinnedAgySuggestRoute(record, runtime, freshPrefix)
@@ -12680,14 +12666,6 @@ export class SessionManager {
     runtime: AgentRuntime | null | undefined,
     freshPrefix = false,
   ): 'none' | 'tool' | 'marker' {
-    if (
-      !freshPrefix &&
-      harnessOf(record.agentId) === 'codex' &&
-      record.acpSessionId !== '' &&
-      record.suggestRoute === 'marker'
-    ) {
-      return 'marker'
-    }
     if (!this.wantsPromptSuggestions(record)) return 'none'
     const route = this.suggestionRouteOf(record, runtime, freshPrefix)
     return route === 'tool' || route === 'marker' ? route : 'none'
@@ -12718,6 +12696,10 @@ export class SessionManager {
       project,
       aside,
       runtime.init.version,
+      (names) => {
+        const entry = own.find((server) => server.name === SERVICE_NAME)
+        if (entry) entry.replaces = names
+      },
     )
     // Remembered while they are in the library, to count what a restart takes away.
     this.deps.mcp.toolNames?.(sessionId)
@@ -13329,7 +13311,6 @@ export class SessionManager {
     // A compacted context lost what went ahead of a prompt, so the next prompt sends it again.
     if (!live.replaying && output.patches.some((patch) => compacted(live.thread, patch))) {
       live.compactedSinceBaseline = true
-      this.toolReminders.mark(live, 'compaction')
       // 压缩完成后标记 Bot 主对话上下文为脏，确保下一轮自动重新注入角色、记忆目录与活跃工作摘要，防止失忆。
       if (live.record.origin === 'bot_main') {
         this.dirtyBotContextSessions.add(live.id)
@@ -19964,7 +19945,6 @@ export class SessionManager {
       wanted = restored.wanted
     }
     this.opened(live, config, modelLevels, modelSpeeds)
-    if (resumed) this.toolReminders.mark(live, 'resume')
     if (useLoad && !renewed) {
       if (live.thread.order.length > 0) live.unloadedStored = false
       else if (live.unloadedStored) await recoverStoredThread(this.storedRecovery, live)
@@ -23117,7 +23097,6 @@ export class SessionManager {
    * lifetime, that its first request is to say how much of the cache it read.
    */
   private attachedOn(live: Live, version: string | undefined, resumed: boolean): void {
-    if (resumed) this.toolReminders.mark(live, 'resume')
     live.resumeRead = null
     if (version === undefined) return
     live.harnessVersion = version
@@ -25339,7 +25318,9 @@ export class SessionManager {
     record: SessionRecord,
     freshPrefix: boolean,
   ): Promise<PromptPrefixPayload | null> {
-    if (freshPrefix || record.acpSessionId === '') return null
+    // Older snapshots may contain the full guide or memory. Reassemble the prefix from
+    // today's host configuration without rewriting the conversation or its history.
+    if (freshPrefix || record.acpSessionId === '' || this.deps.mcp?.memoryDisabled?.()) return null
     const ref = record.promptPrefixRef
     if (ref && ref.acpSessionId === record.acpSessionId) {
       const payload = await this.promptPrefixes.get(ref.hash)
@@ -28628,7 +28609,7 @@ export class SessionManager {
       if (live.turn && !live.turn.ended && !live.turn.settledByWait) {
         this.emitWaitingTurnEnd(live, live.turn, this.now())
       }
-      let steerWire = this.toolReminders.with(live, resolved.wire)
+      let steerWire = resolved.wire
       if (botContext) {
         steerWire = [{ type: 'text', text: `${botContext}\n\n` }, ...steerWire]
       }
@@ -28643,7 +28624,6 @@ export class SessionManager {
         steerOptions(requeueContent, isAutomatic(item)),
       )
       if (outcome === 'promptRequired') return queueAtFront()
-      this.toolReminders.sent(live)
       if (botContext) this.dirtyBotContextSessions.delete(live.id)
       const now = this.now()
       // A follow-up sent while idle waiting on background work begins a new turn rather than
@@ -29206,7 +29186,7 @@ export class SessionManager {
         if (fromWaiting && live.turn && !live.turn.ended && !live.turn.settledByWait) {
           this.emitWaitingTurnEnd(live, live.turn, this.now())
         }
-        let steerWire = this.toolReminders.with(live, resolved.wire)
+        let steerWire = resolved.wire
         if (botContext) {
           steerWire = [{ type: 'text', text: `${botContext}\n\n` }, ...steerWire]
         }
@@ -29260,7 +29240,6 @@ export class SessionManager {
           }
           return 'promptRequired'
         }
-        this.toolReminders.sent(live)
         if (botContext) this.dirtyBotContextSessions.delete(live.id)
         const now = this.now()
         const steered: ThreadEntry = {
@@ -31342,12 +31321,9 @@ export class SessionManager {
           ? await this.botMentionGuidanceFor(live, mentionHandles)
           : null
         if (cancelledBeforePrompt()) return
-        const plan = slash ? null : unfinishedPlan(live.thread, turn.entryId)
-        const lacks =
-          slash || live.record.origin === 'subagent' ? null : mcpNote(live, turn.turnId, this.deps)
         const beside = slash ? null : await this.sides.ahead(live, turn.entryId)
         if (cancelledBeforePrompt()) return
-        const notes = [beside, lacks, plan].filter((note) => note !== null)
+        const notes = [beside].filter((note) => note !== null)
         let wire = [
           ...notes.map((note) => ({ type: 'text' as const, text: `${note}\n\n` })),
           ...carried,
@@ -31397,7 +31373,6 @@ export class SessionManager {
         }
         if (cancelledBeforePrompt()) return
         if (cachedPluginAttachments.length > 0) wire = [...wire, ...cachedPluginAttachments]
-        wire = this.toolReminders.with(live, wire, slash, ahead ?? '')
         // Someone else's message the owner replied to in a chat channel goes as data after theirs.
         if (opening?.kind === 'user') {
           wire = this.withChannelBlocks(wire, opening.channel)
@@ -31430,7 +31405,14 @@ export class SessionManager {
           return
         }
         turn.promptDispatched = true
-        this.toolReminders.turn(live)
+        const given = this.deps.mcp?.given?.(live.id)
+        this.deps.diagnostics.log(
+          'info',
+          'Session ' +
+            live.id +
+            ': a turn starts with Kettu tools ' +
+            (given?.groups.join(', ') || 'none'),
+        )
         if (harnessOf(live.record.agentId) === 'codex') {
           turn.codexModel = this.activeCodexModelOf(live)
         }

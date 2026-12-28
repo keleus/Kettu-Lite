@@ -73,7 +73,6 @@ import { ProjectMark } from '@renderer/features/shell/project-icon'
 import { useThemeComponent } from '@renderer/features/theme-components/hooks'
 import { ThemedControl } from '@renderer/features/theme-components/themed-control'
 import { hydrateSessionSummary } from '@renderer/stores/archived-sessions'
-import { artifactListShown, useArtifactsStore } from '@renderer/stores/artifacts'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useLocalHostLabel, useOtherHosts } from '@renderer/stores/hosts'
 import { revealMessage } from '@renderer/stores/reveal'
@@ -136,7 +135,7 @@ import {
 } from './use-search-entries'
 
 /**
- * Search over the window, from the sidebar's field or Mod+K: sessions, artifacts, routines,
+ * Search over the window, from the sidebar's field or Mod+K: sessions, routines,
  * projects, settings sections and actions, in scopes, on affectUI's Command Menu over a soft scrim.
  */
 export function SearchDialog() {
@@ -404,24 +403,17 @@ function SearchPalette() {
     [themed],
   )
 
-  // The artifact list is read while the palette shows; routines, bots and tasks load with the window.
   useEffect(() => {
-    artifactListShown(true)
     const routines = useRoutinesStore.getState()
     if (!routines.loaded) void routines.load()
     const bots = useBotsStore.getState()
     if (!bots.loaded) void bots.load()
     const tasks = useTasksStore.getState()
     if (!tasks.loaded) void tasks.load()
-    return () => artifactListShown(false)
   }, [])
-  const artifactsLoaded = useArtifactsStore((s) => s.list !== null)
   const botsLoaded = useBotsStore((s) => s.loaded)
   const tasksLoaded = useTasksStore((s) => s.loaded)
-  const scopeLoading =
-    (scope === 'artifacts' && !artifactsLoaded) ||
-    (scope === 'bots' && !botsLoaded) ||
-    (scope === 'tasks' && !tasksLoaded)
+  const scopeLoading = (scope === 'bots' && !botsLoaded) || (scope === 'tasks' && !tasksLoaded)
 
   const pluginsSearching = scope === 'all' && added.searching
   const feedback = resolveSearchFeedbackState({

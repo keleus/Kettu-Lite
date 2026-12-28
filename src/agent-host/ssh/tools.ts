@@ -294,8 +294,8 @@ export const SSH_TOOLS: Tool[] = [
     title: 'Forward a remote loopback SSH port to local 127.0.0.1',
     description:
       'Creates a local TCP tunnel bound strictly to 127.0.0.1 over a verified managed SSH ' +
-      'session, returning a local preview URL (e.g. http://127.0.0.1:xxxxx) ready for ' +
-      'browser_navigate. Only remote loopback targets (127.0.0.1, ::1, localhost) are allowed ' +
+      'session and returns a local preview URL. ' +
+      'Only remote loopback targets (127.0.0.1, ::1, localhost) are allowed ' +
       `to prevent internal network pivoting (limit ${MAX_SSH_PORT_FORWARDS_PER_SESSION} per session). ` +
       'Tunnels automatically close when the SSH lease expires, the session ends, or the connection drops.',
     inputSchema: {
@@ -2782,7 +2782,7 @@ export class SshTools {
 
       const verb = reused ? 'Reusing active SSH port forward' : 'Forwarded'
       return reply(
-        `${verb} ${server.alias} ${forward.remoteHost}:${forward.remotePort} -> ${forward.previewUrl} (id: ${forward.id}). Open ${forward.previewUrl} with browser_navigate or close with ssh_stop_forward.`,
+        `${verb} ${server.alias} ${forward.remoteHost}:${forward.remotePort} -> ${forward.previewUrl} (id: ${forward.id}). Close the tunnel with ssh_stop_forward.`,
         { ...forward, reused },
       )
     } catch (error) {

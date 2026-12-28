@@ -29,8 +29,8 @@ import {
 import { partFilePaths, UnsafeResumePathError, writePartMeta } from '../main/update-range-resume'
 
 const FILE_NAME = 'kettu-daemon-linux-x64.tar.gz'
-const SOURCE_A = 'https://download.kettu.sh'
-const SOURCE_B = 'https://github.com/KettuAI/Kettu/releases'
+const SOURCE_A = 'https://mirror.example'
+const SOURCE_B = 'https://github.com/keleus/Kettu-Lite/releases'
 
 const PAYLOAD = Buffer.from('kettu-daemon-archive-payload-'.repeat(256))
 const PAYLOAD_SHA256 = createHash('sha256').update(PAYLOAD).digest('hex')

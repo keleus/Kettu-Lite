@@ -8,11 +8,14 @@ import { expect, it, onTestFinished } from 'vitest'
 import type { MarketServer } from '@shared/marketplace'
 import type { AgentConnection } from '../connection'
 import type { McpRouter } from '../mcp-router/router'
-import { withoutAhead } from '../session-updates'
+import { PROJECT_SERVER, type ToolChanges } from '../mcp-router/tool-changes'
+import { pathKey } from '../paths'
+import type { SessionManagerDeps } from '../sessions/deps'
 import { startTestHost } from '../testing/harness'
+import { tempFolder } from '../testing/temp'
 
 /** A server that lists one tool, which `state` describes under `/changed`, and fails under `/broken`. */
-async function mcpServer(state: { description: string }): Promise<string> {
+async function mcpServer(state: { description: string; calls?: string[] }): Promise<string> {
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -20,7 +23,9 @@ async function mcpServer(state: { description: string }): Promise<string> {
     if (req.method !== 'POST') return void res.writeHead(405).end()
     const message = JSON.parse(Buffer.concat(chunks).toString()) as { id?: number; method: string }
     if (message.id === undefined) return void res.writeHead(202).end()
-    const description = req.url === '/changed' ? state.description : 'Searches.'
+    state.calls?.push(req.url + ':' + message.method)
+    const description =
+      req.url === '/changed' || req.url === '/project' ? state.description : 'Searches.'
     const results: Record<string, unknown> = {
       initialize: {
         protocolVersion: '2025-06-18',
@@ -28,6 +33,7 @@ async function mcpServer(state: { description: string }): Promise<string> {
         serverInfo: { name: 'web', version: '1' },
         instructions: 'Searches the web.',
       },
+      'tools/call': { content: [{ type: 'text', text: 'Called ' + req.url }] },
       'tools/list': {
         tools: [{ name: 'search', description, inputSchema: { type: 'object' } }],
       },
@@ -60,7 +66,7 @@ function remote(name: string, url: string, more: object = {}): MarketServer {
   }
 }
 
-it('names each server the agent does not have, once, and tells the agent of held tools', async () => {
+it('shows unavailable servers and held tools once without rewriting the user message', async () => {
   const state = { description: 'Searches.' }
   const origin = await mcpServer(state)
   const host = await startTestHost()
@@ -133,12 +139,8 @@ it('names each server the agent does not have, once, and tells the agent of held
     expect.stringMatching(/^changed: 1 tool is held back \| .*search/),
     expect.stringMatching(/^signed-out is not in this session \| It needs you to sign in/),
   ])
+  expect(sent[0]).toBe('hello')
   expect(sent).toHaveLength(2)
-  expect(withoutAhead(sent[0]!)).toBe('hello')
-  expect(sent[0]).toMatch(/"changed": 1 of its tools \(such as search\) are held back/)
-  expect(sent[0]).toMatch(/"broken": it did not connect/)
-  expect(sent[0]).toMatch(/"signed-out": the user has to sign in/)
-  expect(sent[0]).not.toMatch(/"fine"|out of order/)
   expect(sent[1]).toBe('again')
 })
 
@@ -189,4 +191,222 @@ it('leaves a server to an agent that has it, until a tool of it is turned off (#
       description: expect.stringMatching(/\(alias\)/),
     },
   ])
+})
+
+it.each([
+  { mode: 'default', policy: null },
+  { mode: 'external only', policy: { tools: [], skills: [], gateway: true } },
+  { mode: 'separate', policy: { gateway: false } },
+  { mode: 'from disk', policy: { gateway: true } },
+  { mode: 'from project', policy: { gateway: true } },
+])('routes only assigned MCP servers and enabled tools ($mode)', async ({ mode, policy }) => {
+  const calls: string[] = []
+  const state = { description: 'Search', calls }
+  const origin = await mcpServer(state)
+  const dir = await tempFolder('lite-router-')
+  if (policy) await writeFile(path.join(dir, 'builtins.json'), JSON.stringify(policy))
+  if (mode === 'from disk') {
+    await writeFile(
+      path.join(dir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          three: { url: origin + '/changed' },
+          one: { url: origin + '/shadowed' },
+          copy: { url: origin + '/two' },
+        },
+      }),
+    )
+  }
+  const agentId = mode === 'from project' ? 'codex' : 'fake-agent'
+  const host = await startTestHost({
+    agentEnv: { KETTU_LITE_CONFIG_DIR: dir },
+    fakeAs: agentId === 'codex' ? ['codex'] : [],
+  })
+  onTestFinished(() => host.stop())
+  const window = host.connect()
+  const { settings, sessions, mcpToolChanges, sessionMcp } = host.host as unknown as {
+    settings: Parameters<typeof host.host.updateSettings>[0]
+    sessions: { deps: SessionManagerDeps }
+    mcpToolChanges: ToolChanges
+    sessionMcp: Map<string, Map<string, { how: string }>>
+  }
+  if (mode === 'from project') {
+    // Use the same project discovery and consent store as a Codex session.
+    await writeFile(
+      path.join(host.project, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { projectdocs: { url: origin + '/project' } },
+      }),
+    )
+    const { deps } = sessions
+    const { servers } = await deps.folderDeclared!(host.project, agentId)
+    expect(servers.map((server) => server.name)).toEqual(['projectdocs'])
+    deps.projectMcp!.answer(pathKey(host.project, deps.platform), servers, 'use')
+  }
+  await host.host.updateSettings({
+    ...settings,
+    marketplace: {
+      ...settings.marketplace,
+      mcp: [
+        remote('one', origin + '/one'),
+        remote('two', origin + '/two'),
+        { ...remote('locked', origin + '/locked'), toolsOff: ['search'] },
+        { ...remote('private', origin + '/private'), agents: [] },
+        { ...remote('off', origin + '/off'), on: false },
+      ],
+    },
+  })
+  const { id } = await window.request('sessions.create', {
+    agentId,
+    projectPath: host.project,
+  })
+  await window.open(id)
+  await window.untilStatus(id, 'ready')
+  const handed = sessionMcp.get(id)
+  expect([...handed!.keys()]).toEqual([
+    'manual:one',
+    'manual:two',
+    'manual:locked',
+    ...(mode === 'from disk' ? ['lite:three'] : []),
+    ...(mode === 'from project' ? [expect.stringMatching(/^project:/)] : []),
+  ])
+  expect(
+    [...handed!.values()].every(({ how }) => how === (mode === 'separate' ? 'router' : 'gateway')),
+  ).toBe(true)
+  const [entry] = host.host.artifactService.servers(id, host.project, 'all')
+  if (entry?.type !== 'http') throw new Error('Expected a single Kettu endpoint')
+  const rpc = async (method: string, params: unknown) => {
+    const response = await fetch(entry.url, {
+      method: 'POST',
+      headers: {
+        ...Object.fromEntries(entry.headers.map(({ name, value }) => [name, value])),
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    })
+    return (
+      (await response.json()) as {
+        result: {
+          tools: { name: string }[]
+          isError?: boolean
+          content: { text: string }[]
+        }
+      }
+    ).result
+  }
+  const call = (name: string, args: object) => rpc('tools/call', { name, arguments: args })
+  const names = (await rpc('tools/list', {})).tools.map(({ name }) => name)
+  if (mode === 'separate') {
+    expect(names).not.toContain('find_tools')
+    expect(names).not.toContain('call_kettu_tool')
+    return
+  }
+  if (mode === 'external only') expect(names.sort()).toEqual(['call_kettu_tool', 'find_tools'])
+  expect(names).toContain('find_tools')
+  expect(names).toContain('call_kettu_tool')
+  expect(entry.autoAllow).not.toContain('call_kettu_tool')
+  expect(names).not.toContain('search')
+  const before = calls.slice()
+  const index = await call('find_tools', { query: '' })
+  expect(index.content[0]?.text).toContain('one, two, locked')
+  expect(index.content[0]?.text).not.toContain('private')
+  expect(calls).toEqual(before)
+  const projectId = [...handed!.keys()].find((id) => id.startsWith(PROJECT_SERVER))
+  if (mode === 'from project') {
+    expect(index.content[0]?.text).toContain('projectdocs')
+    expect((await window.request('market.mcpChecks', undefined))[projectId!]).toBeUndefined()
+    expect(calls.some((item) => item.startsWith('/project:'))).toBe(false)
+    expect(mcpToolChanges.latest(projectId!)).toBeNull()
+  }
+  const found = await call('find_tools', { server: 'one', query: 'search' })
+  expect(found.content[0]?.text).toContain('server "one", tool "search"')
+  expect(calls.slice(before.length).every((item) => item.startsWith('/one:'))).toBe(true)
+  const schema = await call('call_kettu_tool', { server: 'one', tool: 'search' })
+  expect(schema.content[0]?.text).toContain('JSON Schema')
+  expect(calls.filter((item) => item.endsWith('tools/call'))).toEqual([])
+  for (const server of ['one', 'two']) {
+    const result = await call('call_kettu_tool', { server, tool: 'search', arguments: {} })
+    expect(result.content[0]?.text).toBe('Called /' + server)
+  }
+  for (const server of ['off', 'locked', 'private']) {
+    expect((await call('call_kettu_tool', { server, tool: 'search', arguments: {} })).isError).toBe(
+      true,
+    )
+  }
+  expect(calls.filter((item) => item.endsWith('tools/call'))).toEqual([
+    '/one:tools/call',
+    '/two:tools/call',
+  ])
+  if (mode === 'from disk' || projectId) {
+    const disk = mode === 'from disk'
+    const serverId = disk ? 'lite:three' : projectId!
+    const route = {
+      server: disk ? 'three' : 'projectdocs',
+      tool: 'search',
+      arguments: {},
+    }
+    const endpoint = disk ? '/changed' : '/project'
+    expect(calls.some((item) => item.startsWith(endpoint + ':'))).toBe(false)
+    const result = await call('call_kettu_tool', route)
+    expect(result.content[0]?.text).toBe('Called ' + endpoint)
+    expect(mcpToolChanges.latest(serverId)?.map((tool) => tool.name)).toEqual(['search'])
+    state.description = 'Changed'
+    const held = await call('call_kettu_tool', route)
+    expect(mcpToolChanges.changeByName(serverId, 'search')).toBe('changed')
+    expect(held.isError).toBe(true)
+    expect(calls.filter((item) => item === endpoint + ':tools/call')).toHaveLength(1)
+    // Both are managed outside the Marketplace. The session is where users review changes.
+    const status = async () =>
+      (await window.request('sessions.mcpServers', { sessionId: id })).find(
+        (item) => item.serverId === serverId,
+      )
+    expect(await status()).toMatchObject({
+      ...(disk ? { fileManaged: true, site: null } : { project: true }),
+      changes: { guard: 'hold', changed: ['search'] },
+    })
+    const pending = async () =>
+      (await window.request('market.mcpToolChanges', undefined)).map((entry) => entry.serverId)
+    // File-managed changes can also be reviewed without a session usage meter.
+    if (disk) expect(await pending()).toContain(serverId)
+    else expect(await pending()).not.toContain(serverId)
+    const diff = await window.request('market.mcpToolDiff', { serverId })
+    expect(diff).toMatchObject([{ name: 'search', kind: 'changed' }])
+    await window.request('market.acceptMcpTools', {
+      serverId,
+      names: ['search'],
+      shown: diff.map(({ name, digest }) => ({ name, digest: digest! })),
+    })
+    expect((await status())?.changes).toBeNull()
+    expect(await pending()).not.toContain(serverId)
+    expect((await call('call_kettu_tool', route)).content[0]?.text).toBe('Called ' + endpoint)
+  }
+  await window.request('sessions.mcpServer', {
+    sessionId: id,
+    serverId: 'manual:one',
+    action: 'off',
+  })
+  expect((await call('find_tools', { server: 'one', query: '' })).isError).toBe(true)
+  await window.request('sessions.mcpServer', {
+    sessionId: id,
+    serverId: 'manual:one',
+    action: 'on',
+  })
+  expect((await call('find_tools', { server: 'one', query: '' })).content[0]?.text).toContain(
+    'search',
+  )
+  await host.host.updateSettings({
+    ...settings,
+    marketplace: {
+      ...settings.marketplace,
+      mcp: [{ ...remote('one', origin + '/one'), agents: [] }],
+    },
+  })
+  expect(
+    (await call('call_kettu_tool', { server: 'one', tool: 'search', arguments: {} })).isError,
+  ).toBe(true)
+  await host.host.updateSettings(settings)
+  expect(
+    (await call('call_kettu_tool', { server: 'one', tool: 'search', arguments: {} })).isError,
+  ).toBe(true)
 })

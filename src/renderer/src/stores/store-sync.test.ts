@@ -11604,7 +11604,6 @@ describe('renderer store async synchronization races', { timeout: 20_000 }, () =
         computer: null,
         computerWaitingApp: null,
         computerStopping: false,
-        browser: null,
         devices: [],
         terminals: [
           {
@@ -11626,7 +11625,6 @@ describe('renderer store async synchronization races', { timeout: 20_000 }, () =
         computer: null,
         computerWaitingApp: null,
         computerStopping: false,
-        browser: null,
         devices: [],
         terminals: [
           {
@@ -11719,7 +11717,6 @@ describe('renderer store async synchronization races', { timeout: 20_000 }, () =
         computer: null,
         computerWaitingApp: null,
         computerStopping: false,
-        browser: null,
         devices: [],
         terminals: [
           {

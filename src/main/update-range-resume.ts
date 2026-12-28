@@ -20,7 +20,7 @@ import { compareVersions } from './update-state'
 /** Default retention window for incomplete `.part` files (7 days). */
 export const DEFAULT_PART_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Subdirectory under desktop `kettu-updater/` cache holding resumable `.part` files. */
+/** Subdirectory under desktop `kettu-lite-updater/` cache holding resumable `.part` files. */
 export const DESKTOP_RESUME_DIR_NAME = 'resume'
 
 /** Subdirectory under daemon temp root holding resumable `.part` files. */

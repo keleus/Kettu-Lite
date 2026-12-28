@@ -117,11 +117,13 @@ export const GATEWAY_WITH_SERVERS: Tool = {
 export const FIND: Tool = {
   name: FIND_TOOL,
   description:
-    'Finds tools not in your function list by words, among Kettu’s and your MCP servers’, with ' +
-    'the server and tool to call them by with call_kettu_tool.',
+    'Find Kettu and MCP tools by keyword. An empty query lists server names. Set server to search only it. Use call_kettu_tool to inspect or run a match.',
   inputSchema: {
     type: 'object',
-    properties: { query: { type: 'string', description: 'Words the tool’s name or use has' } },
+    properties: {
+      query: { type: 'string' },
+      server: { type: 'string' },
+    },
     required: ['query'],
   },
 }

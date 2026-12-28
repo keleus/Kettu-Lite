@@ -241,7 +241,7 @@ Options:
                                kettu sync reset: confirm wiping the remote encrypted sync vault
   --force                      kettu restart / update: restart without prompting even when built-in
                                terminals or Linux kettu.service cgroup background processes run
-  --beta                       kettu update: update from the beta channel (shorthand for --channel beta)
+  --beta                       kettu update: update from published GitHub prereleases only
   --channel <stable|beta>      kettu update: release channel to check (stable or beta)
   --link                       kettu pair: omit the terminal QR code (print the link only)
   --code                       kettu pair: also make an 8-character code to type on the device,

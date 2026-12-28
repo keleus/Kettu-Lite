@@ -66,7 +66,7 @@ import {
   PACKAGE_FILE_ENV,
   RELEASES,
   RELEASES_ENV,
-  resolveReleaseSources,
+  releaseSources,
   type GitHubBetaCache,
   type ReleaseSourceOptions,
 } from './update'
@@ -1319,7 +1319,7 @@ export class DaemonUpdater implements AdminUpdates {
   }
 
   private sources(): string[] {
-    return resolveReleaseSources(this.deps.env[RELEASES_ENV], this.deps.releaseOptions())
+    return releaseSources(this.deps.env[RELEASES_ENV])
   }
 
   private channel(): UpdateChannel {
@@ -1409,6 +1409,10 @@ export class DaemonUpdater implements AdminUpdates {
           fetch: this.deps.fetch,
           signal,
         })
+        if (!version) {
+          notNewer ??= this.deps.version
+          continue
+        }
         if (!isNewer(version, this.deps.version)) {
           if (!notNewer || isNewer(version, notNewer)) notNewer = version
           continue

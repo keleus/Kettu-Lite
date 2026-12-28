@@ -1,5 +1,4 @@
-// What the user and the agent are told of MCP servers, or tools of theirs, the agent does not have:
-// a notice in the thread, and a note the thread does not show with the next prompt. Each once.
+// Surface connection failures in the thread without changing the next agent prompt.
 
 import { harnessOf } from '@shared/agents'
 import type { StopReason } from '@shared/thread'
@@ -62,54 +61,6 @@ const problemKey = (problem: McpProblem): string =>
     problem.why === 'held' ? [...problem.tools].sort() : null,
     problem.why === 'copy' ? [...problem.names].sort() : null,
   ])
-
-const PLAIN_NAME = /^[A-Za-z0-9_.:/-]{1,64}$/
-
-/** What servers say of themselves stays out: only names that cannot be read as a sentence go in. */
-function problemLine(problem: Exclude<McpProblem, { why: 'copy' }>): string {
-  const server = JSON.stringify(problem.server.replace(/[<>\n\r]/g, ' ').slice(0, 64))
-  switch (problem.why) {
-    case 'held': {
-      const plain = problem.tools.filter((name) => PLAIN_NAME.test(name)).slice(0, NAMES_SHOWN)
-      const names = plain.length > 0 ? ` (such as ${plain.join(', ')})` : ''
-      return `${server}: ${problem.tools.length} of its tools${names} are held back, as the server changed or added them. The user has to accept them on its page in the Marketplace.`
-    }
-    case 'failed':
-      return `${server}: it did not connect. Its page in the Marketplace says why.`
-    case 'key':
-      return `${server}: a value it needs, such as a key, is not filled in on its page in the Marketplace.`
-    case 'sign-in':
-      return `${server}: the user has to sign in on its page in the Marketplace.`
-  }
-}
-
-/**
- * The note for the agent on what it lacks and was not told of. A turn that sends its prompt again
- * gets the same one.
- */
-export function mcpNote(
-  live: Live,
-  turnId: string,
-  deps: Pick<SessionManagerDeps, 'mcp'>,
-): string | null {
-  const lines: string[] = []
-  for (const problem of deps.mcp?.problems?.(live.id) ?? []) {
-    if (problem.why === 'copy') continue
-    const key = `${live.record.acpSessionId} ${problemKey(problem)}`
-    const told = live.mcpTold.get(key)
-    if (told !== undefined && told !== turnId) continue
-    live.mcpTold.set(key, turnId)
-    lines.push(problemLine(problem))
-  }
-  if (lines.length === 0) return null
-  return [
-    '<kettu-mcp>',
-    'A note from Kettu, not from the user: you do not have these MCP servers or tools now:',
-    ...lines,
-    'If the work needs one, tell the user which and why. Do not look for it or reach the server another way. Otherwise do not mention this note.',
-    '</kettu-mcp>',
-  ].join('\n')
-}
 
 /** The notices the thread lacks as a turn starts, with `stopReason` null, or ends. */
 export function mcpNotices(

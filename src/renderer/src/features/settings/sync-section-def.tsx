@@ -61,7 +61,6 @@ const CORE_DOMAIN_LIST = [
     i18nKey: 'commandsRoles',
   },
   { key: 'plugins', rowId: 'domain-plugins', setting: 'sync.domain-plugins', i18nKey: 'plugins' },
-  { key: 'memory', rowId: 'domain-memory', setting: 'sync.domain-memory', i18nKey: 'memory' },
   { key: 'secrets', rowId: 'domain-secrets', setting: 'sync.domain-secrets', i18nKey: 'secrets' },
   {
     key: 'hosts-network',

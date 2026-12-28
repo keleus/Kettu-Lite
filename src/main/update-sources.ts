@@ -1,14 +1,13 @@
-// Where updates come from and what makes any of those places safe to use: a list of sources that
-// Kettu's download service signs, with GitHub always last, and a release key's signature on every
-// update file, which the app checks whichever source served it.
+// Lite checks signed releases on its own GitHub repository. Legacy source lists are never feeds.
 
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto'
-import { compareReleaseVersions, RELEASES_URL, type UpdateChannel } from '@shared/updates'
+import {
+  compareReleaseVersions,
+  RELEASES_URL,
+  GITHUB_RELEASES_LIST_API_URL,
+  type UpdateChannel,
+} from '@shared/updates'
 import KEYS from './update-keys.json'
-
-/** Kettu's download service, laid out as GitHub's releases. */
-export const DOWNLOADS_URL = 'https://download.kettu.sh'
-export const SOURCES_URL = `${DOWNLOADS_URL}/sources.json`
 
 /** A base URL laid out as GitHub's releases: `latest/download/<file>`, `download/v<version>/<file>`. */
 export interface UpdateSource {
@@ -48,20 +47,71 @@ export interface SignedSourceList {
   signature: string // base64url of the Ed25519 signature over the payload's bytes
 }
 
-/** Automatic tries the list's sources in order; GitHub only never reaches the download service. */
+/** Download preference for independent components only. */
 export type SourceChoice = 'auto' | 'github'
 
 export const GITHUB_SOURCE: UpdateSource = { id: 'github', url: RELEASES_URL }
 
 export const BUILT_IN_SOURCES: SourceList = {
   serial: 0,
-  sources: [{ id: 'kettu', url: DOWNLOADS_URL }, GITHUB_SOURCE],
+  sources: [GITHUB_SOURCE],
   connectTimeoutSeconds: 10,
   stallSeconds: 15,
 }
 
+// GitHub redirects downloads to signed, short-lived object storage URLs. The
+// updater's private Electron session applies this rule to every request in a chain.
+export function isLiteReleaseRequest(value: string): boolean {
+  const url = URL.parse(value)
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return false
+  const path = url.origin + url.pathname
+  return (
+    path.startsWith(`${RELEASES_URL}/`) ||
+    path === GITHUB_RELEASES_LIST_API_URL ||
+    path.startsWith(`${GITHUB_RELEASES_LIST_API_URL}/`) ||
+    url.hostname === 'release-assets.githubusercontent.com' ||
+    url.hostname === 'objects.githubusercontent.com' ||
+    url.hostname === 'github-releases.githubusercontent.com'
+  )
+}
+
+interface AssetResponse {
+  status: number
+  headers?: Pick<Headers, 'get'>
+  body?: { cancel(): Promise<void> } | null
+}
+
+interface AssetRequest {
+  headers?: Record<string, string>
+  signal?: AbortSignal
+  redirect?: 'manual'
+}
+
+/** Follow release asset redirects explicitly so an old or moved repository cannot take over. */
+export async function fetchReleaseAsset<T extends AssetResponse>(
+  fetcher: (url: string, init: AssetRequest) => Promise<T>,
+  url: string,
+  init: AssetRequest,
+  allowed = isLiteReleaseRequest,
+): Promise<T> {
+  let target = url
+  for (let hop = 0; hop <= 5; hop++) {
+    if (!allowed(target)) break
+    const response = await fetcher(target, { ...init, redirect: 'manual' })
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response
+    void response.body?.cancel().catch(() => {})
+    const location = response.headers?.get('location')
+    const next = location && URL.parse(location, target)
+    if (!next) break
+    target = next.href
+  }
+  throw new Error('Invalid Lite release redirect')
+}
+
 /** A signature under either key is accepted, so a key can be replaced without stranding anyone. */
 export const RELEASE_KEYS: readonly string[] = [KEYS.release.current, KEYS.release.next]
+// Independently published components never authorize an app or daemon update.
+export const COMPONENT_KEYS: readonly string[] = [KEYS.components.current, KEYS.components.next]
 export const SOURCES_KEYS: readonly string[] = [KEYS.sources.current, KEYS.sources.next]
 
 const MAX_SOURCES = 8
@@ -70,7 +120,6 @@ const MAX_URL_LENGTH = 2048
 const MAX_BLOCKED_VERSIONS = 32
 const SOURCE_ID = /^[a-z0-9-]{1,32}$/
 const RELEASE_SEMVER = /^\d+\.\d+\.\d+$/
-const GITHUB_TAG_SEMVER = /^v?(\d+\.\d+\.\d+)$/
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 // 64 bytes in standard base64, then the one newline readers ignore.
 const SIGNATURE_FILE = /^([A-Za-z0-9+/]{86}==)\n?$/
@@ -393,22 +442,6 @@ export function resolveChannelTarget(
       : candidateStable
   }
   return candidateBeta ?? candidateStable
-}
-
-/** Picks the highest non-draft X.Y.Z release (including prereleases) from a GitHub Releases API array. */
-export function highestGitHubReleaseVersion(items: readonly unknown[]): string | null {
-  let highest: string | null = null
-  for (const item of items) {
-    if (!isRecord(item) || item.draft === true) continue
-    const rawTag = typeof item.tag_name === 'string' ? item.tag_name.trim() : ''
-    const match = GITHUB_TAG_SEMVER.exec(rawTag)
-    if (!match) continue
-    const version = match[1]!
-    if (!highest || compareReleaseVersions(version, highest) > 0) {
-      highest = version
-    }
-  }
-  return highest
 }
 
 /** What the updater's requests say they are, which tells the service an update from a download. */

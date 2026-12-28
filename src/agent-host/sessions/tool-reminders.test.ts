@@ -139,7 +139,7 @@ const create = async (h: Awaited<ReturnType<typeof host>>) =>
 
 const withServers: GivenTools = { groups: ['browser', 'ssh'], servers: true }
 
-it('reminds the agent once after a compaction, unseen in the thread', async () => {
+it('keeps the first prompt after compaction free of hidden reminders', async () => {
   const h = await host({ given: withServers })
   const id = await create(h)
   expect(await h.send(id, 'Check the server')).toBe('Check the server')
@@ -147,21 +147,17 @@ it('reminds the agent once after a compaction, unseen in the thread', async () =
   h.compact()
   await h.end(id)
   const sent = await h.send(id, 'Go on')
-  expect(sent).toContain('ssh_list_servers')
+  expect(sent).toBe('Go on')
   expect(withoutAhead(sent)).toBe('Go on')
   expect(titleWithoutAhead(sent)).toBe('Go on')
   const users = (await h.sessions.open(id)).entries.filter((entry) => entry.kind === 'user')
   expect(users.at(-1)).toMatchObject({ content: [{ type: 'text', text: 'Go on' }] })
   await h.end(id)
   expect(await h.send(id, 'And now')).toBe('And now')
-  expect(h.turns().map((line) => line.split('tools ')[1])).toEqual([
-    'browser, ssh; no reminder of them',
-    'browser, ssh; reminded of them after a compaction',
-    'browser, ssh; no reminder of them',
-  ])
+  expect(h.turns().every((line) => line.endsWith('browser, ssh'))).toBe(true)
 })
 
-it('reminds the agent after its session is resumed', async () => {
+it('resumes a session without an SSH reminder', async () => {
   const first = await host({ given: withServers })
   const id = await create(first)
   await first.send(id, 'Check the server')
@@ -170,7 +166,7 @@ it('reminds the agent after its session is resumed', async () => {
   first.sessions.shutdown()
   await first.sessions.flush()
   const next = await host({ given: withServers })
-  expect(await next.send(id, 'Go on')).toContain('ssh_list_servers')
+  expect(await next.send(id, 'Go on')).toBe('Go on')
   await next.end(id)
   expect(await next.send(id, 'And now')).toBe('And now')
 })
@@ -182,10 +178,10 @@ it('says nothing where the agent reaches no server, and logs the tools it has', 
   h.compact()
   await h.end(id)
   expect(await h.send(id, 'Go on')).toBe('Go on')
-  expect(h.turns().at(-1)).toContain('browser; no reminder of them')
+  expect(h.turns().at(-1)).toContain('tools browser')
 })
 
-it('leaves a command alone and reminds with the message after it', async () => {
+it('leaves both a command and its follow-up intact', async () => {
   const h = await host({ given: withServers })
   const id = await create(h)
   await h.send(id, 'Check the server')
@@ -193,7 +189,7 @@ it('leaves a command alone and reminds with the message after it', async () => {
   await h.end(id)
   expect(await h.send(id, '/status')).toBe('/status')
   await h.end(id)
-  expect(await h.send(id, 'Go on')).toContain('<kettu-tools>')
+  expect(await h.send(id, 'Go on')).toBe('Go on')
 })
 
 it('sends no reminder beside the guide that goes again after a compaction', async () => {

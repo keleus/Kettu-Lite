@@ -30,7 +30,7 @@ import {
 } from './ssh'
 
 const INSTALL = path.resolve('tools/daemon/install.sh')
-const DOWNLOADS = 'https://download.kettu.sh'
+const DOWNLOADS = 'https://github.com/keleus/Kettu-Lite/releases'
 const releaseKey = keyPair()
 const strangerKey = keyPair()
 
@@ -297,6 +297,50 @@ describe('SSH local-relay install fallback detection and helpers (#5158)', () =>
 describe.skipIf(!currentSystem.supported)(
   'install.sh --local-archive mode and end-to-end relayInstallOverSsh (#5158)',
   () => {
+    it('keeps install.sh on Lite or the selected mirror across redirects', () => {
+      const dir = makeTempDir('kettu-install-redirect-')
+      const log = path.join(dir, 'requests')
+      const redirect = 'https://github.com/KettuAI/Kettu/releases/download/v9.9.9/archive'
+      writeFileSync(
+        path.join(dir, 'curl'),
+        [
+          '#!/bin/sh',
+          'for arg do',
+          '  case "$arg" in',
+          '    -*L*|--location) exit 90 ;;',
+          '    https://*) echo "$arg" >> "$LOG" ;;',
+          '  esac',
+          'done',
+          'printf "%s" "$REDIRECT"',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
+      for (const [pin, expected] of [
+        ['https://github.com/KettuAI/Kettu/releases', DOWNLOADS],
+        ['https://download.kettu.sh', DOWNLOADS],
+        ['https://mirror.example/releases', 'https://mirror.example/releases'],
+      ] as const) {
+        writeFileSync(log, '')
+        const result = spawnSync('/bin/sh', [INSTALL, '--no-service'], {
+          cwd: dir,
+          env: {
+            HOME: dir,
+            PATH: `${dir}:/usr/bin:/bin:/usr/sbin:/sbin`,
+            [RELEASES_ENV]: pin,
+            LOG: log,
+            REDIRECT: redirect,
+          },
+          encoding: 'utf8',
+        })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain('Could not download')
+        expect(readFileSync(log, 'utf8').trim()).toBe(
+          `${expected}/latest/download/${currentSystem.file}`,
+        )
+      }
+    })
+
     it('installs via --local-archive without curl/wget on PATH and rejects invalid archives without falling back to network', () => {
       const fixture = makeArchiveFixture('0.2.0')
 

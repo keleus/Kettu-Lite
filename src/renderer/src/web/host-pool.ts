@@ -1,3 +1,4 @@
+import { isRemovedHostMethod } from '@shared/lite'
 // The other computers a hosted or relay page connects to beside the one it opened with: a link to
 // each, and `window.kettu.hosts` over them as main gives a window its remote hosts. What a host
 // says of its browser and its artifacts' streams is main's alone there, so the page never hears it
@@ -253,7 +254,7 @@ export class HostPool {
   }
 
   async request(hostId: string, method: string, params: unknown): Promise<unknown> {
-    if (!isOtherHostMethod(method)) {
+    if (isRemovedHostMethod(method) || !isOtherHostMethod(method)) {
       throw failure('unknown_method', `Unknown method "${String(method)}"`)
     }
     const entry = this.entries.get(hostId)

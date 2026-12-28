@@ -4,7 +4,6 @@ import { useContext } from 'react'
 import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon'
 import PieChartIcon from '@hugeicons/core-free-icons/PieChartIcon'
 import PuzzleIcon from '@hugeicons/core-free-icons/PuzzleIcon'
-import StackStarIcon from '@hugeicons/core-free-icons/StackStarIcon'
 import Store01Icon from '@hugeicons/core-free-icons/Store01Icon'
 import TimeScheduleIcon from '@hugeicons/core-free-icons/TimeScheduleIcon'
 import type { IconSvgElement } from '@hugeicons/react'
@@ -30,7 +29,6 @@ import { trayUsageDisplay, usageScopeOf, useTrayStore } from './store'
 export const PAGE_ICON: Record<TrayPage, IconSvgElement> = {
   usage: PieChartIcon,
   routines: TimeScheduleIcon,
-  artifacts: StackStarIcon,
   marketplace: Store01Icon,
 }
 

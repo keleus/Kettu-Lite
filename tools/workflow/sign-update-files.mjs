@@ -20,7 +20,7 @@ function fail(message) {
   process.exit(1)
 }
 
-const SIGNED_NAMES = /^(latest.*\.yml|install\.sh|kettu-daemon-sha256sums\.txt)$/
+const SIGNED_NAMES = /^(latest.*\.yml|install\.sh|kettu-daemon-sha256sums\.txt|SHA256SUMS)$/
 
 const files = process.argv.slice(2)
 if (files.length === 0) fail('Name the files to sign')

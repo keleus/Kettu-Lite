@@ -530,7 +530,7 @@
     "stepPrefixPlaceholder": "默认自动生成：{{fallback}}",
     "outputLabel": "交付物类型",
     "outputNote": "总结与提交（note）",
-    "outputDocument": "文档 Artifact（document）",
+    "outputDocument": "文档（Lite 不支持）",
     "inputConfigTitle": "用户输入配置",
     "inputPlaceholderLabel": "输入框提示语",
     "inputPlaceholderHint": "输入你想补充的背景、目标或材料…",

@@ -18,7 +18,7 @@ import {
 } from './surface-rows'
 import './surface-cards.css'
 
-const CARDS: readonly PictureId[] = ['terminal', 'browser', 'files', 'git', 'artifacts', 'devices']
+const CARDS: readonly PictureId[] = ['terminal', 'files', 'git', 'devices']
 
 const isCard = (row: SurfaceRow): row is SurfaceRow & { id: PictureId } =>
   CARDS.some((id) => id === row.id)
@@ -137,12 +137,7 @@ export function SurfaceCards({
                 onClick={row.off ? undefined : () => pick(row)}
                 className="ksc-card"
               >
-                <SurfacePicture
-                  id={row.id}
-                  off={!!row.off}
-                  panel={panel}
-                  projectPath={projectPath}
-                />
+                <SurfacePicture id={row.id} off={!!row.off} projectPath={projectPath} />
                 <span className="ksc-foot">
                   <PaneIcon icon={row.icon} size={16} />
                   <span className="ksc-foot__name">{row.label}</span>

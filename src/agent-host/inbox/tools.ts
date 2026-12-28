@@ -12,7 +12,6 @@ import {
   formatAgentInboxItemsFallbackMarkdown,
   isAgentInboxKind,
   isAgentInboxRenderKind,
-  validateAgentInboxArtifactsInput,
   validateAgentInboxContext,
   validateAgentInboxFacts,
   validateAgentInboxItemsInput,
@@ -20,7 +19,6 @@ import {
   validateAgentInboxOptionsInput,
   validateAgentInboxSuggestions,
   validateAgentInboxTitle,
-  type AgentInboxArtifact,
   type AgentInboxFact,
   type AgentInboxKind,
   type AgentInboxLink,
@@ -44,16 +42,8 @@ export const INBOX_TOOLS: Tool[] = [
     name: POST_INBOX_TOOL,
     title: 'Post a non-blocking message to Inbox',
     description:
-      'Posts a non-blocking message to the sidebar Inbox page (Chinese UI: "收件箱", distinct ' +
-      'from Settings > Remote Access > File Inbox) without pausing this turn. Finished turns do ' +
-      'not post to Inbox automatically—the sidebar already marks them with an unread dot. NEVER ' +
-      'call post_inbox after an ordinary turn for routine progress recaps ("finished / updated N ' +
-      'files"). Call it only when human attention or a decision is genuinely needed: hand_off ' +
-      '(external user step or multi-item decisions), default_chosen (proceeded with a default so ' +
-      'the user can keep or switch), report (explicit review/acceptance of a key deliverable), or ' +
-      'failed (unattended non-blocking failure recovery). Use `items` only when asking the user ' +
-      'to decide two or more independent things in one message (such as triaging separate issues ' +
-      'or feedback); do not use `items` for a single decision. Returns { id, status: "open" } immediately.',
+      'Posts a non-blocking request to the sidebar Inbox for a decision, handoff, explicit review or recovery. ' +
+      'Use items for independent decisions. Skip routine progress summaries. Returns the message id and status.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -151,8 +141,6 @@ export const INBOX_TOOLS: Tool[] = [
               preview: {
                 type: 'object',
                 properties: {
-                  artifact: { type: 'string' },
-                  frame: { type: 'string' },
                   image: { type: 'string' },
                   html: { type: 'string' },
                 },
@@ -192,21 +180,6 @@ export const INBOX_TOOLS: Tool[] = [
           required: ['label', 'url'],
           additionalProperties: false,
         },
-        artifacts: {
-          type: 'array',
-          maxItems: AGENT_INBOX_LIMITS.maxArtifacts,
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'string' },
-              title: { type: 'string' },
-              kind: { type: 'string' },
-              version: { type: 'integer' },
-            },
-            required: ['id'],
-            additionalProperties: false,
-          },
-        },
       },
       required: ['kind', 'title'],
       additionalProperties: false,
@@ -232,7 +205,6 @@ export interface PostInboxRequest {
   facts?: AgentInboxFact[]
   suggestions?: string[]
   link?: AgentInboxLink
-  artifacts?: AgentInboxArtifact[]
   blobs: StoredBlob[]
 }
 
@@ -244,21 +216,12 @@ export interface PostInboxResult {
 
 export interface InboxToolsDeps {
   platform?: Platform
-  resolveArtifactFrame(
-    sessionId: string,
-    projectPath: string,
-    artifactId: string,
-    frame: string,
-  ): Promise<{ version: number; width?: number; height?: number } | { error: string }>
-  resolveArtifactInfo?(
-    projectPath: string,
-    artifactId: string,
-  ): Promise<{ title: string; kind?: string; version?: number } | null>
-  renderPreviewPng?(
-    target:
-      | { kind: 'html'; html: string; width: number; height: number }
-      | { kind: 'artifact'; artifactId: string; version: number; frame: string },
-  ): Promise<DecisionRenderedPng | null>
+  renderPreviewPng?(target: {
+    kind: 'html'
+    html: string
+    width: number
+    height: number
+  }): Promise<DecisionRenderedPng | null>
   post(sessionId: string, req: PostInboxRequest): PostInboxResult | null
 }
 
@@ -279,7 +242,6 @@ const ALLOWED_KEYS = new Set([
   'facts',
   'suggestions',
   'link',
-  'artifacts',
 ])
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -367,45 +329,9 @@ export class InboxTools {
     const linkCheck = validateAgentInboxLink(input.link)
     if (!linkCheck.ok) throw new Refusal(linkCheck.error)
 
-    const artifactsCheck = validateAgentInboxArtifactsInput(input.artifacts)
-    if (!artifactsCheck.ok) throw new Refusal(artifactsCheck.error)
-
     const resolvedOptions = optionsCheck.value
       ? await this.resolveOptions(caller, optionsCheck.value)
       : { options: undefined, blobs: [] as StoredBlob[] }
-
-    let artifacts: AgentInboxArtifact[] | undefined
-    if (artifactsCheck.value) {
-      artifacts = await Promise.all(
-        artifactsCheck.value.map(async (entry): Promise<AgentInboxArtifact> => {
-          if (entry.title) {
-            return {
-              id: entry.id,
-              title: entry.title,
-              ...(entry.kind !== undefined ? { kind: entry.kind } : {}),
-              ...(entry.version !== undefined ? { version: entry.version } : {}),
-            }
-          }
-          const found = await this.deps
-            .resolveArtifactInfo?.(caller.project, entry.id)
-            .catch(() => null)
-          return {
-            id: entry.id,
-            title: found?.title ?? entry.id,
-            ...(entry.kind !== undefined
-              ? { kind: entry.kind }
-              : found?.kind !== undefined
-                ? { kind: found.kind }
-                : {}),
-            ...(entry.version !== undefined
-              ? { version: entry.version }
-              : found?.version !== undefined
-                ? { version: found.version }
-                : {}),
-          }
-        }),
-      )
-    }
 
     const subItems: AgentInboxSubItem[] | undefined = itemsCheck.value
       ? itemsCheck.value.map((sub) => ({
@@ -440,7 +366,6 @@ export class InboxTools {
       ...(factsCheck.value ? { facts: factsCheck.value } : {}),
       ...(suggestionsCheck.value ? { suggestions: suggestionsCheck.value } : {}),
       ...(linkCheck.value ? { link: linkCheck.value } : {}),
-      ...(artifacts ? { artifacts } : {}),
       blobs: resolvedOptions.blobs,
     })
 
@@ -511,7 +436,7 @@ export class InboxTools {
             pngBlob: mimeType === 'image/png' ? hash : null,
             ...(size ? { width: size.width, height: size.height } : {}),
           }
-        } else if ('html' in preview) {
+        } else {
           const htmlBytes = new TextEncoder().encode(preview.html)
           const htmlBlob = addBlob('text/html; charset=utf-8', htmlBytes)
           const rendered = await this.deps
@@ -534,41 +459,6 @@ export class InboxTools {
           resolvedPreview = {
             kind: 'html',
             htmlBlob,
-            pngBlob,
-            ...(width && height ? { width, height } : {}),
-          }
-        } else {
-          const resolved = await this.deps.resolveArtifactFrame(
-            caller.sessionId,
-            caller.project,
-            preview.artifact,
-            preview.frame,
-          )
-          if ('error' in resolved) {
-            throw new Refusal(`options[${i}].preview: ${resolved.error}`)
-          }
-          const rendered = await this.deps
-            .renderPreviewPng?.({
-              kind: 'artifact',
-              artifactId: preview.artifact,
-              version: resolved.version,
-              frame: preview.frame,
-            })
-            .catch(() => null)
-          let pngBlob: string | null = null
-          let width = resolved.width
-          let height = resolved.height
-          if (rendered && rendered.bytes.byteLength > 0) {
-            pngBlob = addBlob('image/png', rendered.bytes)
-            const probed = probeImageSize(rendered.bytes, 'image/png')
-            width = rendered.width ?? probed?.width ?? width
-            height = rendered.height ?? probed?.height ?? height
-          }
-          resolvedPreview = {
-            kind: 'artifact',
-            artifactId: preview.artifact,
-            artifactVersion: resolved.version,
-            frame: preview.frame,
             pngBlob,
             ...(width && height ? { width, height } : {}),
           }

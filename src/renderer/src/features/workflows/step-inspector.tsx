@@ -549,8 +549,8 @@ export function StepInspector({
                 </p>
               </div>
 
-              {/* Output kind for agent steps */}
-              {step.mode !== 'input' && (
+              {/* Older workflows can switch away from a document before starting. */}
+              {step.mode !== 'input' && step.output === 'document' && (
                 <label className="flex flex-col gap-1">
                   <span className="text-small font-medium text-tertiary">
                     {t('editor.outputLabel')}
@@ -561,7 +561,9 @@ export function StepInspector({
                     className="h-8 rounded-lg border border-(--border-subtle) bg-surface px-2 text-meta text-primary shadow-(--thread-card-shadow) outline-none focus:border-(--focus) focus:ring-[2px] focus:ring-(--control-on-tint)"
                   >
                     <option value="note">{t('editor.outputNote')}</option>
-                    <option value="document">{t('editor.outputDocument')}</option>
+                    <option value="document" disabled>
+                      {t('editor.outputDocument')}
+                    </option>
                   </select>
                 </label>
               )}

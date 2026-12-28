@@ -1573,8 +1573,8 @@ export interface PublishPlan {
   readmes?: Record<string, string>
 }
 
-/** For Marketplace › Installed: Kettu's own server, and where each agent keeps its own servers. */
 export interface McpStatus {
+  lite?: import('./lite').LiteProfileStatus
   servers: {
     name: string // as agents know it: kettu
     title: string // Kettu

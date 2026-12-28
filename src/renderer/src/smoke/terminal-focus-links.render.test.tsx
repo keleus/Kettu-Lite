@@ -71,8 +71,9 @@ describe('App shortcuts and the terminal focus outside macOS', () => {
     expect(shownView()).toBe('session')
   })
 
-  it('starts a session on Ctrl+N from a browser page over a stale terminal focus', () => {
-    forward(ctrl('n', { browserSession: 'running' }))
+  it('starts a session on forwarded Ctrl+N after focus leaves the terminal', () => {
+    ;(document.activeElement as HTMLElement).blur()
+    forward(ctrl('n'))
     expect(shownView()).toBe('new')
   })
 
@@ -83,9 +84,10 @@ describe('App shortcuts and the terminal focus outside macOS', () => {
     expect(shownView()).toBe('session')
   })
 
-  it('quits once on a held Ctrl+Q from a browser page', () => {
-    forward(ctrl('q', { browserSession: 'running' }))
-    forward(ctrl('q', { browserSession: 'running', repeat: true }))
+  it('quits once on a held forwarded Ctrl+Q', () => {
+    ;(document.activeElement as HTMLElement).blur()
+    forward(ctrl('q'))
+    forward(ctrl('q', { repeat: true }))
     expect(quit).toHaveBeenCalledTimes(1)
   })
 })

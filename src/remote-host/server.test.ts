@@ -2,7 +2,6 @@
 // fake agent: handshake, pairing, hello and welcome, the session passed through, and what ends it.
 
 import { chmod, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
-import net from 'node:net'
 import path from 'node:path'
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -481,68 +480,22 @@ describe('a paired device', () => {
     )
   })
 
-  it("opens an artifact's frame, whose token alone names its files to the direct port", async () => {
+  it('refuses legacy artifact frames and keeps raw content protected', async () => {
     const t = await setup({ withAgent: true })
     const device = await t.connect()
     await device.first
-    await writeFile(path.join(t.agent.project, 'logo.png'), Buffer.from([0x89, 0x50]))
-    const session = await device.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-    })
-    await device.port.open(session.id)
-    await device.port.request('sessions.prompt', {
-      sessionId: session.id,
-      content: [{ type: 'text', text: '/artifacts --site logo.png' }],
-    })
-    await device.port.untilEntry(session.id, (entry) => entry.kind === 'turn_end')
-    const [artifact] = await device.port.request('artifacts.list', {})
-    expect(artifact).toBeDefined()
-    await expect(call(device)('artifacts.content', { id: artifact!.id })).rejects.toMatchObject({
+    const id = 'art_01J9Z3K4V5W6X7Y8Z9A0B1C2D3'
+    await expect(call(device)('artifacts.content', { id })).rejects.toMatchObject({
       code: 'forbidden',
     })
-    const { path: folder } = (await call(device)('artifacts.openFrame', { id: artifact!.id })) as {
-      path: string
+    for (const method of [
+      'artifacts.list',
+      'artifacts.openFrame',
+      'artifacts.frameRuntime',
+      'artifacts.closeFrame',
+    ] as const) {
+      await expect(call(device)(method, { id })).rejects.toMatchObject({ code: 'unavailable' })
     }
-    const token = /^\/frame\/([A-Za-z0-9_-]{43})\/$/.exec(folder)![1]!
-    const runtime = (message: unknown, at = folder) =>
-      call(device)('artifacts.frameRuntime', { path: at, message })
-    const readOne = { v: 1, id: 'c1', kind: 'call', cap: 'files', op: 'read', args: {} }
-    // The artifact declares nothing, so the agent host offers it nothing.
-    expect(await runtime({ v: 1, id: 'u1', kind: 'use', cap: 'db' })).toEqual({
-      v: 1,
-      id: 'u1',
-      ok: true,
-      value: null,
-    })
-    expect(await runtime(readOne)).toMatchObject({ ok: false, error: { code: 'not_declared' } })
-    await expect(
-      runtime({ v: 1, id: 'u1', kind: 'use', cap: 'db' }, `/frame/${'A'.repeat(43)}/`),
-    ).rejects.toMatchObject({ code: 'not_found' })
-    await expect(
-      call(device)('artifacts.runtime', {
-        artifactId: artifact!.id,
-        message: { v: 1, id: 'u1', kind: 'use', cap: 'db' },
-      }),
-    ).rejects.toMatchObject({ code: 'forbidden' })
-    const image = await t.server.frameFile(token, 1, 'assets/logo.png')
-    expect(await readFile(image!.file)).toEqual(Buffer.from([0x89, 0x50]))
-    expect(await t.server.frameFile(token, null, 'index.html')).toMatchObject({ strict: false })
-    // A page served with the CDNs in its policy could send out what it reads.
-    expect(await runtime(readOne)).toMatchObject({ ok: false, error: { code: 'not_allowed' } })
-    expect(await runtime({ v: 1, id: 'u2', kind: 'use', cap: 'sample' })).toEqual({
-      v: 1,
-      id: 'u2',
-      ok: true,
-      value: null,
-    })
-    expect(await t.server.frameFile(token, 1, 'missing.css')).toBeNull()
-    expect(await t.server.frameFile('A'.repeat(43), 1, 'index.html')).toBeNull()
-    await call(device)('artifacts.closeFrame', { path: folder })
-    expect(await t.server.frameFile(token, 1, 'index.html')).toBeNull()
-    await expect(
-      call(device)('artifacts.openFrame', { id: 'art_01J9Z3K4V5W6X7Y8Z9A0B1C2D3' }),
-    ).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('adds a project by the folder it names', async () => {
@@ -2236,12 +2189,12 @@ describe("an owner's calls beyond its sessions", () => {
   it('logs classified admin error details and strips internal log lines on the wire (#8348)', async () => {
     const t = await setup({
       admin: async (_deviceId, method) => {
-        if (method === 'artifacts.printPdf') {
+        if (method === 'host.info') {
           return {
             error: {
               code: 'unsupported',
-              message: 'This artifact cannot be exported as PDF',
-              log: 'Canvas artifacts do not support PDF export',
+              message: 'Host information is unavailable',
+              log: 'Internal diagnostics unavailable',
             },
           }
         }
@@ -2252,20 +2205,17 @@ describe("an owner's calls beyond its sessions", () => {
     await device.first
     let caught: unknown
     try {
-      await call(device)('artifacts.printPdf', {
-        id: 'art_01J9Z3K4V5W6X7Y8Z9A0B1C2D3',
-        version: 1,
-      })
+      await call(device)('host.info')
     } catch (error) {
       caught = error
     }
     expect(caught).toMatchObject({
       code: 'unsupported',
-      message: 'This artifact cannot be exported as PDF',
+      message: 'Host information is unavailable',
     })
     expect((caught as { log?: unknown }).log).toBeUndefined()
     expect(t.logs).toContain(
-      `warn: Device ${t.phone.id}'s artifacts.printPdf failed (unsupported): Canvas artifacts do not support PDF export`,
+      `warn: Device ${t.phone.id}'s host.info failed (unsupported): Internal diagnostics unavailable`,
     )
   })
 })
@@ -2377,279 +2327,29 @@ describe("the host's events", () => {
   })
 })
 
-describe("a desktop app's browser", () => {
-  /** A dev server on this host's loopback, which answers every request with `body`. */
-  async function devServer(body: string): Promise<number> {
-    const server = net.createServer((socket) => {
-      socket.once('data', () => socket.end(`HTTP/1.0 200 OK\r\n\r\n${body}`))
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
-    return (server.address() as net.AddressInfo).port
-  }
-
-  it('opens a dev server here through a forward the agent host granted', async () => {
-    const t = await setup({ withAgent: true })
-    const app = await t.connect(undefined, {
-      client: { kind: 'desktop', version: '1.0.0', platform: 'macOS 26.1' },
-      features: ['browser'],
-    })
-    await app.first
-    const created = await app.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-      prompt: [{ type: 'text', text: 'Open the app' }],
-    })
-    await app.port.untilStatus(created.id, 'ready')
-    const devPort = await devServer('hello from the host')
-    const answered = t.agent.host.browserCall({
-      callId: 21,
-      sessionId: created.id,
-      tool: 'browser_navigate',
-      args: { url: `http://127.0.0.1:${devPort}/` },
-      projectPath: t.agent.project,
-    })
-    await app.port.until(() => app.port.events.some((event) => event.type === 'browser.call'))
-
-    // A port the agent did not open stays shut; the granted one reaches the server.
-    await app.send({
-      type: 'forward.open',
-      stream: 1,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: devPort + 1,
-    })
-    await expect.poll(() => app.cancels.map((cancel) => cancel.stream)).toEqual([1])
-    expect(app.cancels[0]!.error).toMatchObject({ code: 'forbidden' })
-    await app.send({
-      type: 'forward.open',
-      stream: 3,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: devPort,
-    })
-    await app.sendBytes(3, new TextEncoder().encode('GET / HTTP/1.0\r\n\r\n'))
-    const response = new TextDecoder().decode(await app.download(3))
-    expect(response).toBe('HTTP/1.0 200 OK\r\n\r\nhello from the host')
-
-    await app.port.request('browser.answer', {
-      callId: 21,
-      answer: { result: { text: 'Opened the page.', value: {} } },
-    })
-    expect(await answered).toEqual({ result: { text: 'Opened the page.', value: {} } })
-
-    // An id not above the last the device opened breaks the protocol.
-    await app.send({
-      type: 'forward.open',
-      stream: 3,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: devPort,
-    })
-    expect(await app.closing).toEqual({ type: 'closing', reason: 'invalid' })
+it('refuses legacy browser access on a paired desktop while serving sessions', async () => {
+  const t = await setup({ withAgent: true })
+  const app = await t.connect(undefined, {
+    client: { kind: 'desktop', version: '1.0.0', platform: 'macOS 26.1' },
+    features: ['browser'],
   })
-
-  it('grants explicit companion forward_ports while still refusing undeclared ports', async () => {
-    const t = await setup({ withAgent: true })
-    const app = await t.connect(undefined, {
-      client: { kind: 'desktop', version: '1.0.0', platform: 'macOS 26.1' },
-      features: ['browser'],
-    })
-    await app.first
-    const created = await app.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-      prompt: [{ type: 'text', text: 'Open the full-stack app' }],
-    })
-    await app.port.untilStatus(created.id, 'ready')
-
-    const frontendPort = await devServer('frontend-ok')
-    const backendPort = await devServer('backend-ok')
-    const unapprovedPort = await devServer('secret-service')
-
-    const answered = t.agent.host.browserCall({
-      callId: 23,
-      sessionId: created.id,
-      tool: 'browser_navigate',
-      args: {
-        url: `http://127.0.0.1:${frontendPort}/`,
-        forward_ports: [backendPort],
-      },
-      projectPath: t.agent.project,
-    })
-    await app.port.until(() => app.port.events.some((event) => event.type === 'browser.call'))
-
-    // Undeclared port stays forbidden even when companion ports are present.
-    await app.send({
-      type: 'forward.open',
-      stream: 1,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: unapprovedPort,
-    })
-    await expect.poll(() => app.cancels.map((cancel) => cancel.stream)).toEqual([1])
-    expect(app.cancels[0]!.error).toMatchObject({ code: 'forbidden' })
-
-    // Both the main port and the explicitly declared companion port work.
-    await app.send({
-      type: 'forward.open',
-      stream: 3,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: frontendPort,
-    })
-    await app.sendBytes(3, new TextEncoder().encode('GET / HTTP/1.0\r\n\r\n'))
-    expect(new TextDecoder().decode(await app.download(3))).toBe(
-      'HTTP/1.0 200 OK\r\n\r\nfrontend-ok',
-    )
-
-    await app.send({
-      type: 'forward.open',
-      stream: 5,
-      sessionId: created.id,
-      host: '127.0.0.1',
-      port: backendPort,
-    })
-    await app.sendBytes(5, new TextEncoder().encode('GET /api HTTP/1.0\r\n\r\n'))
-    expect(new TextDecoder().decode(await app.download(5))).toBe(
-      'HTTP/1.0 200 OK\r\n\r\nbackend-ok',
-    )
-
-    await app.port.request('browser.answer', {
-      callId: 23,
-      answer: { result: { text: 'Opened.', value: {} } },
-    })
-    expect(await answered).toEqual({ result: { text: 'Opened.', value: {} } })
+  await app.first
+  const created = await app.port.request('sessions.create', {
+    agentId: 'fake-agent',
+    projectPath: t.agent.project,
+    prompt: [{ type: 'text', text: 'Hello' }],
   })
-
-  it('is not one a phone’s port serves', async () => {
-    const t = await setup({ withAgent: true })
-    const phone = await t.connect()
-    await phone.first
-    const created = await phone.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-      prompt: [{ type: 'text', text: 'Open the app' }],
-    })
-    await phone.port.untilStatus(created.id, 'ready')
-    void t.agent.host.browserCall({
-      callId: 22,
-      sessionId: created.id,
-      tool: 'browser_snapshot',
-      args: {},
-      projectPath: t.agent.project,
-    })
-    expect(t.agent.sent).toContainEqual(
-      expect.objectContaining({ type: 'host:browser-call', callId: 22 }),
-    )
-    await expect(
-      phone.port.request('browser.answer', {
-        callId: 22,
-        answer: { result: { text: 'no', value: {} } },
-      }),
-    ).rejects.toMatchObject({ code: 'forbidden' })
-    await expect(
-      phone.port.request('browser.reportTabs', {
-        sessionId: created.id,
-        tabs: [],
-      }),
-    ).rejects.toMatchObject({ code: 'forbidden' })
+  await app.port.untilStatus(created.id, 'ready')
+  await expect(app.port.request('browser.tabs', { sessionId: created.id })).rejects.toMatchObject({
+    code: 'unavailable',
   })
-
-  it('lists and streams session browser tabs to paired devices with strict isolation and cleanup', async () => {
-    const t = await setup({ withAgent: true })
-    const phone = await t.connect()
-    await phone.first
-    const app = await t.connect(undefined, {
-      client: { kind: 'desktop', version: '1.0.0', platform: 'macOS 26.1' },
-      features: ['browser'],
-    })
-    await app.first
-
-    const s1 = await phone.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-      prompt: [{ type: 'text', text: 'First session' }],
-    })
-    const s2 = await phone.port.request('sessions.create', {
-      agentId: 'fake-agent',
-      projectPath: t.agent.project,
-      prompt: [{ type: 'text', text: 'Second session' }],
-    })
-    await phone.port.untilStatus(s1.id, 'ready')
-    await phone.port.untilStatus(s2.id, 'ready')
-
-    // Unknown sessions and sessions with no open tabs return an empty list.
-    expect(await phone.port.request('browser.tabs', { sessionId: 'missing-session' })).toEqual({
-      tabs: [],
-    })
-    expect(await phone.port.request('browser.tabs', { sessionId: s1.id })).toEqual({ tabs: [] })
-
-    // Host's desktop window reports tabs for s1; phone can query them and receives them on watch.
-    const hostTab = {
-      id: 't1',
-      url: 'https://example.com/docs',
-      title: 'Docs',
-      active: true,
-      by: 'user' as const,
-      allowed: false,
-    }
-    t.agent.host.browserTabsChanged(s1.id, [hostTab])
-    expect(await phone.port.request('browser.tabs', { sessionId: s1.id })).toEqual({
-      tabs: [hostTab],
-    })
-    // Strict session isolation: s2 has no tabs.
-    expect(await phone.port.request('browser.tabs', { sessionId: s2.id })).toEqual({ tabs: [] })
-
-    await phone.port.request('sessions.watch', { sessionId: s1.id })
-    await phone.port.until(() =>
-      phone.port.events.some((event) => event.type === 'browser.tabs' && event.sessionId === s1.id),
-    )
-
-    // Subsequent updates from main push to watchers of s1; s2 updates never leak to s1 watchers.
-    const hostTabUpdated = { ...hostTab, title: 'API Reference', allowed: true }
-    t.agent.host.browserTabsChanged(s1.id, [hostTabUpdated])
-    t.agent.host.browserTabsChanged(s2.id, [{ ...hostTab, id: 't-other', title: 'Secret' }])
-    await phone.port.until(() =>
-      phone.port.events.some(
-        (event) =>
-          event.type === 'browser.tabs' &&
-          event.sessionId === s1.id &&
-          event.tabs[0]?.title === 'API Reference',
-      ),
-    )
-    expect(
-      phone.port.events.some((event) => event.type === 'browser.tabs' && event.sessionId === s2.id),
-    ).toBe(false)
-
-    // Closing the host's tabs clears s1 and notifies watchers with an empty list.
-    t.agent.host.browserTabsChanged(s1.id, [])
-    await phone.port.until(() =>
-      phone.port.events.some(
-        (event) =>
-          event.type === 'browser.tabs' && event.sessionId === s1.id && event.tabs.length === 0,
-      ),
-    )
-    expect(await phone.port.request('browser.tabs', { sessionId: s1.id })).toEqual({ tabs: [] })
-
-    // A paired desktop app can report tabs for s1; disconnecting clears them automatically.
-    const remoteTab = {
-      id: 't9',
-      url: 'http://localhost:5173/',
-      title: 'Local Dev',
-      active: true,
-      by: 'agent' as const,
-      allowed: true,
-    }
-    await app.port.request('browser.reportTabs', { sessionId: s1.id, tabs: [remoteTab] })
-    expect(await phone.port.request('browser.tabs', { sessionId: s1.id })).toEqual({
-      tabs: [remoteTab],
-    })
-    await app.close()
-    await expect
-      .poll(() => phone.port.request('browser.tabs', { sessionId: s1.id }))
-      .toEqual({ tabs: [] })
-  })
+  await expect(
+    app.port.request('browser.reportTabs', { sessionId: created.id, tabs: [] }),
+  ).rejects.toMatchObject({ code: 'unavailable' })
+  expect(app.port.events.some((event) => event.type === 'browser.call')).toBe(false)
+  expect((await app.port.request('sessions.snapshot', { sessionId: created.id })).session.id).toBe(
+    created.id,
+  )
 })
 
 describe('a device of another account', () => {

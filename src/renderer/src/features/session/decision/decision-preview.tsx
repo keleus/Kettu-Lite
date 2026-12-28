@@ -13,7 +13,6 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowShrink01Icon,
-  Layers01Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +20,6 @@ import {
   decisionOptionHeading,
   type DecisionCompareMode,
   type DecisionOption,
-  type DecisionOptionPreview,
 } from '@shared/decision'
 import { wrapDecisionSandboxedHtml } from '@shared/genui'
 import { SegmentedControl } from '@renderer/components/affect/segmented-control'
@@ -89,38 +87,7 @@ function useIsolatedHtmlFrame(html: string | null): {
   return { url: null, srcDoc: doc }
 }
 
-function useArtifactFrameThumb(preview: DecisionOptionPreview, enabled: boolean): string | null {
-  const artifactId = preview.kind === 'artifact' ? preview.artifactId : undefined
-  const version = preview.kind === 'artifact' ? preview.artifactVersion : undefined
-  const frame = preview.kind === 'artifact' ? preview.frame : undefined
-  const key = enabled && artifactId && version && frame ? `${artifactId}:${version}:${frame}` : null
-  const [loaded, setLoaded] = useState<{ key: string; src: string | null } | null>(null)
-
-  useEffect(() => {
-    if (!key || !artifactId || !version || !frame) return
-    const api = typeof window !== 'undefined' ? window.kettu?.artifacts : undefined
-    if (!api?.partThumbnail) return
-    let cancelled = false
-    api
-      .partThumbnail(artifactId, version, { frame })
-      .then((url) => {
-        if (!cancelled) setLoaded({ key, src: url })
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded({ key, src: null })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [artifactId, frame, key, version])
-
-  return key && loaded?.key === key ? loaded.src : null
-}
-
-/**
- * Renders one option's visual preview: prefers its copied session image/PNG blob, falling back to
- * an artifact frame thumbnail or a sandboxed HTML iframe when running without an offscreen PNG.
- */
+/** Use the stored preview, with inline HTML as a fallback when no PNG is available. */
 export const DecisionPreviewMedia = memo(function DecisionPreviewMedia({
   sessionId,
   option,
@@ -138,8 +105,6 @@ export const DecisionPreviewMedia = memo(function DecisionPreviewMedia({
   const { preview } = option
   const imageHash = preview.kind === 'image' ? (preview.blob ?? null) : (preview.pngBlob ?? null)
   const stored = useStoredImage(sessionId, imageHash, Boolean(imageHash))
-  const needsArtifactFallback = preview.kind === 'artifact' && !imageHash
-  const artifactThumb = useArtifactFrameThumb(preview, needsArtifactFallback)
   const needsHtmlFallback = preview.kind === 'html' && !imageHash
   const htmlText = useHtmlPreviewText(
     sessionId,
@@ -147,7 +112,7 @@ export const DecisionPreviewMedia = memo(function DecisionPreviewMedia({
   )
   const htmlFrame = useIsolatedHtmlFrame(htmlText)
 
-  const imgSrc = stored.state === 'ready' ? stored.url : artifactThumb
+  const imgSrc = stored.state === 'ready' ? stored.url : null
   if (imgSrc) {
     const style = nativeTopLeft
       ? {
@@ -194,7 +159,6 @@ export interface DecisionCompareStageProps {
   onSelect: (optionId: string) => void
   enlarged?: boolean
   onEnlarge?: () => void
-  onOpenArtifact?: (artifactId: string, frame: string) => void
   readOnly?: boolean
 }
 
@@ -207,7 +171,6 @@ export function DecisionCompareStage({
   onSelect,
   enlarged = false,
   onEnlarge,
-  onOpenArtifact,
   readOnly = false,
 }: DecisionCompareStageProps) {
   const { t } = useTranslation('session')
@@ -283,23 +246,6 @@ export function DecisionCompareStage({
   const isPeeking = mode === 'flip' && Boolean(currentOpt) && peekingCurrent
   const leftOpt = options[Math.min(pair[0], options.length - 1)] ?? options[0]!
   const rightOpt = options[Math.min(pair[1], options.length - 1)] ?? options[options.length - 1]!
-
-  const artifactTarget = (() => {
-    const selected = options.find((o) => o.id === selectedId)
-    if (
-      selected?.preview.kind === 'artifact' &&
-      selected.preview.artifactId &&
-      selected.preview.frame
-    ) {
-      return { artifactId: selected.preview.artifactId, frame: selected.preview.frame }
-    }
-    for (const opt of options) {
-      if (opt.preview.kind === 'artifact' && opt.preview.artifactId && opt.preview.frame) {
-        return { artifactId: opt.preview.artifactId, frame: opt.preview.frame }
-      }
-    }
-    return null
-  })()
 
   const allPairs = useMemo(() => {
     const list: [number, number][] = []
@@ -410,18 +356,6 @@ export function DecisionCompareStage({
         )}
 
         <span className="ks-dec__gap" />
-
-        {artifactTarget && onOpenArtifact && (
-          <button
-            type="button"
-            className="ks-dec__icon-btn"
-            title={t('decision.openInArtifact')}
-            aria-label={t('decision.openInArtifact')}
-            onClick={() => onOpenArtifact(artifactTarget.artifactId, artifactTarget.frame)}
-          >
-            <HugeiconsIcon icon={Layers01Icon} size={15} strokeWidth={1.9} aria-hidden />
-          </button>
-        )}
 
         {onEnlarge && (
           <button

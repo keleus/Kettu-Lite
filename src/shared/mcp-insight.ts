@@ -150,11 +150,11 @@ export interface SessionMcpServer {
   off: boolean
   /** Whether it can be turned off and reconnected here: the router runs it for this session. */
   routed: boolean
-  /**
-   * Set for a server of the session's folder the user allowed on its card, which has no server
-   * page: its tools that changed since accepted, reviewed here instead.
-   */
+  /** A server approved for the session's folder. */
   project?: true
+  /** An entry from the host's mcp.json, without a Marketplace page. */
+  fileManaged?: true
+  /** Review tool changes in the session when the server has no Marketplace page. */
   changes?: McpToolChanges | null
 }
 

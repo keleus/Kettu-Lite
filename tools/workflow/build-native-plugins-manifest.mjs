@@ -25,8 +25,7 @@ export const PROTOCOL_BRIDGE_TARGETS = /** @type {const} */ ([
   ['win32', 'arm64'],
   ['win32', 'x64'],
 ])
-export const DOWNLOADS_BASE_URL = 'https://download.kettu.sh'
-export const GITHUB_RELEASES_BASE_URL = 'https://github.com/KettuAI/Kettu/releases'
+export const GITHUB_RELEASES_BASE_URL = 'https://github.com/keleus/Kettu-Lite/releases'
 const DEFAULT_SIGNING_IDENTITY = 'KettuAI · Team 5PY8L3B2PV'
 const SAFE_VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/
 
@@ -191,8 +190,8 @@ export function buildAndSignNativePluginsManifest(options) {
   }
 
   const publicKey = toEd25519PublicKey(options.publicKeyRawBase64 ?? readCurrentReleasePublicKey())
-  const mirrorBase = options.mirrorBaseUrl ?? DOWNLOADS_BASE_URL
   const githubBase = options.githubBaseUrl ?? GITHUB_RELEASES_BASE_URL
+  const mirrorBase = options.mirrorBaseUrl
 
   const islandEntries = []
   if (options.islandBinaryPath) {
@@ -226,7 +225,7 @@ export function buildAndSignNativePluginsManifest(options) {
       sizeBytes: binaryBytes.length,
       sha256,
       urls: {
-        mirror: releaseAssetUrl(mirrorBase, version, assetName),
+        ...(mirrorBase ? { mirror: releaseAssetUrl(mirrorBase, version, assetName) } : {}),
         github: releaseAssetUrl(githubBase, version, assetName),
       },
       minProtocolVersion: islandProtocol,
@@ -285,7 +284,7 @@ export function buildAndSignNativePluginsManifest(options) {
       sizeBytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       urls: {
-        mirror: releaseAssetUrl(mirrorBase, version, asset),
+        ...(mirrorBase ? { mirror: releaseAssetUrl(mirrorBase, version, asset) } : {}),
         github: releaseAssetUrl(githubBase, version, asset),
       },
       minProtocolVersion: 1,

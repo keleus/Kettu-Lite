@@ -148,7 +148,7 @@ export function NewSessionListChoice() {
       <SettingSelect
         label={t('general.newSessionList.name')}
         value={value}
-        options={NEW_SESSION_LISTS.map((list) => ({
+        options={NEW_SESSION_LISTS.filter((list) => list !== 'artifacts').map((list) => ({
           value: list,
           label: t(`general.newSessionList.${list}`),
         }))}

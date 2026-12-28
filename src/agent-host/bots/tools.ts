@@ -431,7 +431,7 @@ export const BOT_TOOLS: Tool[] = [
     description:
       'Reads one Bot configuration (agent, model, effort, description, avatar, grants, limits, ' +
       'status counts, and optionally ROLE.md) by id or @handle before calling update_bot. ' +
-      'Never exposes chats, memory, workspace files, or webhook/channel secrets.',
+      'Never exposes chats, workspace files, or webhook/channel secrets.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -711,7 +711,7 @@ export const BOT_TOOLS: Tool[] = [
     description:
       'Hands one job from the current session or Bot chat to another Kettu Bot on this computer ' +
       'or a paired online host (by botId or @handle, with optional host to disambiguate matching ' +
-      'handles), like a ticket: the Bot works with its own role, memory and space, and only this ' +
+      'handles), like a ticket: the Bot works with its own role and workspace, and only this ' +
       "job's answer and the files it hands back come back here, as a report that wakes this " +
       'session. The Bot works on each job in a session of its own; send follow-ups for a job ' +
       'with send_message to that session while it works, and hand a new job off again. ' +
@@ -767,7 +767,7 @@ export const BOT_TOOLS: Tool[] = [
     title: 'Open a sibling chat under this Bot',
     description:
       'Opens a new independent sibling conversation under this same Bot (sharing its ROLE.md, ' +
-      'memory, workspace and grants, with its own thread and work reports) to split out a focused ' +
+      'workspace and grants, with its own thread and work reports) to split out a focused ' +
       'project or multi-turn topic without cluttering the current chat. Works ONLY during a ' +
       'user-initiated turn in a personal Bot chat; never in work sessions, routines, webhooks, ' +
       'external channels, handed-off turns, non-Bot sessions, or an auto-started opening turn. ' +
@@ -939,7 +939,7 @@ export const BOT_TOOLS: Tool[] = [
     name: DELETE_BOT,
     title: 'Delete a Bot',
     description:
-      'Proposes permanently deleting a Bot with its chats, memory, space and entries when the ' +
+      'Proposes permanently deleting a Bot with its chats, space and entries when the ' +
       'user asks; the work sessions it opened in projects stay as ordinary sessions. ' +
       `${WAITS}`,
     inputSchema: {
@@ -3627,7 +3627,7 @@ export class BotTools {
         botName: existing.name,
       })
       return okResult(
-        `Deleted Bot "${existing.name}" (@${existing.handle}) directly with its chats, memory, ` +
+        `Deleted Bot "${existing.name}" (@${existing.handle}) directly with its chats, ` +
           'space and entries. The work sessions it opened in projects stay as ordinary sessions.',
         { botId: existing.id, appliedDirectly: true },
       )
@@ -3639,7 +3639,7 @@ export class BotTools {
         return {
           botId: existing.id,
           text:
-            `Deleted Bot "${existing.name}" (@${existing.handle}) with its chats, memory, space ` +
+            `Deleted Bot "${existing.name}" (@${existing.handle}) with its chats, space ` +
             'and entries. The work sessions it opened in projects stay as ordinary sessions.',
           data: { botId: existing.id },
         }

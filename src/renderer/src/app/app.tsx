@@ -19,7 +19,6 @@ import { Toaster, useToastArea } from '@renderer/components/ui/toast'
 import { ThemeRecoveryBanner } from '@renderer/components/theme-recovery-banner'
 import { ThemeRegionBackground } from '@renderer/components/theme-region-background'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
-import { ArtifactConsentDialog } from '@renderer/features/artifacts/consent-dialog'
 import { useBoardStore } from '@renderer/stores/board'
 import { useFileDragStore } from '@renderer/features/files/file-drag'
 import { InboxAskPrompt } from '@renderer/features/files/inbox-ask'
@@ -84,7 +83,6 @@ import { onThemeStyleChange } from '@renderer/lib/theme-style'
 import { readJson, writeJson } from '@renderer/lib/storage'
 import { uiScale } from '@renderer/lib/ui-scale'
 import { cn } from '@renderer/lib/utils'
-import { useArtifactsStore } from '@renderer/stores/artifacts'
 import { useGitStore } from '@renderer/stores/git'
 import { isBotOnlyMigrationPlan } from '@shared/migration-contract'
 import { registerOfflineBotPackageHandler } from '@renderer/features/migration/offline-hook'
@@ -98,11 +96,8 @@ import { useFolderLinkStore } from '@renderer/stores/folder-link'
 import { useReportStore } from '@renderer/stores/report'
 import { useTopologyStore } from '@renderer/stores/topology'
 import { prefersReducedMotion, useSettingsStore } from '@renderer/stores/settings'
-import { useSharingStore } from '@renderer/stores/sharing'
-import { useSignInsStore } from '@renderer/stores/sign-ins'
 import { loadSiteIcons } from '@renderer/stores/site-icons'
 import { useThemesStore } from '@renderer/stores/themes'
-import { useBrowserExtensionUpdatesStore } from '@renderer/stores/browser-extension-updates'
 import { useUpdatesStore } from '@renderer/stores/updates'
 import { UnsavedGuardHost } from '@renderer/components/unsaved-prompt'
 import {
@@ -150,24 +145,9 @@ const ReleaseNotesDialog = lazyPart(() =>
     default: m.ReleaseNotesDialog,
   })),
 )
-const BrowserExtensionUpdateDialog = lazyPart(() =>
-  import('@renderer/features/updates/browser-extension-update-dialog').then((m) => ({
-    default: m.BrowserExtensionUpdateDialog,
-  })),
-)
 const CommandConfirmDialog = lazyPart(() =>
   import('@renderer/features/updates/command-confirm').then((m) => ({
     default: m.CommandConfirmDialog,
-  })),
-)
-const ArtifactDialogs = lazyPart(() =>
-  import('@renderer/features/artifacts/artifact-dialogs').then((m) => ({
-    default: m.ArtifactDialogs,
-  })),
-)
-const AutoPublishNotice = lazyPart(() =>
-  import('@renderer/features/artifacts/auto-publish-notice').then((m) => ({
-    default: m.AutoPublishNotice,
   })),
 )
 const MediaViewer = lazyPart(() =>
@@ -245,9 +225,6 @@ const SshSignInDialog = lazyPart(() =>
     default: m.SshSignInDialog,
   })),
 )
-const SignInsDialog = lazyPart(() =>
-  import('@renderer/features/browser/sign-ins-dialog').then((m) => ({ default: m.SignInsDialog })),
-)
 const GitDialogsHost = lazyPart(() =>
   import('@renderer/features/git/git-dialogs').then((m) => ({ default: m.GitDialogsHost })),
 )
@@ -289,7 +266,6 @@ export function App() {
   const launchCoverShown = useLaunchCoverShown()
   // A browser shows another computer's host, whose own app ran its onboarding.
   const onboarding = useSettingsStore((s) => !isWeb && s.loaded && !s.settings.onboarding.done)
-  const cloud = useSettingsStore((s) => s.settings.cloud.enabled)
   // Keep elevated protected surfaces suppressed through each full-window cover's fade-out.
   const [launchCoverExiting, setLaunchCoverExiting] = useState(false)
   const [wasLaunchCoverShown, setWasLaunchCoverShown] = useState(launchCoverShown)
@@ -320,14 +296,7 @@ export function App() {
   const inspecting = useInspectingStore((s) => s.on)
   const updateDialogMounted = useMountedOnce(useUpdatesStore((s) => s.dialogOpen))
   const releaseNotesMounted = useMountedOnce(useUpdatesStore((s) => s.releaseNotesTarget !== null))
-  const browserExtUpdateMounted = useMountedOnce(
-    useBrowserExtensionUpdatesStore((s) => !isWeb && s.dialogOpen),
-  )
   const commandConfirmMounted = useMountedOnce(useCommandQuestion((s) => s.question !== null))
-  const artifactDialogsMounted = useMountedOnce(useArtifactsStore((s) => s.dialog !== null))
-  const autoPublishMounted = useMountedOnce(
-    useSharingStore((s) => cloud && s.status?.auto.notice === true),
-  )
   const mediaViewerMounted = useMountedOnce(useViewerStore((s) => s.request !== null))
   const shortcutsMounted = useMountedOnce(useViewStore((s) => s.shortcutsOpen))
   const searchMounted = useMountedOnce(useViewStore((s) => s.searchOpen))
@@ -342,7 +311,6 @@ export function App() {
   const projectSettingsMounted = useMountedOnce(useProjectSettings((s) => s.shown !== null))
   const reportDialogMounted = useMountedOnce(useReportStore((s) => s.dialog !== null))
   const topologyMounted = useMountedOnce(useTopologyStore((s) => s.open))
-  const signInsMounted = useMountedOnce(useSignInsStore((s) => !isWeb && s.dialog !== null))
   const gitDialogsMounted = useMountedOnce(useGitStore((s) => Object.keys(s.dialogs).length > 0))
   const migrationWizardMounted = useMountedOnce(useMigrationStore((s) => s.wizard !== null))
   const signInTerminalMounted = useMountedOnce(useSignInTerminalStore((s) => s.signIn !== null))
@@ -480,11 +448,6 @@ export function App() {
             <ReleaseNotesDialog />
           </PartBoundary>
         )}
-        {!isWeb && browserExtUpdateMounted && (
-          <PartBoundary>
-            <BrowserExtensionUpdateDialog />
-          </PartBoundary>
-        )}
         {commandConfirmMounted && (
           <PartBoundary>
             <CommandConfirmDialog />
@@ -496,12 +459,6 @@ export function App() {
           </PartBoundary>
         )}
         {!isWeb && <DebugRestartDialog />}
-        {artifactDialogsMounted && (
-          <PartBoundary>
-            <ArtifactDialogs />
-          </PartBoundary>
-        )}
-        <ArtifactConsentDialog />
         {folderLinkMounted && (
           <PartBoundary>
             <FolderLinkDialog />
@@ -510,11 +467,6 @@ export function App() {
         {pluginProjectAddMounted && (
           <PartBoundary>
             <PluginProjectAddDialog />
-          </PartBoundary>
-        )}
-        {cloud && autoPublishMounted && (
-          <PartBoundary>
-            <AutoPublishNotice />
           </PartBoundary>
         )}
         {mediaViewerMounted && (
@@ -575,12 +527,6 @@ export function App() {
         {topologyMounted && (
           <PartBoundary>
             <TopologyOverlay />
-          </PartBoundary>
-        )}
-        {/* Kettu's browser, which sign-ins are brought into, runs in the desktop app alone. */}
-        {!isWeb && signInsMounted && (
-          <PartBoundary>
-            <SignInsDialog />
           </PartBoundary>
         )}
         {/* Mount unconditionally so local-mode own-relay account-free discovery prompts work too. */}

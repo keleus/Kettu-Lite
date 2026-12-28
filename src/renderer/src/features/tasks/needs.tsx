@@ -14,7 +14,6 @@ import {
   Alert02Icon,
   Attachment01Icon,
   Cancel01Icon,
-  Comment01Icon,
   File01Icon,
   FileEditIcon,
   GitMergeIcon,
@@ -56,7 +55,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@renderer/components/ui/dropdown-menu'
-import { useComments } from '@renderer/features/artifacts/use-comments'
 import { Clamp } from '@renderer/features/session/clamp'
 import { Markdown } from '@renderer/features/session/markdown'
 import { AutoModelPoolPicker } from '@renderer/features/session/new-session/workflow-auto-pool-picker'
@@ -191,10 +189,7 @@ function NeedCard({ view, need }: { view: TaskView; need: TaskNeed }) {
   }
 }
 
-/**
- * A document waiting for your review, on affectUI's Approval Card: the document, which opens
- * beside the page, how many of your comments on it go back with a send back, and a note.
- */
+/** Review a step report and optionally send it back with a note. */
 function ReviewCard({ view, roundId }: { view: TaskView; roundId: string }) {
   const { t } = useTranslation('tasks')
   const round = view.rounds.find((r) => r.id === roundId)
@@ -203,13 +198,11 @@ function ReviewCard({ view, roundId }: { view: TaskView; roundId: string }) {
   const [empty, setEmpty] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const { busy, error, run } = useTaskRequest(view.id)
-  const { threads } = useComments(round?.document?.artifactId ?? null)
   const room = useCardRoom()
   if (!round) return null
   const hostId = hostOfPath(view.projectPath)
   const step = stepTitle(view.workflow, round.stepId)
   const agent = round.by ? agentName(round.by.agentId, hostId) : t('picked.person')
-  const comments = threads?.filter((thread) => thread.resolvedAt === null).length ?? 0
   const next = nextAfter(view, round)
   const outcome =
     round.outcome === null
@@ -252,7 +245,7 @@ function ReviewCard({ view, roundId }: { view: TaskView; roundId: string }) {
           onDeny={() => {
             if (busy) return
             // A send back must give the next round something to fix.
-            if (!note.trim() && comments === 0) {
+            if (!note.trim()) {
               setEmpty(true)
               noteRef.current?.focus()
               return
@@ -268,8 +261,6 @@ function ReviewCard({ view, roundId }: { view: TaskView; roundId: string }) {
               )}
               {round.document && (
                 <DocumentChip
-                  taskId={view.id}
-                  artifactId={round.document.artifactId}
                   label={round.document.title}
                   className="w-full rounded-[10px] px-3 py-2"
                 >
@@ -280,14 +271,6 @@ function ReviewCard({ view, roundId }: { view: TaskView; roundId: string }) {
                     </span>
                   </span>
                 </DocumentChip>
-              )}
-              {comments > 0 && (
-                <span className="flex items-center gap-1.5 text-hint text-(--thread-muted)">
-                  <Glyph icon={Comment01Icon} size={13} />
-                  {comments === 1
-                    ? t('review.commentsSingle', { agent })
-                    : t('review.comments', { count: comments, agent })}
-                </span>
               )}
               <NoteField
                 ref={noteRef}

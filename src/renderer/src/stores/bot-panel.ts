@@ -65,7 +65,7 @@ export {
 /** Bot 工作台单卡片容器的派生布局状态（仅在真正跨阈值或宽度被夹紧变化时才需要重渲）。 */
 export interface BotSheetLayout {
   floating: boolean
-  /** Whether the browser and Swarm drawers float over the chat too, by their own threshold. */
+  /** Whether the Swarm drawer floats over the chat too, by their own threshold. */
   drawerFloating: boolean
   dockedWidth: number
   floatWidth: number
@@ -449,28 +449,6 @@ export function takeBotFolderFocus(): void {
   useBotPanelStore.setState({ folderFocus: null })
 }
 
-/** Opens the Bot built-in browser drawer for `sessionId` and dismisses competing sheet views. */
-export function openBotBrowser(sessionId: string, botId?: string | null): void {
-  guardDismissingMemoryDoc(botId, () => {
-    closeBotManage()
-    useBotPanelStore.setState((s) => ({
-      overlay: botId ? (s.overlay === botId ? null : s.overlay) : null,
-      record: botId ? (s.record === botId ? null : s.record) : null,
-      memoryDoc: botId ? (s.memoryDoc?.botId === botId ? null : s.memoryDoc) : null,
-      diffPreview: botId ? (s.diffPreview?.botId === botId ? null : s.diffPreview) : null,
-    }))
-    toggleSidePane(sessionId, 'browser', true)
-  })
-}
-
-/** Hides the Bot built-in browser drawer while keeping its tabs alive in the background. */
-export function closeBotBrowser(sessionId: string | null | undefined): void {
-  if (!sessionId) return
-  if (useViewStore.getState().sidePane[sessionId] === 'browser') {
-    closeSidePanel(sessionId)
-  }
-}
-
 /** Opens the Bot Swarm drawer for `sessionId` and dismisses competing sheet views. */
 export function openBotSwarm(sessionId: string, botId?: string | null): void {
   guardDismissingMemoryDoc(botId, () => {
@@ -497,12 +475,11 @@ export function closeBotSwarm(
   }
 }
 
-/** Closes whichever Bot right-side drawer (browser or Swarm) is currently open on `sessionId`. */
+/** Closes the Bot Swarm drawer on `sessionId`. */
 export function closeBotRightDrawer(
   sessionId: string | null | undefined,
   options?: { markDismissed?: boolean },
 ): void {
-  closeBotBrowser(sessionId)
   closeBotSwarm(sessionId, options)
 }
 

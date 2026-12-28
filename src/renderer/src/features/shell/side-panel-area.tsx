@@ -56,15 +56,12 @@ import {
   newSessionPanelHost,
   panelBrowserSession,
   panelSession,
-  shownDoc,
   type SidePane,
   type TerminalPlacement,
   toggleTerminal,
   useViewStore,
   visibleSidePane,
 } from '@renderer/stores/view'
-import { artifactKind, type ArtifactKind } from '@renderer/features/artifacts/model'
-import { useArtifactsStore } from '@renderer/stores/artifacts'
 import { useNarrowWindow, usePhoneWindow } from './narrow'
 import { OverlayBoundaryContext } from './overlay-boundary'
 import { RowEndContext } from './corner'
@@ -108,20 +105,13 @@ const PreviewFloatingChat = lazyPart(() =>
     default: module.PreviewFloatingChat,
   })),
 )
-const ArtifactViewer = lazyPart(() => import('@renderer/features/artifacts/artifact-viewer'))
 const DevicesPane = lazyPart(() => import('@renderer/features/devices/devices-pane'))
 const ComputerPane = lazyPart(() => import('@renderer/features/computer/computer-pane'))
 const RequestsPane = lazyPart(() => import('@renderer/features/requests/requests-pane'))
 const BoardPane = lazyPart(() => import('@renderer/features/board/board-pane'))
 const SwarmPane = lazyPart(() => import('@renderer/features/swarm/swarm-pane'))
 const GitPane = lazyPart(() => import('@renderer/features/git/pane/git-pane'))
-const ArtifactsListPane = lazyPart(() => import('@renderer/features/artifacts/side-list'))
 const PluginPane = lazyPart(() => import('@renderer/features/plugin-views/plugin-pane'))
-const BrowserPane = lazyPart(() =>
-  import('@renderer/features/browser/browser-pane').then((module) => ({
-    default: module.BrowserPane,
-  })),
-)
 
 // Stable kebab-case `data-kettu-pane` value for every side-panel pane kind.
 const SIDE_PANE_ATTR: Record<SidePane, string> = {
@@ -149,17 +139,6 @@ const MIN_WIDTH = 360
 let lastAreaWidth = 0
 // The panel keeps one width whatever tab it shows.
 const PANEL = { id: 'side-panel', defaultSize: '480px', minSize: MIN_WIDTH } as const
-// An artifact opens the panel at the width tier its kind reads at: the middle one for a canvas, a
-// deck or a web page, whose page list, slides and laid-out pages want the room; a document reads
-// narrow. Only while the content beside it keeps room to read.
-const ARTIFACT_PANEL: Record<ArtifactKind, number | null> = {
-  canvas: 648,
-  slides: 648,
-  web: 648,
-  document: null,
-  sheet: 648,
-  diagram: 648,
-}
 // The Swarm lanes + board view opens at 640px by default when room allows.
 const SWARM_PANEL_WIDTH = 640
 const CONTENT_ROOM = 560
@@ -330,13 +309,7 @@ export function SidePanelArea({
   const touched = () => {
     if (renderPanel) keepSidePanelOpen(renderPanel)
   }
-  const doc = useViewStore((s) => shownDoc(s, renderPanel))
-  const artifactId = doc?.kind === 'artifact' ? doc.id : undefined
-  const artifactWidth = useArtifactsStore((s) => {
-    const shown = artifactId ? s.list?.find((a) => a.id === artifactId) : undefined
-    return shown ? ARTIFACT_PANEL[artifactKind(shown)] : null
-  })
-  const desiredWidth = held === 'swarm' ? SWARM_PANEL_WIDTH : artifactWidth
+  const desiredWidth = held === 'swarm' ? SWARM_PANEL_WIDTH : null
   const minContentRoom = held === 'swarm' ? MIN_WIDTH : CONTENT_ROOM
   const fits =
     desiredWidth !== null && (lastAreaWidth === 0 || lastAreaWidth - desiredWidth >= minContentRoom)
@@ -961,8 +934,6 @@ export function SidePanelArea({
                           ) : (
                             <UnavailablePane kind="git" reason="noProject" />
                           )
-                        ) : held === 'browser' ? (
-                          <BrowserPane panel={renderPanel} maximized={maximized} />
                         ) : held === 'devices' ? (
                           panelSession(renderPanel) ? (
                             <DevicesPane panel={renderPanel} />
@@ -999,22 +970,9 @@ export function SidePanelArea({
                           ) : (
                             <UnavailablePane kind="swarm" reason="firstMessage" />
                           )
-                        ) : held === 'artifacts' ? (
-                          <ArtifactsListPane panel={renderPanel} projectPath={renderProjectPath} />
                         ) : held === 'plugin' ? (
                           <PluginPane panel={renderPanel} projectPath={renderProjectPath} />
-                        ) : (
-                          artifactId && (
-                            <ArtifactViewer
-                              key={artifactId}
-                              where="panel"
-                              projectPath={renderProjectPath}
-                              panel={renderPanel}
-                              id={artifactId}
-                              maximized={maximized}
-                            />
-                          )
-                        )}
+                        ) : null}
                       </PartBoundary>
                     )}
                     {floatingChatActive && floatingChatSessionId && (

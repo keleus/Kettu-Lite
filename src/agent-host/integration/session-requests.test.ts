@@ -520,7 +520,7 @@ it('allows inline permissions.respond on bot_work with bidirectional sync and id
   })
 }, 20_000)
 
-it('routes notification answerPermission for bot_work through BotManager and surfaces bot_work direct browser_origin waits', async () => {
+it('routes notification answerPermission for bot_work through BotManager', async () => {
   const host = await startTestHost()
   hosts.push(host)
   const window = host.connect()
@@ -573,39 +573,13 @@ it('routes notification answerPermission for bot_work through BotManager and sur
   )
   expect((await window.request('bots.get', { botId: bot.id })).needsYouCount).toBe(0)
 
-  // 2. bot_work 触发非工具直审请求（browser_origin）时，directPermissionCount 计 1 且计入 badge，应答后归零。
-  host.host.browserOriginAsked(42, workId, 'https://devops.aliyun.com')
-  await window.until(
-    () =>
-      window.summary(workId)?.permissionCount === 1 &&
-      window.summary(workId)?.directPermissionCount === 1,
-  )
-  const originEntry = (
-    await window.request('sessions.requests', { sessionId: workId })
-  ).entries.find((e) => e.kind === 'browser_origin' && e.decision === null)
-  if (originEntry?.kind !== 'browser_origin') {
-    throw new Error('Expected pending browser_origin entry on bot_work')
-  }
-  const latestBadge = [...host.sent].reverse().find((m) => m.type === 'host:badge')
-  expect(latestBadge).toEqual({ type: 'host:badge', count: 1 })
-
-  await window.request('browser.answerOrigin', {
-    sessionId: workId,
-    entryId: originEntry.id,
-    decision: 'session',
-  })
-  expect(host.sent).toContainEqual({
-    type: 'host:browser-origin-decide',
-    sessionId: workId,
-    requestId: 42,
-    decision: 'session',
-  })
-  host.host.browserOriginSettled(42, 'session')
-  await window.until(
-    () =>
-      window.summary(workId)?.permissionCount === 0 &&
-      window.summary(workId)?.directPermissionCount === undefined,
-  )
+  await expect(
+    window.request('browser.answerOrigin', {
+      sessionId: workId,
+      entryId: 'old-request',
+      decision: 'session',
+    }),
+  ).rejects.toMatchObject({ code: 'unavailable' })
 
   // 3. addBotWorkRequestEntry 复用了 allowOnceOption：对表单/多行复杂命令不发无效 allowOnce 通知按钮。
   const beforeNotices = host.sent.length
@@ -708,7 +682,7 @@ it('routes notification answerPermission for bot_work through BotManager and sur
     entryId: askEntry.id,
     outcome: 'done',
   })
-  expect(host.sent).toContainEqual({
+  expect(host.sent).not.toContainEqual({
     type: 'host:browser-ask-answer',
     sessionId: workId,
     outcome: 'done',

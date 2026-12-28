@@ -1341,36 +1341,24 @@ describe('Git menu and diff shortcuts (#11102)', () => {
 })
 
 describe('built-in shortcuts visibility and Mod+T browser scoping (#12334)', () => {
-  it('includes filesSearch, newBrowserTab, and platform-specific devTools in buildShortcutList', () => {
+  it('keeps file search and omits browser shortcuts on desktop and web', () => {
     const macDesktop = buildShortcutList({ sendKey: 'enter', desktop: true, platform: 'darwin' })
     expect(macDesktop.find((row) => row.action === 'filesSearch')).toEqual({
       group: 'general',
       action: 'filesSearch',
       keys: 'Mod+P',
     })
-    expect(macDesktop.find((row) => row.action === 'newBrowserTab')).toEqual({
-      group: 'general',
-      action: 'newBrowserTab',
-      keys: 'Mod+T',
-    })
-    expect(macDesktop.find((row) => row.action === 'devTools')).toEqual({
-      group: 'general',
-      action: 'devTools',
-      keys: 'Mod+Alt+I',
-    })
-
     const winDesktop = buildShortcutList({
       sendKey: 'enter',
       desktop: true,
       platform: 'win32',
       historyShortcuts: historyShortcutsForPlatform('win32'),
     })
-    expect(winDesktop.find((row) => row.action === 'devTools')).toEqual({
-      group: 'general',
-      action: 'devTools',
-      keys: 'Mod+Shift+I',
-    })
-    expect(winDesktop.find((row) => row.action === 'newBrowserTab')?.keys).toBe('Mod+T')
+    for (const rows of [macDesktop, winDesktop]) {
+      expect(rows.some((row) => row.action === 'newBrowserTab' || row.action === 'devTools')).toBe(
+        false,
+      )
+    }
     expect(winDesktop.find((row) => row.action === 'filesSearch')?.keys).toBe('Mod+P')
 
     const web = buildShortcutList({ sendKey: 'enter', desktop: false, platform: 'darwin' })
@@ -1384,7 +1372,7 @@ describe('built-in shortcuts visibility and Mod+T browser scoping (#12334)', () 
     }
   })
 
-  it('scopes Mod+T to the browser pane instead of reserving it globally against main-session shortcuts', () => {
+  it('leaves Mod+T available for custom main-session shortcuts', () => {
     for (const platform of ['darwin', 'win32', 'linux'] as const) {
       const reserved = builtinReservedShortcuts(platform, true)
       expect(reserved.some((item) => item.keys === 'Mod+T')).toBe(false)

@@ -35,9 +35,7 @@ export const GENUI_TOOLS: Tool[] = [
     name: RENDER_UI_TOOL,
     title: 'Render interactive UI in session',
     description:
-      'Renders or updates an inline interactive UI card in this session (mode "spec" for native ' +
-      'configurators/tables/charts/forms, or mode "html" for sandboxed custom SVG/Canvas micro-apps). ' +
-      'Omit id to create; pass id to update or continue waiting. Read guide topic genui before first use.',
+      'Renders an inline interactive card from a native spec or offline HTML. Pass id to update or resume waiting.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -336,8 +334,7 @@ export class GenUiTools {
     }
 
     return reply(
-      `Rendered interactive GenUI card "${title}" (${created.entryId}, mode: ${modeRaw}). ` +
-        'The user can interact with it locally and click submit to send a follow-up.',
+      `Rendered interactive GenUI card "${title}" (${created.entryId}, mode: ${modeRaw}).`,
       {
         id: created.entryId,
         mode: modeRaw,

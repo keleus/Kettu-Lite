@@ -312,6 +312,7 @@ export interface SessionMcp {
     project: readonly FolderServer[],
     aside: boolean,
     version?: string | null,
+    gatewayReplaces?: (names: string[]) => void,
   ): McpServer[] | Promise<McpServer[]>
   /**
    * What the library hands the record's agent now, each server by name with a digest of how it

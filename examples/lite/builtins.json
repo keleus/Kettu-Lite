@@ -1,0 +1,20 @@
+{
+  "gateway": true,
+  "tools": [
+    "list_sessions",
+    "get_session",
+    "read_session_history",
+    "list_targets",
+    "list_agents",
+    "start_session",
+    "send_message",
+    "set_plan",
+    "read_kettu_guide",
+    "list_skills",
+    "read_skill"
+  ],
+  "skills": ["kettu-sessions"],
+  "descriptions": {
+    "get_session": "Read the most recent reply of a local or paired session."
+  }
+}

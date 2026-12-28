@@ -21,11 +21,6 @@ import {
 import type { ProtocolBridgeStatus } from '@shared/protocol-bridge'
 import type { TerminalCall, TerminalCallAnswer } from '@shared/terminal-agent'
 import { DeviceAccessStore } from './devices/access'
-import { ArtifactPositionStore, LOCAL_DEVICE } from './artifacts/positions'
-import { ArtifactProjectFiles, csvShapeOf } from './artifacts/project-files'
-import { changesFor, forCaller } from './artifacts/known-types'
-import { officeFileLost, officeSummary } from './artifacts/office-summary'
-import { officeFormatOf, type OfficeSummary } from '@shared/artifact-office-file'
 import type nodeNet from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,7 +38,6 @@ import {
   type LocalThemePublishCandidate,
   type McpStatus,
 } from '@shared/agent-host'
-import { OWNER } from '@shared/artifact-comments'
 import { carriesTool } from '@shared/bot-tools'
 import { flushLog, logFolder, logSecrets, redactLogText, writeLog } from '@shared/log/process-log'
 import {
@@ -80,9 +74,6 @@ import {
   takesStartMode,
   type HarnessId,
 } from '@shared/agents'
-import type { RuntimeAnswer } from '@shared/artifact-capabilities'
-import { ARTIFACT_ENTRY, artifactFileType, DISK_FILE_BYTES } from '@shared/artifact-files'
-import { type ArtifactImportResult, NO_SESSION } from '@shared/artifacts'
 import type { AttachmentGrant } from '@shared/attachments'
 import { workerOfSummary } from '@shared/bot-worker'
 import {
@@ -102,27 +93,11 @@ import type {
   RemoteAgentCatalog,
   RemoteHistoryTurn,
 } from '@shared/host-dispatch'
-import {
-  siteOf,
-  type BrowserCallAnswer,
-  type BrowserCallRequest,
-  type BrowserOriginAnswer,
-  type SessionBrowserTab,
-} from '@shared/browser'
-import {
-  isControlOutcome,
-  isControlStep,
-  SURFACE_ACCESS_WAIT_MS,
-  type ControlOutcome,
-} from '@shared/control'
+import { SURFACE_ACCESS_WAIT_MS } from '@shared/control'
 import type { HostSyncApplyRequest } from '@shared/config-sync-bridge'
 import type {
   AgentProcess,
   AttentionFront,
-  ArtifactContentResult,
-  ArtifactEmbeddedDiagramsResult,
-  ArtifactExportResult,
-  ArtifactListResult,
   ComputerControlAction,
   HostThemeSummary,
   HostToMain,
@@ -138,7 +113,6 @@ import type {
 } from '@shared/host-control'
 import { unansweredCall } from '@shared/host-reach'
 import { effectiveIdleArchiveDays } from '@shared/idle-archive'
-import { CONTENT_ENTRIES, CURRENT_FORMATS, type ArtifactExportFormat } from '@shared/artifact-types'
 import {
   isComputerScreenToolName,
   type ComputerFrame,
@@ -151,7 +125,6 @@ import { sessionModel } from '@shared/session-groups'
 import type { PortChannel } from '@shared/port-channel'
 import type { FromPort } from '@shared/port-rpc'
 import type { PortDevice } from '@shared/remote/device'
-import type { MemoryProvidersConfig } from '@shared/plugin-memory'
 import { DEFAULT_SETTINGS, piPermissionModesEnabled, type HostSettings } from '@shared/settings'
 import {
   runOf,
@@ -202,31 +175,12 @@ import { flagSettingsFolder } from './claude/flag-settings'
 import { listedModels } from './claude/user-settings'
 import { STOP_TIMINGS } from './agent-process'
 import { AgentTrees } from './agent-trees'
-import type { DiagramExportPictures } from '@shared/diagram-embed'
-import { readDocumentFile, readImport, readSheetFile, readSlidesFile } from './artifacts/import'
-import { createDiagramArtifact, resolveEmbeddedDiagrams } from './artifacts/embedded-diagrams'
-import { PluginTemplates } from './artifacts/plugin-templates'
-import { ArtifactConsents } from './artifacts/runtime/consent'
-import type { DeclaredArtifact } from './artifacts/runtime/calls'
-import { ArtifactWriters } from './artifacts/writers'
-import { ArtifactData } from './artifacts/runtime/data'
-import { dbCapability } from './artifacts/runtime/db-capability'
-import {
-  CapabilityError,
-  registerCapability,
-  RuntimeDispatcher,
-  RuntimeRequests,
-} from './artifacts/runtime/dispatcher'
-import { filesCapability } from './artifacts/runtime/files-capability'
-import {
-  sampleCapability,
-  type SampleAgent,
-  type SampleQuestion,
-} from './artifacts/runtime/sample-capability'
-import { buildGenUiStandaloneArtifactHtml, type GenUiState } from '@shared/genui'
+import { withProfileServers } from './marketplace/profile-servers'
+import { loadBuiltinProfile, type BuiltinProfile } from './guide/profile'
+import { TOOL_GROUPS } from './artifacts/tool-groups'
+import { LITE_SERVER_PREFIX, type RemovedHostMethod } from '@shared/lite'
 import { ArtifactService, SERVICE_NAME } from './artifacts/service'
 import { GENUI_WAIT_MS, GenUiTools } from './genui/tools'
-import { CANVAS_FILE, parseCanvasDoc } from '@shared/canvas-doc'
 import { DECISION_WAIT_MS, DecisionTools, type DecisionRenderedPng } from './decision/tools'
 import { senderOfSessionRecord } from './inbox/auto-report'
 import { agentInboxFile, AgentInboxStore, reconcileOpenAgentInbox } from './inbox/store'
@@ -247,29 +201,9 @@ import { FileAccessTools } from './file-access/service'
 import { SshTools } from './ssh/tools'
 import { SshSignIns } from './ssh/sign-in'
 import type { SshSecretsPush, SshVaultSnapshot } from '@shared/ssh-vault'
-import { ArtifactError, ArtifactStore, versionSummary } from './artifacts/store'
-import { unsavedHandlers } from './artifacts/unsaved-handlers'
-import { registerContentCapability } from './artifacts/types/capability'
-import { ExportError, exportVersion, savedVersion } from './artifacts/types/export'
-import { ArtifactTypes } from './artifacts/types/registry'
-import { upgradeContent } from './artifacts/types/writes'
 import { AgentManager } from './agents'
 import { processLauncher } from './agent-manager/deps'
 import { buildCatalog, configFolders, type AgentDefinition } from './catalog'
-import { MAIN_BROWSER_SOURCE, SessionBrowserTabs } from './browser-tabs'
-import {
-  answerOf,
-  BROWSER_GONE,
-  browserInUse,
-  browserTarget,
-  DeviceBrowserCalls,
-  routeOfTarget,
-  SessionBrowserRoutes,
-  shouldBindBrowserRoute,
-  type BrowserRoute,
-  type BrowserTarget,
-} from './device-browser'
-import { BrowserTurns } from './browser-turns'
 import { writeCommitMessage } from './commit-message'
 import { writeListing } from './marketplace/listing-writer'
 import { writePullRequestDraft } from './pull-request-draft'
@@ -309,8 +243,6 @@ import { HostFsService } from './host-fs'
 import { HtmlPreviews } from './html-preview'
 import { LiveActivityReport } from './live-activity'
 import { MediaService } from './media'
-import { MemoryService } from './memory/service'
-import { isMemoryToolName } from './memory/tools'
 import { catalogFile, MarketCatalogService } from './marketplace/catalog'
 import { bundlesFile, MarketBundlesService } from './marketplace/bundles'
 import { MarketCommunityService } from './marketplace/community'
@@ -374,7 +306,6 @@ import { spaceHold } from './bots/temp-rounds'
 import { BotTools, HANDOFF_TO_BOT } from './bots/tools'
 import { BotWorkUserSends } from './bots/user-send'
 import { workStateOf } from './bots/work-state'
-import { memoryRowPatch } from './settings/memory-rows'
 import {
   SETTINGS_WAIT_MS,
   SettingsTools,
@@ -385,7 +316,6 @@ import {
 import {
   ALL_TRANSPORTS,
   keyState,
-  GATED_SERVER_BYTES,
   libraryServers,
   serverMasker,
   parseMarketKeys,
@@ -454,7 +384,6 @@ import { createBinaryHttpsTransport } from './plugin-runtime/network'
 import { PluginSystemBridge } from './plugin-runtime/system-bridge'
 import { findListing } from './plugins/requirements'
 import { PluginStorage } from './plugin-runtime/storage'
-import { PluginMemoryBackendDispatcher } from './plugin-runtime/memory-backend'
 import { PluginQuotaSourceDispatcher } from './plugin-runtime/quota-source'
 import { ExternalQuotaRegistry } from './external-quotas'
 import { PluginSyncBackendDispatcher } from './plugin-runtime/sync-backend'
@@ -526,7 +455,7 @@ import { routineBots } from './host/routine-bots'
 import { routineSessions, runViewed } from './host/routine-sessions'
 import { AutoFixService } from './autofix/service'
 import { taskWorktreeRemoval } from './workflow/branch-worktrees'
-import { TaskEngine, type TaskSessionHooksRef, type WrittenDocument } from './workflow/engine'
+import { TaskEngine, type TaskSessionHooksRef } from './workflow/engine'
 import { TaskUpdates } from './workflow/updates'
 import {
   DEFAULT_WORKFLOW_STEP_AGENT,
@@ -676,13 +605,9 @@ import {
   connectorUrl,
   sharedWith,
   FOLDER_HELD_HARNESSES,
-  QUESTION_HARNESSES,
   fromDevice,
   imagesFor,
   digestsFor,
-  memoryCall,
-  browserApp,
-  BY_USER,
 } from './host/helpers'
 import {
   renameSessionByAgentWithSync,
@@ -711,7 +636,6 @@ import {
   FAILURE_CHECK_MS,
   PLUGIN_REMOTE_INBOX_SEND_TIMEOUT_MS,
   PLUGIN_REMOTE_TIMEOUT_MS,
-  LAST_EDITS_MS,
   OPTIONS_FRESH_MS,
 } from './host/timings'
 
@@ -784,29 +708,14 @@ export class AgentHost {
   readonly threads: ThreadStore | null
   /** Kettu's record and the agents' logs, in a worker of its own. */
   readonly usage: UsageManager
-  /** Every project's artifacts, kept in the thread database and the data folder. */
-  readonly artifacts: ArtifactStore
-  /** The `kettu` MCP server, through which the sessions' agents reach the artifacts. */
+  /** The shared Kettu MCP server. */
   readonly artifactService: ArtifactService
-  /** Kettu's memory of the user and of each project, which every session is handed. */
-  readonly memory: MemoryService
-  /** The artifacts' own data, which their pages and the agents read and write. */
-  private readonly artifactData: ArtifactData
-  private readonly artifactWriters: ArtifactWriters
   /** Agents using the desktop apps of this computer; null on a host without the driver. */
   private readonly computer: ComputerUse | null
   /** Routes `computer_*` calls locally or across HostBridge when targeting a paired host. */
   private readonly computerRouter: ComputerToolsRouter
   private localComputerHold: ComputerHold | null = null
   private remoteComputerHold: ComputerHold | null = null
-  /** What the user allowed the artifacts' pages, and the questions asking for it. */
-  private readonly consents: ArtifactConsents
-  /** The page runtime's requests in flight, from main and from devices' remote hosts. */
-  private readonly runtimeRequests: RuntimeRequests
-  /** The types artifacts are made from: their formats, guidance and exports. */
-  readonly artifactTypes = new ArtifactTypes()
-  /** Validated artifact templates provided by enabled plugins. */
-  private readonly pluginTemplates: PluginTemplates
   readonly hub: PortHub
   /** This start of the host, told with what counts from it: the sessions' snapshots and patches. */
   private readonly epoch = randomBytes(6).toString('base64url')
@@ -840,8 +749,6 @@ export class AgentHost {
   private gitUnsubscribe: (() => void)[] = []
   /** Ports keeping a project's git status live, by path key. */
   private readonly gitRetains = new GitRetains()
-  /** Browser calls awaiting main's answer, by the id the call was given. */
-  private readonly browserCalls = new Map<number, (answer: BrowserCallAnswer) => void>()
   private readonly deviceCalls = new Map<number, (answer: DeviceCallAnswer) => void>()
   private sessionsLoaded = false
   private readonly terminalCalls = new Map<number, (answer: TerminalCallAnswer) => void>()
@@ -873,33 +780,14 @@ export class AgentHost {
   // Terminals the user referenced in a message, by id, with the session it went to; null for New
   // session's, whose terminals go to the session it creates. Each allows that session's agent.
   private readonly sharedTerminals = new Map<string, string | null>()
-  // Browser tabs and devices the user referenced the same way.
-  private readonly sharedTabs = new Map<string, string | null>()
   private readonly sharedDevices = new Map<string, string | null>()
   /** Sessions whose running turn acted on a device, which the device host hears the end of. */
   private readonly deviceTurns = new Set<string>()
   private nextDeviceCall = 1
   private readonly deviceAccess: DeviceAccessStore
-  /** Where each of the owner's devices last left each artifact. */
-  private readonly artifactPositions: ArtifactPositionStore
   private readonly fileEncodings: FileEncodingStore
   private readonly replyCards: ReplyCardStore
   private readonly cardDrafts: CardDrafts
-  private readonly artifactProjectFiles: ArtifactProjectFiles
-  /** Browser calls sent to the desktop apps that sent their turns. */
-  private readonly deviceBrowser: DeviceBrowserCalls
-  /** The running turns that use each session's page, whose end ends the page's agent state. */
-  private readonly browserTurns = new BrowserTurns()
-  /** Sticky bound browser routes per page session, preventing cross-device hijack. */
-  private readonly browserRoutes = new SessionBrowserRoutes()
-  /** Each session's open browser tabs reported by main or paired desktop apps. */
-  private readonly browserTabs = new SessionBrowserTabs()
-  /** The site each session's page last showed, from its calls' answers, which an asked step names. */
-  private readonly browserSites = new Map<string, string>()
-  /** In-flight `browser_ask_user` calls per page session, to detect idle-gap answers. */
-  private readonly browserAsksInFlight = new Map<string, number>()
-  /** Pages whose ask was answered while no `browser_ask_user` waited, awaiting next ask or move-on. */
-  private readonly browserAskAnsweredPending = new Set<string>()
   /** The values of the Marketplace servers' inputs from main, held only in memory. */
   private marketKeys: MarketKeys = new Map()
   /** The servers' own inputs in the key store; `marketKeys` has the plugins' secrets as well. */
@@ -943,14 +831,6 @@ export class AgentHost {
   private agentEnvKeys: Record<string, Record<string, string>> = {}
   /** The secrets the plugins declare, by plugin then key, as main's key store holds them. */
   private pluginSecrets: Record<string, Record<string, string>> = {}
-  /**
-   * The memory routing an undoable uninstall reset, by plugin: what it was and what the reset left,
-   * so Undo can put it back while nothing changed it since.
-   */
-  private readonly heldRouting = new Map<
-    string,
-    { before: MemoryProvidersConfig; after: MemoryProvidersConfig }
-  >()
   /** Plugin secret changes awaiting main's answer: null once the store holds it, else why not. */
   private readonly pluginSecretCalls = new Map<number, (error: string | null) => void>()
   private nextPluginSecretCall = 1
@@ -1300,7 +1180,6 @@ export class AgentHost {
       // Wait for an in-flight script reload pass to finish before broadcasting so windows never
       // read during the unregister -> register window.
       if (!this.pluginScripts.syncing) {
-        this.memory.invalidateOverviewCache()
         this.externalQuotas?.reconcileSources()
         this.hub.broadcast({ type: 'plugins.changed' })
       }
@@ -1393,12 +1272,6 @@ export class AgentHost {
     syncBackendOf: (pluginId) => this.plugins.syncBackendOf(pluginId),
     log: (level, message) => writeLog(level, 'plugins', message),
   })
-  /** Dispatcher for pluggable `memoryBackend` plugins. */
-  private readonly pluginMemoryBackends = new PluginMemoryBackendDispatcher({
-    client: this.readyPluginHost,
-    memoryBackendOf: (pluginId) => this.plugins.memoryBackendOf(pluginId),
-    log: (level, message) => writeLog(level, 'plugins', message),
-  })
   /** Dispatcher for pluggable `quotaSource` plugins. */
   private readonly pluginQuotaSources = new PluginQuotaSourceDispatcher({
     client: this.readyPluginHost,
@@ -1423,6 +1296,7 @@ export class AgentHost {
 
   private constructor(
     private readonly options: HostOptions,
+    private readonly profile: BuiltinProfile,
     folderMoves: readonly ProjectFolderMove[] = [],
     lastFolderChange: ProjectFolderChangeResult | null = null,
   ) {
@@ -1574,7 +1448,6 @@ export class AgentHost {
         this.filesCall(folder, (root) => this.files.read(root, relative, true)),
     })
     this.deviceAccess = new DeviceAccessStore(options.userDataPath, log)
-    this.artifactPositions = new ArtifactPositionStore(options.userDataPath, log)
     this.fileEncodings = new FileEncodingStore(options.userDataPath, log)
     this.replyCards = ReplyCardStore.open(options.userDataPath, log)
     const cardsChanged = () => this.hub.broadcast({ type: 'cards.changed' })
@@ -1647,11 +1520,6 @@ export class AgentHost {
       setPluginSetting: async (pluginId, key, value) => {
         await this.plugins.setSettingScalar(pluginId, key, value)
       },
-      setMemorySetting: async (id, value) => {
-        const patch = memoryRowPatch(id, value)
-        if (patch) await this.memory.setProviders({ patch })
-        this.hub.broadcast({ type: 'plugins.changed' })
-      },
       local: () => this.settingsLocal(),
       directAccess: (sessionId) => this.sessions.directConfigAccess(sessionId),
       gate: (sessionId, action) => this.sessions.gate(sessionId, action),
@@ -1681,8 +1549,6 @@ export class AgentHost {
     })
     this.decisionTools = new DecisionTools({
       platform: options.platform,
-      resolveArtifactFrame: (_sessionId, projectPath, artifactId, frame) =>
-        this.resolveDecisionArtifactFrame(projectPath, artifactId, frame),
       renderPreviewPng: (target) => this.renderDecisionPreviewPng(target),
       create: (sessionId, request) =>
         this.sessions.decisionCreated(sessionId, request, DECISION_WAIT_MS),
@@ -1732,10 +1598,6 @@ export class AgentHost {
     })
     this.inboxTools = new InboxTools({
       platform: options.platform,
-      resolveArtifactFrame: (_sessionId, projectPath, artifactId, frame) =>
-        this.resolveDecisionArtifactFrame(projectPath, artifactId, frame),
-      resolveArtifactInfo: (projectPath, artifactId) =>
-        this.resolveInboxArtifactInfo(projectPath, artifactId),
       renderPreviewPng: (target) => this.renderDecisionPreviewPng(target),
       post: (sessionId, request) => this.inboxController.postFromTool(sessionId, request),
     })
@@ -2399,7 +2261,14 @@ export class AgentHost {
         const result = await this.marketCommunity.listing(listingId)
         return result.state === 'listed' ? result.listing.version : null
       },
-      ownSkills: () => this.artifactService.guideFlags,
+      ownSkills: () => {
+        const flags = this.artifactService.guideFlags
+        if (!profile.extraSkills.size) return flags
+        return {
+          ...flags,
+          reservedSkills: new Set(this.settings.marketplace.skills.map((skill) => skill.name)),
+        }
+      },
       inspect: (target, keep) => inspectLocalPath(target, options.appVersion, keep),
       kettuOn: (agentId) => !this.settings.mcp.kettu.off.includes(agentId),
       fetch: net,
@@ -2435,97 +2304,6 @@ export class AgentHost {
           log,
         })
       : null
-    this.artifacts = new ArtifactStore({
-      threads: this.threads,
-      contentDir,
-      log,
-      initialAccountId: options.accountId ?? null,
-      changed: () => {
-        this.hub.broadcast({ type: 'artifacts.changed' })
-        this.options.send({ type: 'host:artifacts-changed' })
-      },
-      accountChanged: () => {
-        this.runtimeRequests.abortAll()
-        this.hub.broadcast({ type: 'artifacts.consentsChanged' })
-      },
-      version: (portIds, id, version) =>
-        this.hub.send(portIds, { type: 'artifacts.version', id, version }),
-      versioned: (id, version) => void this.artifactProjectFiles.versioned(id, version),
-      // Each port hears of the other clients showing the artifact, named as it knows them.
-      activity: (portIds, activity) => {
-        const showing = [...portIds]
-        for (const portId of showing) {
-          this.hub.send([portId], {
-            type: 'artifacts.activity',
-            ...activity,
-            clients: this.hub.viewers(showing, portId).map((viewer) => ({
-              ...viewer,
-              page:
-                activity.pages.get(
-                  showing.find((p) =>
-                    viewer.kind === 'host'
-                      ? !this.hub.deviceOf(p)
-                      : this.hub.deviceOf(p)?.id === viewer.id,
-                  ) ?? '',
-                ) ?? null,
-            })),
-          })
-        }
-      },
-      comments: (portIds, id) => this.hub.send(portIds, { type: 'artifacts.comments', id }),
-      commentBatch: (id, batch) =>
-        this.hub.broadcast({ type: 'artifacts.commentBatch', id, batch }),
-      cancelSession: (sessionId) => this.sessions.cancel(sessionId),
-      removeQueuedCommentBatch: (sessionId, batchId) =>
-        this.sessions.removeQueuedCommentBatch(sessionId, batchId),
-      isSessionRunning: (sessionId) => this.sessions.runningTurn(sessionId) !== null,
-      hasQueuedMessages: (sessionId) => this.sessions.commentBatchState(sessionId).hasQueued,
-      runningCommentBatchIds: (sessionId) => this.sessions.commentBatchState(sessionId).running,
-      queuedCommentBatchIds: (sessionId) => this.sessions.commentBatchState(sessionId).queued,
-      isQueuePaused: (sessionId) => this.sessions.commentBatchState(sessionId).paused,
-      wasRequestDelivered: (sessionId, requestId) => this.sessions.sends.ran(sessionId, requestId),
-      seen: (id, version) => this.hub.broadcast({ type: 'artifacts.seen', id, version }),
-      writing: (id, writing) => this.hub.broadcast({ type: 'artifacts.writing', id, writing }),
-      canvas: (portIds, event) => this.hub.send(portIds, { type: 'artifacts.canvas', ...event }),
-      saveEdits: (portId, request) =>
-        this.hub.send([portId], { type: 'artifacts.saveEdits', ...request }),
-      unwatched: (id) => this.consents.unwatched(id),
-    })
-    this.artifactData = new ArtifactData({ store: this.artifacts })
-    this.artifactProjectFiles = new ArtifactProjectFiles({
-      userDataPath: options.userDataPath,
-      log,
-      read: (id, version) => this.artifacts.read(id, version === undefined ? {} : { version }),
-      markdown: (found) => exportVersion(this.artifacts, found, 'md'),
-      office: (found, format, file) => savedVersion(this.artifacts, found, format, file),
-      write: (project, relative, bytes, replace, expectedStamp) =>
-        this.filesCall(project, (root) =>
-          this.files.save(root, relative, bytes, replace, expectedStamp),
-        ),
-      stamp: (project, relative) =>
-        this.filesCall(project, (root) => this.files.fileStamp(root, relative)),
-      scratch: (project) => this.scratch.contains(project),
-      changed: () => {
-        this.hub.broadcast({ type: 'artifacts.changed' })
-        this.options.send({ type: 'host:artifacts-changed' })
-      },
-      bytes: (project, relative) =>
-        this.filesCall(project, (root) => this.files.fileBytes(root, relative, DISK_FILE_BYTES)),
-      lost: officeFileLost,
-      syncStopped: (id, file, reason) =>
-        this.hub.broadcast({ type: 'artifacts.syncStopped', id, path: file, reason }),
-    })
-    this.artifactWriters = new ArtifactWriters({
-      store: this.artifacts,
-      log,
-      turn: (sessionId) => {
-        const turn = this.sessions.runningTurn(sessionId)
-        return turn === null
-          ? undefined
-          : { session: sessionId, current: () => this.sessions.runningTurn(sessionId) === turn }
-      },
-    })
-    registerContentCapability({ store: this.artifacts, types: this.artifactTypes })
     const computer = options.computer ?? null
     this.computer = computer
       ? new ComputerUse({
@@ -2569,20 +2347,6 @@ export class AgentHost {
           log,
         })
       : null
-    this.memory = new MemoryService({
-      root: path.join(options.userDataPath, 'memory'),
-      log,
-      projects: () => this.projects.list().map(({ path, name }) => ({ path, name })),
-      claudeAgents: () => this.claudeAgents(),
-      botName: (botId) => this.bots.nameOf(botId),
-      locale: () => this.settings.locale,
-      plugins: {
-        memoryBackends: (locale) => this.plugins.memoryBackends(locale),
-        memoryBackendOf: (pluginId) => this.plugins.memoryBackendOf(pluginId),
-      },
-      dispatcher: this.pluginMemoryBackends,
-    })
-    this.memory.onChange(() => this.hub.broadcast({ type: 'memory.changed' }))
     this.externalQuotas = new ExternalQuotaRegistry({
       locale: () => this.settings.locale,
       pluginQuotaSources: (locale) => this.plugins.quotaSources(locale),
@@ -2664,10 +2428,8 @@ export class AgentHost {
       secretsSet: (pluginId) => Object.keys(this.pluginSecrets[pluginId] ?? {}),
       removed: (pluginId, options) => this.pluginRemoved(pluginId, options?.keepSecrets === true),
       purged: (pluginId) => {
-        this.heldRouting.delete(pluginId)
         this.clearPluginSecrets(pluginId)
       },
-      activeMemoryLayers: (pluginId) => this.memory.activeLayersForPlugin(pluginId),
       settingChanged: async (pluginId, key) => {
         await this.pluginSettingEvent(pluginId, key, false)
         void this.bots.syncChannels()
@@ -2758,6 +2520,7 @@ export class AgentHost {
       log,
     })
     this.artifactService = new ArtifactService({
+      profile,
       platform,
       replyCards: () => this.replyCards.told(this.settings.replyCards),
       workflow: {
@@ -2831,118 +2594,14 @@ export class AgentHost {
       },
       workflowCalled: (sessionId, name, result) =>
         this.sessions.workflowToolCalled(sessionId, name, result),
-      data: this.artifactData,
-      store: this.artifacts,
-      writers: this.artifactWriters,
-      types: this.artifactTypes,
-      templates: (this.pluginTemplates = new PluginTemplates({
-        resources: () => this.plugins.resources('templates'),
-        log,
-      })),
       sessionTitle: (sessionId) => this.sessions.title(sessionId),
       pluginTitle: (pluginId) => this.plugins.titleOf(pluginId),
       runningTurn: (sessionId) => this.sessions.runningTurn(sessionId),
-      documentCreated: async (id) => {
-        if (!this.settings.documentProjectFiles) return null
-        try {
-          return await this.artifactProjectFiles.saveNew(id)
-        } catch (error) {
-          log('warn', `Could not save ${id} into its project: ${(error as Error).message}`)
-          return null
-        }
-      },
       sessionOf: (process, id) => this.sessions.sessionOf(process, id),
       subagentCall: (process, id) => this.sessions.isSubagentCall(process, id),
       plan: { set: (sessionId, items) => this.sessions.planSet(sessionId, items) },
       suggest: { note: (sessionId, message) => this.sessions.noteSuggestion(sessionId, message) },
       report: { add: (sessionId, draft) => this.sessions.reportDrafted(sessionId, draft) },
-      memory: {
-        service: this.memory,
-        projectOf: (caller) =>
-          this.sessions.projectOf(caller.sessionId)?.path ??
-          this.projects.find(caller.project)?.path ??
-          null,
-        botOf: (caller) =>
-          this.bots.botIdOfMainSession(caller.sessionId) ??
-          this.bots.botIdOfChat(caller.sessionId) ??
-          this.sessions.botIdOfSession(caller.sessionId),
-        requiresConfirmation: ({ sessionId }) => {
-          if (this.sessions.isSessionFullAccess(sessionId)) return false
-          if (!this.sessions.isExternalBotSession(sessionId)) return false
-          // A turn the owner typed there still asks: the session holds someone else's text.
-          if (this.sessions.turnOrigin(sessionId) === 'owner') return true
-          return (this.bots.outsideLevelOf(sessionId) ?? 'read') === 'read'
-        },
-        directGlobal: (caller) => {
-          const gate = this.sessions.gate(caller.sessionId, 'memory.global')
-          return (
-            gate === 'allow' ||
-            (gate === 'default' && this.sessions.directConfigAccess(caller.sessionId))
-          )
-        },
-        written: (sessionId, write) => {
-          const { action, title, undo } = write
-          const plugin = pluginOfCaller(sessionId)
-          if (plugin === null) this.sessions.memoryWritten(sessionId, write)
-          else if (action === 'forget' && undo !== null) {
-            const name = this.plugins.titleOf(plugin) ?? plugin
-            this.hub.broadcast({ type: 'memory.forgotten', plugin: name, title, undo })
-          }
-        },
-        proposed: (sessionId, proposal) =>
-          this.sessions.memoryProposed(sessionId, proposal, (entryId) => {
-            if (proposal.layer !== 'bot') return
-            this.bots.noteMemoryProposal(sessionId, entryId, {
-              title: proposal.draft?.title ?? proposal.title,
-              description: proposal.draft?.description ?? '',
-            })
-          }),
-        agentOf: (sessionId) => this.sessions.sessionAgent(sessionId),
-      },
-      wrote: (sessionId, write) => this.sessions.artifactWritten(sessionId, write),
-      browserCall: (request, caller) => this.browserCall(request, caller),
-      browserAccess: {
-        fullAccess: (sessionId) =>
-          isExternalStarter(sessionId)
-            ? false
-            : this.sessions.surfaceAccessOf(sessionId).fullAccess ||
-              this.sessions.relaxedSurfaceAccess(sessionId),
-        uploadDirect: (sessionId) =>
-          !isExternalStarter(sessionId) && this.sessions.gatePasses(sessionId, 'browser.upload'),
-        ask: (sessionId, tab) =>
-          this.sessions.surfaceAccessAsked(
-            sessionId,
-            { surface: 'browser', id: tab.id, name: tab.title },
-            { readOnly: false },
-            SURFACE_ACCESS_WAIT_MS,
-          ),
-        askTarget: (sessionId, target) =>
-          this.sessions.surfaceAccessAsked(
-            sessionId,
-            { surface: 'browser', id: target.id, name: target.name },
-            { readOnly: false, browserTarget: true },
-            SURFACE_ACCESS_WAIT_MS,
-          ),
-        askUpload: (sessionId, upload) =>
-          this.sessions.surfaceAccessAsked(
-            sessionId,
-            { surface: 'browser', id: upload.id, name: upload.site },
-            {
-              readOnly: false,
-              browserUpload: {
-                url: upload.url,
-                files: upload.files.map((file) => ({
-                  path: file.path,
-                  name: file.name,
-                  size: file.size,
-                })),
-              },
-            },
-            SURFACE_ACCESS_WAIT_MS,
-          ),
-        used: (sessionId, title) => this.sessions.surfaceUsed(sessionId, 'browser', title),
-        shared: (sessionId, tabId) => sharedWith(this.sharedTabs, tabId, sessionId),
-      },
       browserSession: (sessionId) => this.sessions.browserSession(sessionId),
       devices: {
         call: (call) => this.deviceCall(call),
@@ -3007,7 +2666,9 @@ export class AgentHost {
         of: (sessionId) => {
           if (isExternalStarter(sessionId)) return this.marketSkills.externalSkills()
           const record = this.sessions.toolRecord(sessionId)
-          return record ? this.sessionSkills.read(record) : null
+          const skills = record ? this.sessionSkills.read(record) : null
+          if (!skills || !profile.extraSkills.size) return skills
+          return [...skills, ...this.marketSkills.profileSkills()]
         },
         onRead: (skillName) => {
           void this.skillUsage.recordUsedByName([skillName], this.settings.marketplace.skills)
@@ -3024,7 +2685,9 @@ export class AgentHost {
         onHttpListening: () => this.sendServicePorts(),
       },
       libraryServer: (serverId) =>
-        this.settings.marketplace.mcp.find((server) => server.id === serverId) ?? null,
+        this.projectServers.get(serverId) ??
+        this.managedServers().find((server) => server.id === serverId) ??
+        null,
       builtinFilter: () => this.settings.mcp.kettu,
       disabledBuiltinSkills: () => this.settings.marketplace.disabledBuiltinSkills,
       cliAgents: {
@@ -3577,7 +3240,6 @@ export class AgentHost {
       worktrees: this.worktrees,
       stepGit: createTaskGit(this.execRunner.exec),
       gitExec: this.execRunner.exec,
-      artifactAccount: () => this.artifacts.account(),
       onThreadHistoryChanged: (sessionId) => this.media.forgetSession(sessionId),
       onThreadEntry: (_sessionId, _agentId, entry) => {
         const installed = this.settings.marketplace.skills
@@ -3587,16 +3249,6 @@ export class AgentHost {
         if (used.length > 0) {
           void this.skillUsage.recordUsedByName(used, installed)
         }
-      },
-      artifactWrite: (sessionId, write) =>
-        this.artifactWriters.streamed(sessionId, write.call, write.tool, write.json, write.phase),
-      commentBatches: {
-        turnStarted: (sessionId, batchId) =>
-          this.artifacts.onCommentBatchTurnStarted(sessionId, batchId),
-        turnEnded: (sessionId, batchIds) =>
-          this.artifacts.onCommentBatchTurnEnded(sessionId, batchIds),
-        dropped: (sessionId, batchId) => this.artifacts.onCommentBatchDropped(sessionId, batchId),
-        queueChanged: (sessionId) => this.artifacts.onCommentBatchQueueChanged(sessionId),
       },
       file: sessionsFile(options.userDataPath, log),
       runningSessions: runningSessionsFile(options.userDataPath, log),
@@ -3735,9 +3387,8 @@ export class AgentHost {
       },
       portOpen: (portId) => this.hub.has(portId),
       portDevice: (portId) => this.hub.deviceOf(portId),
-      browserInUse: (id) =>
-        browserInUse(this.sessions.browserSender(id), this.hub, this.browserRoutes.get(id)),
-      hasOwnBrowser: options.hasMainBrowser === true,
+      browserInUse: () => null,
+      hasOwnBrowser: false,
       hasLocalPort: () => this.hub.hasLocalWindowPort(),
       threads: this.threads,
       agentFile: (sessionId, file) =>
@@ -3805,7 +3456,17 @@ export class AgentHost {
         },
         hasBridge: () => this.mcpBridge !== null,
         directTools: (sessionId) => this.artifactService.directToolsForSession(sessionId),
-        library: async (sessionId, record, conn, transports, taken, project, aside, ver) => {
+        library: async (
+          sessionId,
+          record,
+          conn,
+          transports,
+          taken,
+          project,
+          aside,
+          _version,
+          gatewayReplaces,
+        ) => {
           const handed = new Map<string, McpHanded>()
           if (!aside) {
             this.mcpProblems.start(sessionId)
@@ -3816,8 +3477,22 @@ export class AgentHost {
             record.worktree && record.worktree.removed !== 'branch'
               ? (record.worktree.cwd ?? record.worktree.path)
               : record.projectPath
-          const declared = project.map((server) => this.projectServer(server, folder))
-          const library = [...this.settings.marketplace.mcp, ...declared]
+          const declared = project.map((server) => this.projectServer(server))
+          const library = [
+            ...this.managedServers().filter(
+              (server) =>
+                !server.id.startsWith(LITE_SERVER_PREFIX) || this.carriesServer(record, server),
+            ),
+            ...declared,
+          ]
+          const router = this.artifactService.routerAccess(
+            sessionId,
+            record.projectPath,
+            this.agents.mcpServersByName(record.agentId) ? conn : null,
+            (server) =>
+              !this.mcpRouter.offIn(sessionId).has(server.id) &&
+              (this.projectServers.has(server.id) || this.carriesServer(record, server)),
+          )
           if (library.length === 0) return []
           const realFolder = folder ? await realpath(folder).catch(() => null) : null
           const projects = [...new Set([folder, realFolder].filter((p): p is string => Boolean(p)))]
@@ -3840,6 +3515,19 @@ export class AgentHost {
             handed: (server, name, how) => {
               handed.set(server.id, { name, how })
               if (how === 'own' && !aside) this.mcpProblems.ownRun(sessionId, server)
+              // For a gateway route, the router records the first tool list on demand.
+              // Keep the legacy baseline check for individually attached project servers.
+              if (
+                how !== 'gateway' &&
+                this.projectServers.has(server.id) &&
+                this.mcpToolChanges.latest(server.id) === null
+              ) {
+                void this.checkMcpServer(
+                  server,
+                  this.projectKeys.get(server.id) ?? new Map(),
+                  folder,
+                )
+              }
             },
             skipped: (server, why) => !aside && this.mcpProblems.skip(sessionId, server, why),
             ...own,
@@ -3855,15 +3543,10 @@ export class AgentHost {
               ...(record.commandTools?.mcp ?? []),
             ],
             oauth: { access: (server) => this.marketConnections.access(server) },
-            router: this.artifactService.routerAccess(
-              sessionId,
-              record.projectPath,
-              this.agents.mcpServersByName(record.agentId) ? conn : null,
-            ),
+            router,
             bridge: this.mcpBridge,
-            ...(this.agents.toolGateway(record.agentId, ver)
-              ? { gateway: { known: (server) => this.mcpRouter.knownTools(server) } }
-              : {}),
+            gateway: profile.gateway && taken.includes(SERVICE_NAME) ? 'all' : undefined,
+            gatewayReplaces,
             fellBack: (server, why) =>
               this.diagnostics.log(
                 'warn',
@@ -3875,15 +3558,9 @@ export class AgentHost {
         toolNames: (sessionId) => this.toolNamesOf(sessionId),
         problems: (sessionId) => this.mcpProblems.of(sessionId),
         libraryPrint: (record) => {
-          const also = [
-            ...(record.task ? (this.tasks.toolsOf(record.task)?.mcp ?? []) : []),
-            ...(record.commandTools?.mcp ?? []),
-          ]
-          const carry = this.toolSets.carryOf(record)
-          const handed = this.settings.marketplace.mcp.filter((server) => {
-            const named = server.on && (also.includes(server.name) || also.includes(server.id))
-            return named || carriesTool('mcp', server, carry, record.agentId, toolProject(record))
-          })
+          const handed = this.managedServers().filter((server) =>
+            this.carriesServer(record, server),
+          )
           return Object.fromEntries(
             handed.map((server) => [
               server.name,
@@ -3903,13 +3580,9 @@ export class AgentHost {
         detached: (sessionId) => {
           this.mcpProblems.detached(sessionId)
           this.artifactService.revoke(sessionId)
-          this.artifacts.stopUsing(sessionId)
           this.computer?.forget(sessionId)
           this.computerRouter.forget(sessionId)
           this.fileAccessTools.sessionLeft(sessionId)
-          this.browserSites.delete(sessionId)
-          this.browserAsksInFlight.delete(sessionId)
-          this.browserAskAnsweredPending.delete(sessionId)
         },
         hasConnected: (sessionId) => this.artifactService.hasSessionConnected(sessionId),
         given: (id) => givenTools(this.artifactService, this.sshVault, this, id),
@@ -3934,10 +3607,8 @@ export class AgentHost {
         memoryTools: (sessionId) => this.artifactService.memoryAccessFor(sessionId),
         turnEnded: (sessionId) => {
           this.emitCliSessionEvent({ hostId: null, sessionId, kind: 'turn_ended' })
-          this.artifacts.stopUsing(sessionId)
           this.computer?.turnEnded(sessionId)
           this.computerRouter.turnEnded(sessionId)
-          this.browserTurnEnded(sessionId)
           this.marketTools.turnEnded(sessionId)
           this.settingsTools.turnEnded(sessionId)
           this.routineTools.turnEnded(sessionId)
@@ -3971,7 +3642,6 @@ export class AgentHost {
         expand: (text, own) => this.commands.expand(text, own),
         extra: (agentId, needs, of) => this.sessionSkills.extra(agentId, needs, of),
       },
-      memory: this.memory,
       usage: this.usage,
       cacheTtl:
         options.cacheTtl ??
@@ -4257,8 +3927,6 @@ export class AgentHost {
             rev !== undefined
               ? { type: 'session.removed', sessionId, rev }
               : { type: 'session.removed', sessionId }
-          this.browserTabs.removeSessions([sessionId])
-          this.browserRoutes.removeSessions([sessionId])
           this.bots.clearTemporaryGrantsForSession(sessionId)
           this.sshTools.cleanupSession(sessionId)
           void this.bots.onMainSessionRemoved(sessionId)
@@ -4270,8 +3938,6 @@ export class AgentHost {
           this.scheduleActivity()
         },
         ended: (sessionIds) => {
-          this.browserTabs.removeSessions(sessionIds)
-          this.browserRoutes.removeSessions(sessionIds)
           for (const sid of sessionIds) {
             this.bots.clearTemporaryGrantsForSession(sid)
             this.sshTools.cleanupSession(sid)
@@ -4722,16 +4388,9 @@ export class AgentHost {
       remote: (call) => this.botRemoteCall(call),
       onRemoteEventsNeeded: (needed) =>
         this.options.send({ type: 'host:bot-remote-events', needed }),
-      memoryCount: async (botId) =>
-        (await this.memory.list({ layer: 'bot', botId }).catch(() => [])).length,
-      memoryIndex: (botId, sessionId) =>
-        this.memory.botEnabled && !this.artifactService.isMemoryGroupDisabled()
-          ? this.memory.botIndex(
-              botId,
-              this.artifactService.memoryAccessFor(sessionId ?? null) ?? true,
-            )
-          : Promise.resolve(''),
-      globalMemoryEnabled: () => this.memory.enabled,
+      memoryCount: async () => 0,
+      memoryIndex: async () => '',
+      globalMemoryEnabled: () => false,
       fetchProject: async (projectPath) => {
         await this.git?.fetch(projectPath)
       },
@@ -4745,7 +4404,6 @@ export class AgentHost {
           this.housekeeping.sendFolders()
         }
       },
-      memoryDir: (botId) => this.memory.botFolder(botId),
       disableRoutines: (botId) => this.routines.disableForBot(botId),
       toolsGiven: (items) => botLibrary.given(items),
       releaseTools: (items, others) => botLibrary.released(items, others),
@@ -4874,20 +4532,10 @@ export class AgentHost {
       sessions: this.sessions,
       importDiscovery: this.importDiscovery,
       bots: this.bots,
-      memory: this.memory,
       routines: this.routines,
       onProgress: (progress) => this.hub.broadcast({ type: 'migration.progress', progress }),
     })
     this.migration = migrationService
-    this.memory.onChange((scope) => {
-      if (scope?.layer !== 'bot') return
-      void this.bots.onBotMemoryChanged(scope.botId).catch((error: unknown) => {
-        log(
-          'warn',
-          `Failed to refresh Bot memory count for ${scope.botId}: ${(error as Error).message}`,
-        )
-      })
-    })
     routineHooks.current = this.routines.hooks
     const threads = this.threads
     this.tasks = new TaskEngine({
@@ -4929,24 +4577,9 @@ export class AgentHost {
       },
       git: createTaskGit(this.execRunner.exec),
       documents: {
-        written: (artifactId, sessionId, since) =>
-          this.documentWritten(artifactId, sessionId, since),
-        openComments: async (artifactId) =>
-          (await this.artifacts.threads(artifactId))
-            .filter((thread) => thread.resolvedAt === null)
-            .map((thread) => thread.comments.map((comment) => comment.body).join(' / ')),
-        createFromRemote: async ({ projectPath, sessionId, title, content, note }) => {
-          const { id, version } = await this.artifacts.create({
-            project: projectPath,
-            sessionId,
-            title,
-            files: [{ path: CONTENT_ENTRIES.document, data: Buffer.from(content, 'utf8') }],
-            pages: 1,
-            note: note ?? null,
-            type: { name: 'document', format: CURRENT_FORMATS.document },
-          })
-          return { artifactId: id, version, title }
-        },
+        enabled: false,
+        written: async () => ({ ok: false, why: 'not_found' }),
+        openComments: async () => [],
       },
       resolveProject: (value) => this.projects.resolveDirectory(value),
       fromOutside: (sessionId) => this.sessions.turnOrigin(sessionId) === 'outside',
@@ -5157,35 +4790,6 @@ export class AgentHost {
       },
       log,
     })
-    this.consents = new ArtifactConsents({
-      store: this.artifacts,
-      isDevice: (portId) => this.hub.deviceOf(portId) !== null,
-      send: (portIds, event) => this.hub.send(portIds, event),
-      broadcast: (event) => this.hub.broadcast(event),
-      agentName: async (folder) => (await this.sampleAgent(this.projectOf(folder)))?.name ?? null,
-    })
-    registerCapability(dbCapability(this.artifactData))
-    registerCapability(filesCapability(platform))
-    registerCapability(
-      sampleCapability({
-        agentFor: (project) => this.sampleAgent(project),
-        answer: (agent, question) => this.answerQuestion(agent, question),
-      }),
-    )
-    this.runtimeRequests = new RuntimeRequests(
-      new RuntimeDispatcher({
-        artifact: (id) => this.declaredArtifact(id),
-        project: (folder) => this.projectOf(folder),
-        allowed: (id, capability) => this.consents.allowed(id, capability),
-        ask: (artifact, capability, client, waitMs) =>
-          this.consents.ask(artifact, capability, client, waitMs),
-        log,
-      }),
-    )
-    this.deviceBrowser = new DeviceBrowserCalls({
-      send: (portId, event) => this.hub.send([portId], event),
-      servicePort: () => this.artifactService.listeningPort,
-    })
     this.syncedChanges = watchSyncedChanges(() => options.send({ type: 'host:sync-local-changed' }))
     this.hub = new PortHub({
       handlers: this.handlers(),
@@ -5272,7 +4876,6 @@ export class AgentHost {
       routines: this.routines,
       providers: this.providerLibrary,
       workflows: this.workflowLibrary,
-      memory: this.memory,
       listProjects: () => this.projects.list(),
       listProjectGroups: () => this.projects.listGroups(),
       applyProjectMeta: async (projectPath, patch) => {
@@ -5325,7 +4928,13 @@ export class AgentHost {
       writeLog(level, 'host', message),
     )
     const { options, moves, last } = pre
-    const host = new AgentHost(options, moves, last)
+    const profile = await loadBuiltinProfile(
+      options.userDataPath,
+      options.baseEnv.KETTU_LITE_CONFIG_DIR,
+      (name) => TOOL_GROUPS.has(name),
+      (message) => startupLog('warn', message),
+    )
+    const host = new AgentHost(options, profile, moves, last)
     options.onCreated?.(host)
     const { remembered, updates, listing, manifest, pendingUpdateResume, loadedAgentProviders } =
       await loadStartupStores(startup, {
@@ -5346,7 +4955,6 @@ export class AgentHost {
         attachments: () => host.attachments.load(),
         artifactService: () => host.artifactService.start(),
         routines: () => host.routines.load({ deferActiveReconcile: true }),
-        memory: () => host.memory.load(),
         workflowLibrary: () => host.workflowLibrary.load(),
         plugins: () => host.plugins.load(),
         workflowSuggestions: () => host.workflowSuggestions.load(),
@@ -5477,7 +5085,6 @@ export class AgentHost {
     const worktreesChecked = host.sessions.checkWorktrees()
     host.usage.start()
     host.externalQuotas.start()
-    host.artifacts.start()
     host.idleRelease.start()
     host.syncCliAgents()
     await startup.run('external-mcp', () => host.syncExternalMcp(), { quick: true })
@@ -5522,7 +5129,6 @@ export class AgentHost {
         if (!host.stopping) host.routines.start()
       },
       loadAutofix: () => host.autofix.load(),
-      claimArtifactOwners: (owners) => host.artifacts.claimOwners(owners),
       probeFileAccess: () => host.probeFileAccess(),
       reconcileFileAccessReopen: (pending) =>
         host.sessions.reconcileFileAccessReopenOnStartup(pending, true),
@@ -5649,15 +5255,6 @@ export class AgentHost {
     this.options.send({ type: 'host:agent-used', agentId })
   }
 
-  /** The Claude Code agents of this host and their configuration folders, for memory's import. */
-  private claudeAgents(): { agentId: AgentId; name: string; configDir: string }[] {
-    return this.agents.ids().flatMap((agentId) => {
-      if (harnessOf(agentId) !== 'claude-code') return []
-      const configDir = this.agents.configFolder(agentId)
-      return configDir ? [{ agentId, name: this.agents.name(agentId), configDir }] : []
-    })
-  }
-
   private wireGit(git: GitServiceApi): void {
     git.setBackgroundFetch(this.settings.git.backgroundFetch)
     this.gitUnsubscribe = [
@@ -5712,25 +5309,6 @@ export class AgentHost {
       agents,
       autoModelPool: this.workflowLibrary.autoModelPool(),
     }
-  }
-
-  /** Whether `sessionId` wrote a version of the document artifact at or after `since`. */
-  private async documentWritten(
-    artifactId: string,
-    sessionId: string,
-    since: number,
-  ): Promise<WrittenDocument> {
-    let found
-    try {
-      found = await this.artifacts.get(artifactId)
-    } catch {
-      return { ok: false, why: 'not_found' }
-    }
-    if (found.type?.name !== 'document') return { ok: false, why: 'not_document' }
-    const versions = await this.artifacts.versions(artifactId)
-    const own = versions.find((v) => v.author === sessionId && v.createdAt >= since)
-    if (!own) return { ok: false, why: 'not_written' }
-    return { ok: true, version: found.version.version, title: found.artifact.title }
   }
 
   /**
@@ -6012,21 +5590,11 @@ export class AgentHost {
   private portClosed(portId: string): void {
     this.load.portClosed(portId)
     this.mcpDrafts.delete(portId)
-    this.runtimeRequests.portClosed(portId)
-    this.consents.portClosed(portId)
     this.pluginProjectAdds.portClosed()
-    this.deviceBrowser.portClosed(portId)
     this.sshSignIns.portClosed(portId)
-    this.browserTurns.portClosed(portId)
-    for (const { sessionId, tabs } of this.browserTabs.clearSource(portId, (id) =>
-      this.browserTabSource(id),
-    )) {
-      this.emitBrowserTabs(sessionId, tabs)
-    }
     this.bots.portClosed(portId)
     this.inboxController.portClosed(portId)
     this.sessions.portClosed(portId)
-    this.artifacts.portClosed(portId)
     this.gitRetains.dropPort(portId)
     this.git?.releaseAll(portId)
     this.fileWatches.dropPort(portId)
@@ -6242,17 +5810,6 @@ export class AgentHost {
     ) {
       void this.artifactService.notifyBuiltinConfigChanged()
       void this.ownSkillsChanged()
-      const prevMemGroup = previous.mcp.kettu.disabledGroups?.includes('memory') === true
-      const nextMemGroup = next.mcp.kettu.disabledGroups?.includes('memory') === true
-      const prevMemTools = (previous.mcp.kettu.disabledTools ?? []).filter(isMemoryToolName).sort()
-      const nextMemTools = (next.mcp.kettu.disabledTools ?? []).filter(isMemoryToolName).sort()
-      if (
-        prevMemGroup !== nextMemGroup ||
-        JSON.stringify(prevMemTools) !== JSON.stringify(nextMemTools)
-      ) {
-        this.sessions.memorySwitched()
-        this.bots.markAllBotContextsDirty()
-      }
     }
     if (!previous.unread) this.countCommunity(previous.marketplace, next.marketplace)
     if (JSON.stringify(previous.webhookRoute) !== JSON.stringify(next.webhookRoute)) {
@@ -6315,24 +5872,13 @@ export class AgentHost {
     }
   }
 
-  /** `host:account`: updates the active Kettu account scoping artifact ownership and isolation. */
+  /** `host:account`: updates webhook routing and Bot views. */
   setAccount(accountId: string | null): void {
-    void this.artifacts.setAccount(accountId)
     if (accountId === this.accountId) return
     this.accountId = accountId
     this.syncWebhookRoute()
     void this.bots.refreshViews().catch((error: unknown) => {
       writeLog('warn', 'bots', `Could not refresh Bots after the account changed: ${String(error)}`)
-    })
-  }
-
-  /** `host:artifact-claim-owner`: binds Kettu account ownership onto an unowned local artifact. */
-  claimArtifactOwner(id: string, accountId: string): void {
-    void this.artifacts.claimOwner(id, accountId).catch((error: unknown) => {
-      this.diagnostics.log(
-        'warn',
-        `Could not record owner for artifact ${id}: ${(error as Error).message}`,
-      )
     })
   }
 
@@ -6571,67 +6117,12 @@ export class AgentHost {
     this.options.send({ type: 'host:focus-window' })
   }
 
-  private async resolveDecisionArtifactFrame(
-    projectPath: string,
-    artifactId: string,
-    frame: string,
-  ): Promise<{ version: number; width?: number; height?: number } | { error: string }> {
-    try {
-      const found = await this.artifacts.read(
-        artifactId,
-        projectPath ? { project: projectPath } : {},
-      )
-      const canvasFile = found.files.find((file) => file.path === CANVAS_FILE)
-      if (!canvasFile) {
-        return {
-          error: `Artifact "${artifactId}" is not a canvas artifact (missing ${CANVAS_FILE}).`,
-        }
-      }
-      const raw = (await this.artifacts.bytes(found, canvasFile)).toString('utf8')
-      const doc = parseCanvasDoc(raw)
-      const page = doc.pages.find((item) => item.id === frame)
-      if (!page) {
-        const available = doc.pages.map((item) => item.id).join(', ')
-        return {
-          error: available
-            ? `Artifact "${artifactId}" has no frame "${frame}". Available frames: ${available}.`
-            : `Artifact "${artifactId}" has no frames in its canvas.`,
-        }
-      }
-      return {
-        version: found.version.version,
-        width: page.width,
-        height: page.height,
-      }
-    } catch (error) {
-      if (error instanceof ArtifactError) return { error: error.english }
-      return { error: (error as Error).message || `Could not read artifact "${artifactId}".` }
-    }
-  }
-
-  private async resolveInboxArtifactInfo(
-    projectPath: string,
-    artifactId: string,
-  ): Promise<{ title: string; version?: number } | null> {
-    try {
-      const found = await this.artifacts.read(
-        artifactId,
-        projectPath ? { project: projectPath } : {},
-      )
-      return {
-        title: found.artifact.title,
-        version: found.version.version,
-      }
-    } catch {
-      return null
-    }
-  }
-
-  private renderDecisionPreviewPng(
-    target:
-      | { kind: 'html'; html: string; width: number; height: number }
-      | { kind: 'artifact'; artifactId: string; version: number; frame: string },
-  ): Promise<DecisionRenderedPng | null> {
+  private renderDecisionPreviewPng(target: {
+    kind: 'html'
+    html: string
+    width: number
+    height: number
+  }): Promise<DecisionRenderedPng | null> {
     if (this.options.isDesktopApp !== true && this.options.hasMainBrowser !== true) {
       return Promise.resolve(null)
     }
@@ -7081,19 +6572,7 @@ export class AgentHost {
     facts['agents.agents'] = statuses.length
     facts['harnesses.installed'] = harnesses.size
     facts['archived.sessions'] = this.sessions.archivedSessionCount()
-    facts['memory.enabled'] = this.memory.enabled
-    facts['memory.botEnabled'] = this.memory.botEnabled
-    const memoryProviders = this.memory.providersConfig()
-    facts['memory.defaultBackend'] = memoryProviders.defaultBackend
-    facts['memory.layerOverrides.global'] = memoryProviders.layerOverrides?.global ?? null
-    facts['memory.layerOverrides.project'] = memoryProviders.layerOverrides?.project ?? null
-    facts['memory.layerOverrides.bot'] = memoryProviders.layerOverrides?.bot ?? null
     facts['agents.workflow-suggest'] = this.workflowLibrary.suggest
-    try {
-      facts['artifacts.page-permissions'] = (await this.consents.list()).length
-    } catch {
-      // Unread lists go without a count.
-    }
     try {
       await this.deviceAccess.ready
       facts['devices.allowed-devices'] = this.deviceAccess.list().length
@@ -7101,9 +6580,6 @@ export class AgentHost {
       // As above.
     }
     const plugins = pluginCatalog(await this.plugins.list(), this.settings.locale, facts)
-    const memoryBackends = this.plugins
-      .memoryBackends(this.settings.locale)
-      .map(({ id, name, layers }) => ({ id, name, layers }))
     return {
       agents: statuses.map((status) => ({
         id: status.id,
@@ -7113,7 +6589,7 @@ export class AgentHost {
       harnesses: [...harnesses].map(([id, name]) => ({ id, name })),
       modes,
       plugins,
-      memoryBackends,
+      memoryBackends: [],
       facts,
     }
   }
@@ -7517,37 +6993,6 @@ export class AgentHost {
         })
         .catch(() => {}),
     )
-    this.browserRoutes.removeSessions([connId])
-    if (this.browserSites.has(connId) || pluginOfCaller(connId) !== null) {
-      this.browserTurnEnded(connId)
-      this.browserSites.delete(connId)
-      if (this.options.hasMainBrowser === true) {
-        tasks.push(
-          this.mainBrowserCall({
-            callId: -Math.floor(Math.random() * 1_000_000_000) - 1,
-            sessionId: connId,
-            tool: 'browser_tabs',
-            args: { action: 'list' },
-            projectPath: '',
-          })
-            .then(async (answer) => {
-              if (!('result' in answer)) return
-              const tabs = (answer.result.value as { tabs?: { id: string }[] })?.tabs
-              if (!Array.isArray(tabs)) return
-              for (const tab of tabs) {
-                await this.mainBrowserCall({
-                  callId: -Math.floor(Math.random() * 1_000_000_000) - 1,
-                  sessionId: connId,
-                  tool: 'browser_tabs',
-                  args: { action: 'close', tabId: tab.id },
-                  projectPath: '',
-                }).catch(() => {})
-              }
-            })
-            .catch(() => {}),
-        )
-      }
-    }
     await Promise.allSettled(tasks)
   }
 
@@ -7884,7 +7329,6 @@ export class AgentHost {
         this.marketKeysChanged()
         const external = changedIds.filter((id) => !this.pendingPluginSecrets.has(id))
         if (firstLoad) {
-          this.memory.invalidateOverviewCache()
           this.hub.broadcast({ type: 'plugins.changed' })
         } else if (external.length > 0) {
           for (const id of external) {
@@ -7970,19 +7414,45 @@ export class AgentHost {
     )
   }
 
-  /**
-   * The Marketplace's servers or keys may have changed from `servers` and `keys`: each agent whose
-   * servers differ now has its prepared sessions replaced.
-   */
+  /** Recheck the current assignment even if the session still holds a previous grant. */
+  private carriesServer(
+    record: Parameters<SessionMcp['library']>[1],
+    server: MarketServer,
+  ): boolean {
+    const also = [
+      ...(record.task ? (this.tasks.toolsOf(record.task)?.mcp ?? []) : []),
+      ...(record.commandTools?.mcp ?? []),
+    ]
+    const named =
+      !server.id.startsWith(LITE_SERVER_PREFIX) &&
+      server.on &&
+      (also.includes(server.name) || also.includes(server.id))
+    return (
+      named ||
+      carriesTool('mcp', server, this.toolSets.carryOf(record), record.agentId, toolProject(record))
+    )
+  }
+
+  private managedCache?: { source: MarketServer[]; merged: MarketServer[] }
+  private managedServers(): MarketServer[] {
+    const source = this.settings.marketplace.mcp
+    if (!this.profile.mcp.servers.length) return source
+    if (this.managedCache?.source !== source) {
+      this.managedCache = { source, merged: withProfileServers(source, this.profile.mcp.servers) }
+    }
+    return this.managedCache.merged
+  }
+
   /** The servers the router runs: the library's, then the folders' own the user let start. */
   private routedServers(): MarketServer[] {
-    const library = this.settings.marketplace.mcp
+    const library = this.managedServers()
     return this.projectServers.size > 0 ? [...library, ...this.projectServers.values()] : library
   }
 
   private routedKeys(): MarketKeys {
-    return this.projectKeys.size > 0
-      ? new Map([...this.marketKeys, ...this.projectKeys])
+    const configured = this.profile.mcp.keys
+    return this.projectKeys.size > 0 || configured.size > 0
+      ? new Map([...this.marketKeys, ...configured, ...this.projectKeys])
       : this.marketKeys
   }
 
@@ -7991,7 +7461,7 @@ export class AgentHost {
    * same server of two folders, whose values may differ, runs as two. Its tool changes are held
    * like those of a server added by hand.
    */
-  private projectServer(server: FolderServer, folder: string): MarketServer {
+  private projectServer(server: FolderServer): MarketServer {
     const id = `${PROJECT_SERVER}${createHash('sha256')
       .update(JSON.stringify([server.files, server.digest, server.secrets]))
       .digest('hex')
@@ -8007,11 +7477,7 @@ export class AgentHost {
       on: true,
     }
     this.projectServers.set(id, entry)
-    const keys = new Map(Object.entries(server.secrets))
-    this.projectKeys.set(id, keys)
-    // The list a first check sees once the user allowed it is what is accepted; later changes
-    // are held for the user in the session's context popover.
-    if (this.mcpToolChanges.latest(id) === null) void this.checkMcpServer(entry, keys, folder)
+    this.projectKeys.set(id, new Map(Object.entries(server.secrets)))
     return entry
   }
 
@@ -8038,9 +7504,18 @@ export class AgentHost {
         const known = this.mcpRouter.knownTools(server)
         const changes = this.mcpToolChanges.changes(server.id, toolGuard(server))
         const tools = this.mcpToolInfos(server, known, changes)
-        const big = known === null || JSON.stringify(known).length > GATED_SERVER_BYTES
+        const routed =
+          this.profile.gateway &&
+          !(
+            server.spec.type === 'stdio' &&
+            runOf(server).mode === 'agent' &&
+            !serverSecretKeys(server).length
+          )
         const agents = this.agents.ids().map((agentId) => {
-          const carry = this.agents.mcpCarry(agentId, this.agents.toolGateway(agentId) && big)
+          const carry = this.agents.mcpCarry(
+            agentId,
+            routed && !this.settings.mcp.kettu.off.includes(agentId),
+          )
           return { agentId, carry, tokens: tools ? turnTokens(tools, carry, server.name) : 0 }
         })
         return { serverId: server.id, state: this.mcpState(server), tools, agents, changes }
@@ -8094,7 +7569,8 @@ export class AgentHost {
    * tools are not in it: a running agent hears of those by itself.
    */
   private extensionPrint(record: Parameters<SessionMcp['library']>[1]): string {
-    const { mcp, skills, disabledBuiltinSkills } = this.settings.marketplace
+    const { skills, disabledBuiltinSkills } = this.settings.marketplace
+    const mcp = this.managedServers()
     const { agentId } = record
     const project = toolProject(record)
     const carry = this.toolSets.carryOf(record)
@@ -8161,13 +7637,17 @@ export class AgentHost {
       const ver = agentId ? this.agents.runtime(agentId)?.init.version : null
       const carry = agentId ? this.agents.mcpCarry(agentId, how === 'gateway', ver) : 'full'
       const project = this.projectServers.has(id)
+      const fileManaged = id.startsWith(LITE_SERVER_PREFIX)
       out.push({
         serverId: id,
-        ...(project ? { project: true as const, changes } : {}),
+        ...(project && { project: true as const }),
+        ...(fileManaged && { fileManaged: true as const }),
+        ...((project || fileManaged) && { changes }),
         // The library's name, though the agent may know it by another, such as with -kettu.
         name: server.name,
         title: server.title,
-        site: server.spec.type === 'http' ? server.spec.url : null,
+        // File-managed endpoints can include private path or query parameters.
+        site: !fileManaged && server.spec.type === 'http' ? server.spec.url : null,
         state: how === 'agent' || how === 'own' ? { state: 'by-agent' } : this.mcpState(server),
         tools: tools ? tools.filter((tool) => !tool.off && !tool.held).length : null,
         tokens: tools ? turnTokens(tools, carry, name) : null,
@@ -8426,7 +7906,6 @@ export class AgentHost {
       updateSettings: (next) => this.updateSettings(next),
       agents: this.agents,
       agentOptions: this.pluginControl.agentOptions,
-      artifacts: this.artifacts,
       artifactService: this.artifactService,
       bots: this.bots,
       commands: this.commands,
@@ -8434,7 +7913,6 @@ export class AgentHost {
       git: this.git,
       hostFs: this.hostFs,
       hub: this.hub,
-      memory: this.memory,
       native: this.pluginNative.programs,
       pluginHost: this.pluginHost,
       plugins: this.plugins,
@@ -8503,7 +7981,6 @@ export class AgentHost {
     this.enabledPluginIds = currentEnabled
 
     const seq = ++this.pluginSyncSeq
-    this.memory.invalidateOverviewCache()
     this.marketKeysChanged()
     this.externalQuotas?.reconcileSources()
     void this.pluginScripts.sync(this.plugins.scripts()).then(() => {
@@ -8600,7 +8077,7 @@ export class AgentHost {
       )
   }
 
-  /** A removed plugin takes what it kept: its secrets, storage, and active memory routing. */
+  /** A removed plugin takes what it kept: its secrets and storage. */
   private async pluginRemoved(pluginId: string, keepSecrets = false): Promise<void> {
     // Wait for the script unload queued by `syncPluginsChanged()` so the runtime is stopped before
     // `PluginsService` deletes the plugin's folder on disk.
@@ -8613,22 +8090,6 @@ export class AgentHost {
     this.pluginFiles.clear(pluginId)
     this.pluginHost.clearLogs(pluginId)
     this.options.send({ type: 'host:plugin-tunnels-close', pluginId })
-    this.heldRouting.delete(pluginId)
-    const before = this.memory.providersConfig()
-    await this.memory
-      .onPluginUninstalled(pluginId)
-      .then((reset) => {
-        if (reset && keepSecrets) {
-          this.heldRouting.set(pluginId, { before, after: this.memory.providersConfig() })
-        }
-      })
-      .catch((error: unknown) =>
-        writeLog(
-          'warn',
-          'memory',
-          `Could not reset memory routing after removing ${pluginId}: ${(error as Error).message}`,
-        ),
-      )
     if (!keepSecrets) this.clearPluginSecrets(pluginId)
   }
 
@@ -9005,64 +8466,6 @@ export class AgentHost {
   grant(requestId: number, grants: AttachmentGrant[]): void {
     this.attachments.grant(grants)
     this.options.send({ type: 'host:granted', requestId })
-  }
-
-  /** `host:artifact-content-request`: the files of a version, for main's protocol. */
-  async artifactContent(requestId: number, id: string, version: number | null): Promise<void> {
-    let result: ArtifactContentResult
-    try {
-      result = { kind: 'found', ...(await this.artifacts.content(id, version ?? undefined)) }
-    } catch (error) {
-      if (error instanceof ArtifactError) {
-        result = { kind: 'not_found' }
-      } else {
-        this.diagnostics.log('warn', `Could not find ${id}'s content: ${(error as Error).message}`)
-        result = { kind: 'failed' }
-      }
-    }
-    this.options.send({ type: 'host:artifact-content', requestId, result })
-  }
-
-  /** `host:artifact-runtime`: a page's message main relayed from an artifact origin it serves. */
-  artifactRuntime(requestId: number, artifactId: string, message: unknown): void {
-    this.runtimeRequests.fromMain(requestId, artifactId, message, (answer: RuntimeAnswer) =>
-      this.options.send({ type: 'host:artifact-runtime-answer', requestId, answer }),
-    )
-  }
-
-  /** `host:artifact-runtime-cancel`: the page closed its request, which ends a stream. */
-  artifactRuntimeCancel(requestId: number): void {
-    this.runtimeRequests.cancelMain(requestId)
-  }
-
-  /** The artifact's folder as a project, or null for a scratch folder, which is No project. */
-  private projectOf(folder: string): string | null {
-    return this.scratch.contains(folder) ? null : folder
-  }
-
-  /**
-   * The artifact as the runtime checks a page's request against it: what its latest version
-   * declares, and for one made from a type, what its type's viewer uses.
-   */
-  private async declaredArtifact(id: string): Promise<DeclaredArtifact | null> {
-    const [declared, found] = await Promise.all([
-      this.artifacts.runtime('declaration', { id, project: null, version: null }),
-      this.artifacts.get(id),
-    ]).catch(() => [null, null] as const)
-    if (!declared || !found?.type) return declared
-    const implied = this.artifactTypes.capabilities(found.type.name)
-    return { ...declared, capabilities: [...new Set([...declared.capabilities, ...implied])] }
-  }
-
-  /**
-   * The agent that answers the questions of a page of `project`, null for No project: the agent
-   * new sessions start with, else the one its latest session used, when that agent can answer
-   * without tools.
-   */
-  private async sampleAgent(project: string | null): Promise<SampleAgent | null> {
-    const agentId = this.preferredAgent(project)
-    if (agentId === null || !QUESTION_HARNESSES.has(harnessOf(agentId))) return null
-    return { id: agentId, name: this.agents.name(agentId) }
   }
 
   /**
@@ -9668,461 +9071,6 @@ export class AgentHost {
     return new HostError('agent_error', t(input.failed, { agent, reason }))
   }
 
-  /** A page's question to the agent, in a hidden session with no tools in the reports' folder. */
-  private async answerQuestion(agent: SampleAgent, question: SampleQuestion): Promise<string> {
-    const runtime = await this.agents.ensureReady(agent.id as AgentId)
-    const { connection } = runtime
-    if (!connection.answerQuestion) {
-      throw new CapabilityError('unsupported', `${agent.name} cannot answer without tools.`)
-    }
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    await mkdir(dir, { recursive: true })
-    const releaseHidden = runtime.beginHiddenSession?.()
-    try {
-      return await connection.answerQuestion(dir, question.prompt, question.onText, question.signal)
-    } finally {
-      releaseHidden?.()
-    }
-  }
-
-  /** `host:artifact-list-request`: every artifact, for main to publish them and unpublish the gone. */
-  async artifactList(requestId: number): Promise<void> {
-    let result: ArtifactListResult
-    try {
-      result = {
-        kind: 'listed',
-        artifacts: await this.artifacts.briefs(),
-      }
-    } catch (error) {
-      this.diagnostics.log('warn', `Could not list the artifacts: ${(error as Error).message}`)
-      result = { kind: 'failed' }
-    }
-    this.options.send({ type: 'host:artifact-list', requestId, result })
-  }
-
-  /** `host:artifact-export-request`: a typed version converted for main to save. */
-  async artifactExport(
-    requestId: number,
-    id: string,
-    version: number,
-    format: ArtifactExportFormat,
-    sheet?: number,
-    results?: unknown,
-    diagrams?: DiagramExportPictures,
-  ): Promise<void> {
-    let result: ArtifactExportResult
-    try {
-      const found = await this.artifacts.get(id, { version })
-      const files = await exportVersion(this.artifacts, found, format, sheet, results, diagrams)
-      result = { kind: 'exported', title: found.artifact.title, files }
-    } catch (error) {
-      if (error instanceof ArtifactError && error.reason === 'not_found') {
-        result = { kind: 'not_found' }
-      } else {
-        const message = (error as Error).message
-        this.diagnostics.log('warn', `Could not export ${id} as ${format}: ${message}`)
-        result = { kind: 'failed', message }
-      }
-    }
-    this.options.send({ type: 'host:artifact-export', requestId, result })
-  }
-
-  /** `host:artifact-embedded-diagrams-request`: resolved embedded diagrams for main. */
-  async artifactEmbeddedDiagrams(
-    requestId: number,
-    id: string,
-    version: number | null,
-  ): Promise<void> {
-    let result: ArtifactEmbeddedDiagramsResult
-    try {
-      const found = await this.artifacts.get(id, version === null ? {} : { version })
-      result = { kind: 'resolved', resolved: await resolveEmbeddedDiagrams(this.artifacts, found) }
-    } catch (error) {
-      if (error instanceof ArtifactError && error.reason === 'not_found') {
-        result = { kind: 'not_found' }
-      } else {
-        const message = (error as Error).message
-        this.diagnostics.log('warn', `Could not resolve embedded diagrams for ${id}: ${message}`)
-        result = { kind: 'failed', message }
-      }
-    }
-    this.options.send({ type: 'host:artifact-embedded-diagrams', requestId, result })
-  }
-
-  /**
-   * `host:artifact-import-request`: makes an artifact of a file or folder the user chose, in
-   * `project` or, when it is null, in a new scratch folder, which the page lists under No project.
-   */
-  async artifactImport(requestId: number, file: string, project: string | null): Promise<void> {
-    let result: NonNullable<ArtifactImportResult>
-    try {
-      let folder: string | null = null
-      if (project !== null) {
-        folder = await this.projects.resolveDirectory(project)
-        if (!this.scratch.contains(folder)) this.projects.match(folder)
-      }
-      const read = await readImport(file)
-      if ('failed' in read) {
-        result = read
-      } else {
-        // Made only now, so a file that cannot be read leaves no empty folder behind.
-        // Imported no-project artifacts always keep an isolated scratch-* subfolder.
-        folder ??= await this.scratch.create({ isolated: true })
-        const { id } = await this.artifacts.create({
-          project: folder,
-          sessionId: NO_SESSION,
-          title: read.title,
-          files: read.files,
-          pages: read.pages,
-          note: read.note ?? null,
-          ...(read.type && {
-            type: { name: read.type, format: this.artifactTypes.current(read.type) },
-          }),
-        })
-        result = { id }
-      }
-    } catch (error) {
-      this.diagnostics.log('warn', `Could not import an artifact: ${(error as Error).message}`)
-      result = { failed: 'unavailable' }
-    }
-    this.options.send({ type: 'host:artifact-import', requestId, result })
-  }
-
-  /**
-   * Makes a typed artifact of an Office file of a project, in that project, linked to the file so
-   * it can be saved back. The file is read here, on the host that has it, with its path checked.
-   */
-  private async openOfficeFile(
-    projectPath: string,
-    file: string,
-    sync: boolean,
-  ): Promise<{ id: string }> {
-    const { root, bytes, stamp } = await this.filesCall(projectPath, async (root) => ({
-      root,
-      // Taken before the read, so a write that lands during it still counts as a change.
-      stamp: await this.files.fileStamp(root, file),
-      bytes: await this.files.fileBytes(root, file, DISK_FILE_BYTES),
-    }))
-    const read =
-      (await readDocumentFile(file, bytes)) ??
-      (await readSlidesFile(file, bytes)) ??
-      (await readSheetFile(file, bytes))
-    if (!read) throw invalidParams(`${file} is no Word, PowerPoint, Excel or CSV file`)
-    if ('failed' in read) {
-      throw invalidParams(
-        read.failed === 'too_large' || read.failed === 'too_many'
-          ? t('artifacts.fileTooLarge')
-          : t('artifacts.officeUnreadable', { path: file }),
-      )
-    }
-    const { id } = await this.artifacts.create({
-      project: root,
-      sessionId: NO_SESSION,
-      title: read.title,
-      files: read.files,
-      pages: read.pages,
-      note: read.note ?? t('artifacts.importedFrom', { file: path.posix.basename(file) }),
-      ...(read.type && {
-        type: { name: read.type, format: this.artifactTypes.current(read.type) },
-      }),
-    })
-    await this.artifactProjectFiles.link(
-      id,
-      file,
-      sync,
-      stamp,
-      officeFormatOf(file) === 'csv' ? csvShapeOf(bytes) : undefined,
-      read.lost,
-    )
-    return { id }
-  }
-
-  /** What an Office file of a project holds, read on the host that has it, its path checked. */
-  private async officeFileSummary(projectPath: string, file: string): Promise<OfficeSummary> {
-    const bytes = await this.filesCall(projectPath, (root) =>
-      this.files.fileBytes(root, file, DISK_FILE_BYTES),
-    )
-    try {
-      return await officeSummary(file, bytes)
-    } catch (error) {
-      if (error instanceof HostError) throw error
-      throw invalidParams(t('artifacts.officeUnreadable', { path: file }))
-    }
-  }
-
-  /** Promotes an inline GenUI card into a standalone versioned project Artifact (idempotent). */
-  private async promoteGenUi(
-    sessionId: string,
-    entryId: string,
-    state?: GenUiState,
-  ): Promise<{ artifactId: string; version: number }> {
-    const { projectPath, entry } = await this.sessions.genuiForPromote(sessionId, entryId, state)
-    if (entry.artifactId) {
-      try {
-        const existing = await this.artifacts.get(entry.artifactId)
-        if (existing) {
-          return { artifactId: existing.artifact.id, version: existing.artifact.head }
-        }
-      } catch {
-        // Re-create below if the previously promoted artifact was deleted.
-      }
-    }
-    const html = buildGenUiStandaloneArtifactHtml(
-      entry.title,
-      entry.html,
-      entry.state,
-      entry.fallbackMarkdown,
-    )
-    const { id, version } = await this.artifacts.create({
-      project: projectPath,
-      sessionId,
-      title: entry.title,
-      files: [{ path: 'index.html', data: new TextEncoder().encode(html) }],
-      pages: 1,
-      note: 'Promoted from in-session GenUI',
-    })
-    await this.sessions.genuiPromoted(sessionId, entryId, id)
-    return { artifactId: id, version }
-  }
-
-  /**
-   * Sends a browser call to the desktop app that sent the session's turn, or to main, and settles
-   * with its answer, or a failure if the host stops. The caller's turn uses the page from now until
-   * it ends; a step the agent asks the user for shows in the page's session's thread meanwhile.
-   */
-  async browserCall(
-    request: BrowserCallRequest,
-    caller = request.sessionId,
-  ): Promise<BrowserCallAnswer> {
-    const page = request.sessionId
-    const target = this.resolveBrowserTarget(page)
-    if (target.kind === 'gone') {
-      return { error: { code: 'unavailable', message: BROWSER_GONE } }
-    }
-    const routeForCall = routeOfTarget(target, this.hub, this.options.hasMainBrowser === true)
-    const left = this.browserTurns.used(caller, page, target)
-    if (left) this.tellTurnEnded(page, left)
-    const asking = request.tool === 'browser_ask_user'
-    const consumingAnswered = asking && this.browserAskAnsweredPending.delete(page)
-    const isPageAction =
-      !asking && request.tool !== 'browser_targets' && request.tool !== 'browser_select_target'
-    if (asking && !consumingAnswered) {
-      const { step, reason } = request.args
-      this.sessions.controlAsked(page, {
-        surface: 'browser',
-        step: isControlStep(step) ? step : 'other',
-        target: this.browserSites.get(page) ?? null,
-        reason: typeof reason === 'string' ? reason : '',
-      })
-    } else if (isPageAction) {
-      this.browserAskAnsweredPending.delete(page)
-    }
-    const strictOrigins =
-      !isExternalStarter(page) && this.sessions.surfaceAccessOf(page).fullAccess
-        ? false
-        : this.settings.strictPermissions === true ||
-          isExternalStarter(page) ||
-          this.sessions.requiresStrictBrowserOrigins(page)
-    const enrichedRequest: BrowserCallRequest = { ...request, strictOrigins }
-    if (asking) {
-      this.browserAsksInFlight.set(page, (this.browserAsksInFlight.get(page) ?? 0) + 1)
-    }
-    let answer: BrowserCallAnswer
-    try {
-      answer =
-        target.kind === 'device'
-          ? await this.deviceBrowser.call(target.portId, enrichedRequest)
-          : await this.mainBrowserCall(enrichedRequest)
-    } finally {
-      if (asking) {
-        const leftAsks = (this.browserAsksInFlight.get(page) ?? 1) - 1
-        if (leftAsks <= 0) this.browserAsksInFlight.delete(page)
-        else this.browserAsksInFlight.set(page, leftAsks)
-      }
-    }
-    if (routeForCall && shouldBindBrowserRoute(answer, request.tool)) {
-      this.browserRoutes.bind(page, routeForCall)
-    }
-    if ('result' in answer) {
-      const site = siteOf(answer.result.value.url)
-      if (site) this.browserSites.set(page, site)
-    }
-    if (asking) {
-      if ('result' in answer) {
-        const outcome = answer.result.value.outcome
-        this.sessions.controlAskSettled(page, isControlOutcome(outcome) ? outcome : 'ended')
-      } else if (answer.error.code !== 'user_has_control') {
-        // Only a wait that goes on keeps the card; anything else ended the step.
-        this.sessions.controlAskSettled(page, 'ended')
-      } else if (consumingAnswered) {
-        // Fallback if the surface had no cached answer and entered `asks` anyway.
-        const { step, reason } = request.args
-        this.sessions.controlAsked(page, {
-          surface: 'browser',
-          step: isControlStep(step) ? step : 'other',
-          target: this.browserSites.get(page) ?? null,
-          reason: typeof reason === 'string' ? reason : '',
-        })
-      }
-    } else if (isPageAction && 'result' in answer) {
-      // Any other browser call that succeeded means the surface left `asks`, so clear stale cards.
-      this.sessions.controlAskSettled(page, 'ended')
-    }
-    return answer
-  }
-
-  /** Sends a browser call to main, which drives the page of the host's own windows. */
-  private mainBrowserCall(request: BrowserCallRequest): Promise<BrowserCallAnswer> {
-    // The tools' id travels to main unchanged, so its report of a site wait names the same call.
-    const callId = request.callId
-    return new Promise<BrowserCallAnswer>((resolve) => {
-      this.browserCalls.set(callId, resolve)
-      this.options.send({
-        type: 'host:browser-call',
-        callId,
-        sessionId: request.sessionId,
-        tool: request.tool,
-        args: request.args,
-        projectPath: request.projectPath,
-        ...(request.allowTab ? { allowTab: request.allowTab } : {}),
-        ...(request.allowTarget ? { allowTarget: request.allowTarget } : {}),
-        ...(request.allowUpload ? { allowUpload: request.allowUpload } : {}),
-        ...(request.isolated ? { isolated: true } : {}),
-        ...(request.strictOrigins !== undefined ? { strictOrigins: request.strictOrigins } : {}),
-      })
-    })
-  }
-
-  /** A session's turn ended: the pages no running turn uses now are nobody's. */
-  private browserTurnEnded(sessionId: string): void {
-    for (const { page, target } of this.browserTurns.turnEnded(sessionId)) {
-      this.tellTurnEnded(page, target)
-    }
-  }
-
-  private tellTurnEnded(page: string, target: Exclude<BrowserTarget, { kind: 'gone' }>): void {
-    this.browserAskAnsweredPending.delete(page)
-    if (target.kind === 'main')
-      this.options.send({ type: 'host:browser-turn-ended', sessionId: page })
-    else this.hub.send([target.portId], { type: 'browser.turnEnded', sessionId: page })
-  }
-
-  /** `host:browser-handed-back`: the user handed main's page back; the thread says for how long. */
-  browserHandedBack(sessionId: string, durationMs: number): void {
-    this.sessions.controlHandedBack(sessionId, 'browser', durationMs)
-  }
-
-  /** `host:browser-ask-answered` / `browser.askSettled`: the user answered via the surface with no waiter. */
-  browserAskAnswered(sessionId: string, outcome: ControlOutcome): void {
-    this.browserAskAnsweredPending.add(sessionId)
-    this.sessions.controlAskSettled(sessionId, outcome)
-  }
-
-  /** `host:browser-bound`: main explicitly bound local browser targets for these sessions. */
-  browserBound(sessionIds: readonly string[]): void {
-    if (this.options.hasMainBrowser !== true) return
-    for (const sessionId of sessionIds) {
-      const page = this.sessions.browserSession(sessionId)
-      if (!page) continue
-      this.browserRoutes.bind(page, { kind: 'main' })
-    }
-  }
-
-  /** `host:browser-tabs`: main reported the open browser tabs for one session. */
-  browserTabsChanged(sessionId: string, tabs: SessionBrowserTab[]): void {
-    this.reportBrowserTabs(MAIN_BROWSER_SOURCE, sessionId, tabs)
-  }
-
-  /** `host:browser-tabs-sync`: main replaced every session's reported tabs (e.g. restart/close). */
-  browserTabsSynced(sessions: Record<string, SessionBrowserTab[]>): void {
-    const filtered: Record<string, SessionBrowserTab[]> = {}
-    for (const [sessionId, tabs] of Object.entries(sessions)) {
-      if (tabs.length === 0) continue
-      const page = this.sessions.browserSession(sessionId)
-      if (!page) continue
-      filtered[page] = tabs
-      this.bindBrowserRouteFromSource(page, MAIN_BROWSER_SOURCE)
-    }
-    for (const { sessionId, tabs } of this.browserTabs.syncSource(
-      MAIN_BROWSER_SOURCE,
-      filtered,
-      (id) => this.browserTabSource(id),
-    )) {
-      this.emitBrowserTabs(sessionId, tabs)
-    }
-  }
-
-  private resolveBrowserTarget(sessionId: string): BrowserTarget {
-    const page = this.sessions.browserSession(sessionId) ?? sessionId
-    return browserTarget(
-      this.sessions.browserSender(page),
-      this.hub,
-      this.options.hasMainBrowser === true,
-      this.browserRoutes.get(page),
-    )
-  }
-
-  private bindBrowserRouteFromSource(page: string, source: string): void {
-    let route: BrowserRoute | null = null
-    if (source === MAIN_BROWSER_SOURCE) {
-      if (this.options.hasMainBrowser === true) route = { kind: 'main' }
-    } else {
-      const device = this.hub.deviceOf(source)
-      if (device?.browser) route = { kind: 'device', deviceId: device.id, portId: source }
-    }
-    if (!route) return
-    this.browserRoutes.bindIfUnbound(page, route, this.hub, this.options.hasMainBrowser === true)
-  }
-
-  private browserTabSource(sessionId: string): string | null {
-    const target = this.resolveBrowserTarget(sessionId)
-    if (target.kind === 'main') return MAIN_BROWSER_SOURCE
-    if (target.kind === 'device') return target.portId
-    return null
-  }
-
-  private reportBrowserTabs(source: string, sessionId: string, tabs: SessionBrowserTab[]): void {
-    const page = this.sessions.browserSession(sessionId)
-    if (tabs.length > 0 && !page) return
-    const targetId = page ?? sessionId
-    if (tabs.length > 0 && page) {
-      this.bindBrowserRouteFromSource(page, source)
-    }
-    const next = this.browserTabs.report(source, targetId, tabs, (id) => this.browserTabSource(id))
-    if (next !== null) this.emitBrowserTabs(targetId, next)
-  }
-
-  private emitBrowserTabs(sessionId: string, tabs: SessionBrowserTab[]): void {
-    const ports = this.sessions.audience(sessionId)
-    if (ports.length > 0) this.hub.send(ports, { type: 'browser.tabs', sessionId, tabs })
-  }
-
-  /**
-   * `host:browser-waiting`: the call waits on a new origin, so its own time limit grows to that
-   * wait and the call fails `not_allowed` rather than timing out first.
-   */
-  browserWaiting(callId: number, waiting: boolean): void {
-    this.artifactService.browserWaiting(callId, waiting)
-  }
-
-  /** `host:browser-origin-ask`: main's page waits for a new origin, which the thread shows. */
-  browserOriginAsked(requestId: number, sessionId: string, origin: string): void {
-    // 外部 MCP 没有 Kettu 会话线程承载域名审批卡，立即拒绝未预授权的外部站点，避免卡死超时。
-    // A plugin has none either, and the user agreed to `browser.control` when they installed it.
-    const plugin = pluginOfCaller(sessionId) !== null
-    if (plugin || isExternalStarter(sessionId)) {
-      const decision = plugin ? 'session' : 'deny'
-      this.options.send({ type: 'host:browser-origin-decide', sessionId, requestId, decision })
-      return
-    }
-    this.sessions.browserOriginAsked(sessionId, requestId, origin)
-  }
-
-  /** `host:browser-origin-answer`: the wait ended, so the session's card takes the answer. */
-  browserOriginSettled(requestId: number, decision: BrowserOriginAnswer): void {
-    this.sessions.browserOriginSettled(requestId, decision)
-  }
-
   /** Sends an agent's device call to its parent, which hands it to the device host. */
   deviceCall(call: DeviceCall): Promise<DeviceCallAnswer> {
     if (call.kind === 'action') this.deviceTurns.add(call.sessionId)
@@ -10211,7 +9159,6 @@ export class AgentHost {
   private shareSurfaces(sessionId: string | null, content: readonly UserContent[]): void {
     for (const item of content) {
       if (item.type !== 'ref') continue
-      if (item.ref.kind === 'page') this.sharedTabs.set(item.ref.tabId, sessionId)
       if (item.ref.kind === 'device') this.sharedDevices.set(item.ref.deviceId, sessionId)
       if (item.ref.kind !== 'terminal') continue
       const terminalId = item.ref.terminalId
@@ -10381,22 +9328,7 @@ export class AgentHost {
     resolve(answer)
   }
 
-  /** `browser-result`: the answer to a call this host forwarded. */
-  browserResult(callId: number, result: unknown, problem: unknown): void {
-    const resolve = this.browserCalls.get(callId)
-    if (!resolve) return
-    this.browserCalls.delete(callId)
-    resolve(answerOf(result, problem))
-  }
-
-  /** Main is gone: every call awaiting it fails with `timeout`, as its own limit would. */
-  private failBrowserCalls(): void {
-    for (const resolve of this.browserCalls.values()) {
-      resolve({
-        error: { code: 'timeout', message: 'Main stopped before the browser answered.' },
-      })
-    }
-    this.browserCalls.clear()
+  private failPendingCalls(): void {
     for (const resolve of this.deviceCalls.values()) {
       resolve({
         error: { code: 'unavailable', message: 'Kettu stopped before the device answered.' },
@@ -10539,9 +9471,7 @@ export class AgentHost {
       ['writing workflow suggestions', () => this.workflowSuggestions.flush()],
       ['writing the agent inbox', () => this.agentInbox.flush()],
       ['writing reminders', () => this.reminders.store.flush()],
-      ['writing artifact positions', () => this.artifactPositions.flush()],
       ['writing file encodings', () => this.fileEncodings.flush()],
-      ['writing artifact files', () => this.artifactProjectFiles.flush()],
     ]
   }
 
@@ -10594,7 +9524,6 @@ export class AgentHost {
       this.pluginWorkspace.dispose()
       this.load.stop()
       this.usage.stop()
-      this.artifacts.stop()
       this.mcpDiscovery.stop()
       this.fileWatches.stop()
       for (const unsubscribe of this.gitUnsubscribe) unsubscribe()
@@ -10617,7 +9546,6 @@ export class AgentHost {
           ['stopping auto-fix', () => this.autofix.dispose()],
           ['waiting for new sessions', () => this.sessions.startsSettled()],
           ['stopping the artifact service', () => this.artifactService.stop()],
-          ['saving artifacts', () => this.artifacts.flush()],
         ],
         QUIT_LIMITS.settleMs,
         log,
@@ -10625,19 +9553,7 @@ export class AgentHost {
       this.sessions.endStarts()
       await runQuitStage(
         [
-          [
-            'closing the thread database',
-            async () => {
-              // Again, for an edit that came in while the artifact service stopped.
-              await runQuitStage(
-                [['saving the last artifact edits', () => this.artifacts.flush()]],
-                LAST_EDITS_MS,
-                log,
-              )
-              this.artifacts.canvases.dropAll()
-              await this.threads?.close()
-            },
-          ],
+          ['closing the thread database', () => this.threads?.close()],
           ['closing the usage database', () => this.usage.close()],
           ...this.stateFiles(),
         ],
@@ -10670,8 +9586,7 @@ export class AgentHost {
       this.stopStorageWatch()
       this.proxyHealth.stop()
       this.hub.closeAll()
-      this.browserRoutes.clear()
-      this.failBrowserCalls()
+      this.failPendingCalls()
       this.options.send({ type: 'host:stopped' })
     })()
     return this.stopping
@@ -10893,6 +9808,7 @@ export class AgentHost {
   private async mcpStatus(): Promise<McpStatus> {
     const service = this.artifactService
     return {
+      lite: this.profile.status(),
       servers: [
         {
           name: SERVICE_NAME,
@@ -10909,8 +9825,8 @@ export class AgentHost {
     }
   }
 
-  private handlers(): Handlers {
-    const { agents, sessions, projects, artifacts, routines, memory } = this
+  private handlers(): Omit<Handlers, RemovedHostMethod> {
+    const { agents, sessions, projects, routines } = this
     return {
       'agents.list': () => {
         void this.gateways.syncAll()
@@ -11094,7 +10010,7 @@ export class AgentHost {
       'market.undoExtensionChange': ({ sessionId, entryId }) =>
         this.undoExtension(sessionId, entryId),
       'market.mcpToolChanges': () =>
-        this.settings.marketplace.mcp.flatMap(
+        this.managedServers().flatMap(
           (server) => this.mcpToolChanges.changes(server.id, toolGuard(server)) ?? [],
         ),
       'market.mcpToolDiff': ({ serverId }, { device }) =>
@@ -11175,8 +10091,6 @@ export class AgentHost {
         this.sessions.submitGenUi(params, portId, fromDevice(device)),
       'genui.dismiss': ({ sessionId, entryId }, { device }) =>
         this.sessions.dismissGenUi(sessionId, entryId, fromDevice(device)),
-      'genui.promote': ({ sessionId, entryId, state }) =>
-        this.promoteGenUi(sessionId, entryId, state),
       'decisions.answer': (params, { portId, device }) =>
         this.sessions.answerDecision(params, portId, fromDevice(device)),
       'decisions.undo': ({ sessionId, entryId }, { portId, device }) =>
@@ -11658,15 +10572,7 @@ export class AgentHost {
       'sessions.outputs': ({ sessionId }) => sessions.outputs(sessionId),
       'sessions.outlineTitles': ({ sessionId }) => sessions.outlineTitles(sessionId),
       'sessions.translateThought': (params) => this.translateThought(params),
-      'sessions.watch': ({ sessionId }, { portId }) => {
-        sessions.watch(sessionId, portId)
-        const page = sessions.browserSession(sessionId)
-        if (page) {
-          const tabs = this.browserTabs.list(page, this.browserTabSource(page))
-          if (tabs.length > 0)
-            this.hub.send([portId], { type: 'browser.tabs', sessionId: page, tabs })
-        }
-      },
+      'sessions.watch': ({ sessionId }, { portId }) => sessions.watch(sessionId, portId),
       'sessions.unwatch': ({ sessionId }, { portId }) => sessions.unwatch(sessionId, portId),
       'sessions.show': ({ sessionIds, focused, opened, reminders }, { portId, device }) => {
         this.reminders.shown(opened ?? sessionIds, device?.id ?? null, reminders)
@@ -11992,9 +10898,7 @@ export class AgentHost {
             : undefined
         sessions.dropUnreadMark(sessionId)
         return this.userSends.run(sessionId, () => {
-          if (commentBatch && artifacts.isCommentBatchStopped(commentBatch.batchId)) {
-            return Promise.resolve({ itemId: null })
-          }
+          if (commentBatch) throw new HostError('unavailable', 'Artifact comments are unavailable.')
           return sessions.queue(
             sessionId,
             content,
@@ -12284,13 +11188,6 @@ export class AgentHost {
       'bots.spaceList': ({ botId }) => this.bots.listSpace(botId),
       'bots.spaceAdd': ({ botId, name, bytes }) =>
         this.bots.addToSpace(botId, name, new Uint8Array(bytes)),
-      'bots.memoryProposals': ({ botId }) => this.bots.listMemoryProposals(botId),
-      'bots.answerMemoryProposal': ({ botId, sessionId, entryId, decision }, { device }) =>
-        this.bots.answerMemoryProposal(botId, sessionId, entryId, () =>
-          memoryCall(() =>
-            this.sessions.answerMemory(sessionId, entryId, decision, fromDevice(device)),
-          ),
-        ),
       'plugins.list': async () => ({ plugins: await this.plugins.list() }),
       'plugins.inspect': ({ source }) => this.plugins.inspect(source),
       'plugins.install': async ({ token, acceptRecall, required }) => {
@@ -12306,19 +11203,6 @@ export class AgentHost {
       'plugins.restore': async ({ pluginId }) => {
         const plugin = await this.plugins.restore(pluginId)
         await this.pluginScripts.whenReady()
-        const routing = this.heldRouting.get(pluginId)
-        this.heldRouting.delete(pluginId)
-        if (routing) {
-          await this.memory
-            .restoreProviders(routing.after, routing.before)
-            .catch((error: unknown) =>
-              writeLog(
-                'warn',
-                'memory',
-                `Could not put back memory routing for ${pluginId}: ${(error as Error).message}`,
-              ),
-            )
-        }
         return plugin
       },
       ...this.pluginNative.handlers,
@@ -12349,17 +11233,7 @@ export class AgentHost {
         this.pluginRefs.card(pluginId, link, url, locale),
       'links.preview': ({ url }) => this.webPreviews.preview(url),
       'plugins.resources': async ({ kind }) => ({ items: await this.plugins.resources(kind) }),
-      'plugins.templates': async () => ({
-        templates: (await this.pluginTemplates.list()).map((template) => ({
-          id: template.id,
-          pluginId: template.pluginId,
-          name: template.id.slice(template.id.indexOf(':') + 1),
-          title: template.title,
-          summary: template.summary,
-          type: template.type,
-          files: template.files.map((file) => file.path),
-        })),
-      }),
+      'plugins.templates': () => ({ templates: [] }),
       'plugins.logs': ({ pluginId }) => ({
         logs: this.pluginHost.logs(pluginId),
         limit: PLUGIN_LOG_BUFFER_LIMIT,
@@ -12783,253 +11657,8 @@ export class AgentHost {
       'usage.clearRecord': () => this.usage.clearRecord(),
       'usage.externalQuotas': () => this.externalQuotas.snapshot(),
       'usage.refreshExternalQuotas': (params) => this.externalQuotas.refresh(params ?? undefined),
-      'artifacts.list': async ({ deleted, types }, { device }) => {
-        const [list, synced, office] = await Promise.all([
-          artifacts.list({ deleted: deleted ?? false }),
-          this.artifactProjectFiles.all(),
-          this.artifactProjectFiles.allOffice(),
-        ])
-        return list.map((artifact) => ({
-          ...forCaller(artifact, device, types),
-          scratch: this.scratch.contains(artifact.project),
-          projectFile: synced.get(artifact.id) ?? null,
-          officeFile: office.get(artifact.id) ?? null,
-        }))
-      },
-      'artifacts.hidden': () => artifacts.hiddenIds(),
-      'artifacts.read': async ({ id, version, types }, { device }) => {
-        const [read, strict] = await Promise.all([
-          artifacts.read(id, version === undefined ? {} : { version }),
-          artifacts.isStrict(id),
-        ])
-        return {
-          title: read.artifact.title,
-          version: read.version.version,
-          // A typed artifact's page is its type's viewer, which has no text of its own, and a
-          // canvas document need not have an entry page.
-          html:
-            read.type || !read.files.some((f) => f.path === ARTIFACT_ENTRY)
-              ? ''
-              : await artifacts.entryText(read),
-          type: forCaller(read, device, types).type,
-          strict,
-          seen: read.artifact.seen,
-          files: read.files.map((file) => ({
-            path: file.path,
-            size: file.size,
-            type: artifactFileType(file.path),
-            hash: file.hash,
-          })),
-        }
-      },
-      'artifacts.file': async ({ id, version, path }) => {
-        const found = await artifacts.read(id, { version })
-        const file = found.files.find((f) => f.path === path)
-        if (!file) throw new HostError('not_found', t('hostError.noArtifactFile', { path }))
-        return {
-          type: artifactFileType(path),
-          bytes: toArrayBuffer(await artifacts.bytes(found, file)),
-        }
-      },
-      'artifacts.content': async ({ id, version }, { device }) => {
-        // A window has main's protocol; only a device's remote host serves the files from disk.
-        if (!device) {
-          throw new HostError('forbidden', 'Only a paired device may call "artifacts.content"')
-        }
-        return artifacts.content(id, version)
-      },
-      'artifacts.versions': async ({ id }) => (await artifacts.versions(id)).map(versionSummary),
-      'artifacts.changes': async ({ id, from, to, types }, { device }) => ({
-        changes: changesFor(await artifacts.changes(id, from, to), device, types),
-      }),
-      'artifacts.rename': ({ id, title }) => artifacts.rename(id, title),
-      'artifacts.saveToProject': async ({ id, version, path: file, sync, replace }) => ({
-        path: await this.artifactProjectFiles.save({ id, version, file, sync, replace }),
-      }),
-      'artifacts.stopSync': async ({ id }) => {
-        await artifacts.reaches(id)
-        await this.artifactProjectFiles.stop(id)
-      },
-      'artifacts.openOfficeFile': ({ projectPath, path: file, sync }) =>
-        this.openOfficeFile(projectPath, file, sync),
-      'artifacts.officeSummary': ({ projectPath, path: file }) =>
-        this.officeFileSummary(projectPath, file),
-      'artifacts.saveBack': async ({ id, version, sync, ask, replace }) => {
-        await artifacts.reaches(id)
-        return {
-          path: await this.artifactProjectFiles.saveBack({
-            id,
-            version,
-            ...(sync !== undefined && { sync }),
-            ...(ask !== undefined && { ask }),
-            ...(replace !== undefined && { replace }),
-          }),
-        }
-      },
-      'artifacts.delete': async ({ id, permanently }) => {
-        if (permanently) await artifacts.erase(id)
-        else await artifacts.delete(id)
-      },
-      'artifacts.undelete': ({ id }) => artifacts.undelete(id),
-      'artifacts.restoreVersion': ({ id, version, baseVersion }) =>
-        artifacts.restore({ id, version, baseVersion, author: null }),
-      'artifacts.watch': async ({ id }, { portId }) => {
-        await artifacts.watch(id, portId)
-        // Opening a typed artifact moves its content to a newer format, as a new version.
-        void upgradeContent(artifacts, this.artifactTypes, id, (level, message) =>
-          this.diagnostics.log(level, message),
-        ).catch(() => {})
-      },
-      'artifacts.export': async ({ id, version, format, sheet, results, diagrams }) => {
-        const found = await artifacts.read(id, { version })
-        try {
-          const files = await exportVersion(artifacts, found, format, sheet, results, diagrams)
-          return {
-            title: found.artifact.title,
-            files: files.map((file) => ({ path: file.path, bytes: toArrayBuffer(file.bytes) })),
-          }
-        } catch (error) {
-          if (error instanceof ExportError) throw invalidParams(error.message)
-          throw error
-        }
-      },
-      'artifacts.embeddedDiagrams': async ({ id, version }) => {
-        const found = await artifacts.get(id, version === undefined ? {} : { version })
-        return resolveEmbeddedDiagrams(artifacts, found)
-      },
-      'artifacts.createDiagram': ({ fromId, title, starter, locale }) =>
-        createDiagramArtifact(artifacts, fromId, title, starter, locale),
-      'artifacts.unwatch': ({ id }, { portId }) => artifacts.unwatch(id, portId),
-      'artifacts.comments': ({ id }) => artifacts.threads(id),
-      'artifacts.comment': ({ id, anchor, body }) =>
-        artifacts.addThread(id, { anchor, body, author: { person: OWNER, session: null } }),
-      'artifacts.reply': ({ id, threadId, body }) =>
-        artifacts.reply(id, threadId, { body, author: { person: OWNER, session: null } }),
-      'artifacts.resolve': ({ id, threadId, resolved }) =>
-        artifacts.resolve(id, threadId, resolved),
-      'artifacts.deleteComment': ({ id, threadId }) => artifacts.deleteThread(id, threadId),
-      'artifacts.deleteCommentMessage': ({ id, threadId, commentN }) =>
-        artifacts.deleteComment(id, threadId, commentN),
-      'artifacts.repin': ({ id, threadId, anchor }) => artifacts.repin(id, threadId, anchor),
-      'artifacts.markSent': ({ id, threadIds, sessionId, sentComments }) =>
-        artifacts.markSent(id, threadIds, sessionId, sentComments),
-      'artifacts.commentBatches': ({ id }) => artifacts.commentBatches(id),
-      'artifacts.startCommentBatch': (params) => artifacts.startCommentBatch(params),
-      'artifacts.stopCommentBatch': ({ id, batchId }) => artifacts.stopCommentBatch(id, batchId),
-      'artifacts.reconcileCommentBatch': ({ id, batchId, requestId }) =>
-        artifacts.reconcileCommentBatch(id, batchId, requestId),
-      'artifacts.dismissCommentBatch': ({ id, batchId }) =>
-        artifacts.dismissCommentBatch(id, batchId),
-      'artifacts.editCommentMessage': ({ id, threadId, commentN, body }) =>
-        artifacts.editComment(id, threadId, commentN, body),
-      'artifacts.editElement': ({ style, text, ...edit }) =>
-        artifacts.editElement({ ...edit, change: { style, text } }),
-      'artifacts.view': ({ id, page }, { portId }) => artifacts.view(id, portId, page),
-      'artifacts.seen': async ({ id, version }) => ({ seen: await artifacts.see(id, version) }),
-      'artifacts.position': async ({ id }, { portId }) => {
-        await artifacts.reaches(id)
-        return this.artifactPositions.get(this.hub.deviceOf(portId)?.id ?? LOCAL_DEVICE, id)
-      },
-      'artifacts.keepPosition': async ({ id, position }, { portId }) => {
-        await artifacts.reaches(id)
-        await this.artifactPositions.keep(
-          this.hub.deviceOf(portId)?.id ?? LOCAL_DEVICE,
-          id,
-          position,
-        )
-      },
-      'artifacts.setParams': (params) => artifacts.setParams(params),
-      ...unsavedHandlers(artifacts, this.artifactTypes),
-      'artifacts.runtime': ({ artifactId, message, stream }, { portId, device }) => {
-        // A window's frames reach the runtime through main; only a device's remote host relays.
-        if (!device) {
-          throw new HostError('forbidden', 'Only a paired device may call "artifacts.runtime"')
-        }
-        return this.runtimeRequests.fromPort(portId, artifactId, message, stream, (answer) => {
-          if (stream !== undefined) {
-            this.hub.send([portId], { type: 'artifacts.runtime', stream, answer })
-          }
-        })
-      },
-      'artifacts.consent': ({ requestId, allow }, { portId }) =>
-        this.consents.answer(requestId, allow, portId),
-      'artifacts.consents': () => this.consents.list(),
-      'artifacts.revokeConsent': ({ id }) => this.consents.revoke(id),
-      'browser.answer': ({ callId, answer }, ctx) => {
-        browserApp(ctx)
-        if (!this.deviceBrowser.answer(ctx.portId, callId, answer)) {
-          throw new HostError('not_found', 'This port was sent no such browser call')
-        }
-      },
-      'browser.waiting': ({ callId, waiting }, ctx) => {
-        browserApp(ctx)
-        if (this.deviceBrowser.owns(ctx.portId, callId)) {
-          this.artifactService.browserWaiting(callId, waiting)
-        }
-      },
-      'browser.origin': ({ sessionId, requestId, origin }, ctx) => {
-        browserApp(ctx)
-        // Only the app the session's calls go to asks for its page.
-        const page = sessions.browserSession(sessionId) ?? sessionId
-        const target = this.browserTurns.targetOf(page) ?? this.resolveBrowserTarget(page)
-        if (target.kind !== 'device' || target.portId !== ctx.portId) {
-          throw new HostError('forbidden', 'This port does not drive the session’s browser')
-        }
-        sessions.browserOriginAsked(sessionId, requestId, origin, ctx.portId)
-      },
-      'browser.originSettled': ({ requestId, decision }, ctx) => {
-        browserApp(ctx)
-        sessions.browserOriginSettled(requestId, decision, ctx.portId, fromDevice(ctx.device))
-      },
-      'browser.handedBack': ({ sessionId, durationMs }, ctx) => {
-        browserApp(ctx)
-        const target = this.browserTurns.targetOf(sessionId)
-        if (target?.kind !== 'device' || target.portId !== ctx.portId) {
-          throw new HostError('forbidden', 'This port does not drive the session’s browser')
-        }
-        sessions.controlHandedBack(sessionId, 'browser', durationMs)
-      },
-      'browser.askSettled': ({ sessionId, outcome }, ctx) => {
-        browserApp(ctx)
-        const target = this.browserTurns.targetOf(sessionId)
-        if (target?.kind !== 'device' || target.portId !== ctx.portId) {
-          throw new HostError('forbidden', 'This port does not drive the session’s browser')
-        }
-        this.browserAskAnswered(sessionId, outcome)
-      },
-      'browser.tabs': ({ sessionId }) => {
-        const page = sessions.browserSession(sessionId)
-        return {
-          tabs: page ? this.browserTabs.list(page, this.browserTabSource(page)) : [],
-        }
-      },
-      'browser.reportTabs': ({ sessionId, tabs }, ctx) => {
-        browserApp(ctx)
-        this.reportBrowserTabs(ctx.portId, sessionId, tabs)
-      },
-      'browser.bind': ({ sessionId }, ctx) => {
-        browserApp(ctx)
-        const page = sessions.browserSession(sessionId)
-        if (!page || !ctx.device?.browser) return
-        this.browserRoutes.bind(page, {
-          kind: 'device',
-          deviceId: ctx.device.id,
-          portId: ctx.portId,
-        })
-      },
-      // 允许在普通会话与 Bot 工作会话中回应控制步骤交接，避免 bot_work 触发浏览器人工登录时被误拦。
       'control.answerAsk': ({ sessionId, entryId, outcome }, { device }) => {
         sessions.answerControlAsk(sessionId, entryId, outcome, fromDevice(device))
-        if ((this.browserAsksInFlight.get(sessionId) ?? 0) === 0) {
-          this.browserAskAnsweredPending.add(sessionId)
-        }
-        const page = sessions.browserSession(sessionId) ?? sessionId
-        const target = this.browserTurns.targetOf(page) ?? this.resolveBrowserTarget(page)
-        if (target.kind === 'main') {
-          this.options.send({ type: 'host:browser-ask-answer', sessionId, outcome })
-        } else if (target.kind === 'device') {
-          this.hub.send([target.portId], { type: 'browser.askAnswered', sessionId, outcome })
-        }
       },
       'computer.answerApp': ({ sessionId, entryId, decision }, { device }) => {
         const requestId = sessions.answerComputerApp(
@@ -13068,12 +11697,6 @@ export class AgentHost {
       },
       'sessions.answerReport': ({ sessionId, entryId, outcome }, { device }) =>
         sessions.answerReport(sessionId, entryId, outcome, fromDevice(device)),
-      'sessions.answerMemory': async ({ sessionId, entryId, decision }, { device }) => {
-        await memoryCall(() =>
-          sessions.answerMemory(sessionId, entryId, decision, fromDevice(device)),
-        )
-        this.bots.dropMemoryProposal(sessionId, entryId)
-      },
       'sessions.answerBotTargetAccess': (
         {
           sessionId,
@@ -13098,10 +11721,6 @@ export class AgentHost {
           registerProject,
           unregisterProject,
         ),
-      'sessions.undoMemory': ({ sessionId, entryId }) => {
-        sessions.assertUserWritable(sessionId)
-        return memoryCall(() => sessions.undoMemory(sessionId, entryId))
-      },
       'sessions.answerBotSshAccess': ({ sessionId, entryId, decision, level }, { device }) =>
         sessions.answerBotSshAccess(sessionId, entryId, decision, level, fromDevice(device)),
       'sessions.answerSshAccess': ({ sessionId, entryId, decision, durationMinutes }, { device }) =>
@@ -13182,52 +11801,6 @@ export class AgentHost {
       'ssh.listKeyFiles': async () => (await import('./ssh/local-keys')).listLocalSshKeyFiles(),
       'ssh.listAgentKeys': async (params) =>
         (await import('./ssh/local-keys')).listSshAgentKeys(params),
-      'memory.overview': () => memoryCall(() => memory.overview()),
-      'memory.list': ({ scope, query, offset, limit }) =>
-        memoryCall(() => memory.list(scope, { query, offset, limit })),
-      'memory.query': ({ scope, query, offset, limit }) =>
-        memoryCall(() => memory.listPage(scope, { query, offset, limit })),
-      'memory.get': ({ scope, id }) => memoryCall(() => memory.get(scope, id)),
-      'memory.save': ({ scope, id, draft }) =>
-        memoryCall(async () => (await memory.save(scope, id, draft, BY_USER)).entry),
-      'memory.remove': ({ scope, id }) =>
-        memoryCall(async () => {
-          await memory.remove(scope, id, BY_USER)
-        }),
-      'memory.undo': ({ undo }) => memoryCall(() => memory.undo(undo)),
-      'memory.moveToGlobal': ({ project, id }) =>
-        memoryCall(() => memory.moveToGlobal(project, id)),
-      'memory.setEnabled': ({ enabled }) =>
-        memoryCall(async () => {
-          const was = memory.enabled
-          await memory.setEnabled(enabled)
-          if (memory.enabled !== was) {
-            sessions.memorySwitched()
-            this.bots.markAllBotContextsDirty()
-            void this.artifactService.notifyMemoryConfigChanged()
-            void this.ownSkillsChanged()
-          }
-        }),
-      'memory.setBotEnabled': ({ enabled }) =>
-        memoryCall(async () => {
-          const was = memory.botEnabled
-          await memory.setBotEnabled(enabled)
-          if (memory.botEnabled !== was) {
-            sessions.memorySwitched()
-            this.bots.markAllBotContextsDirty()
-            void this.artifactService.notifyMemoryConfigChanged()
-            void this.ownSkillsChanged()
-          }
-        }),
-      'memory.setProviders': (providers) =>
-        memoryCall(async () => {
-          const updated = await memory.setProviders(providers)
-          this.hub.broadcast({ type: 'plugins.changed' })
-          return updated
-        }),
-      'memory.backendStatus': ({ backendId }) => memoryCall(() => memory.backendStatus(backendId)),
-      'memory.importScan': () => memoryCall(() => memory.importScan()),
-      'memory.import': ({ sources, global }) => memoryCall(() => memory.import(sources, global)),
       'computer.stop': async ({ sessionId }) => {
         sessions.assertUserWritable(sessionId)
         this.computer?.stop(sessionId)
@@ -13375,19 +11948,6 @@ export class AgentHost {
           portId,
         })
         return { sent }
-      },
-      'browser.answerOrigin': ({ sessionId, entryId, decision }, { device }) => {
-        const { owner, requestId } = sessions.answerOrigin(
-          sessionId,
-          entryId,
-          decision,
-          fromDevice(device),
-        )
-        if (owner === '') {
-          this.options.send({ type: 'host:browser-origin-decide', sessionId, requestId, decision })
-        } else {
-          this.hub.send([owner], { type: 'browser.originDecided', sessionId, requestId, decision })
-        }
       },
       'devices.answerAccess': ({ sessionId, entryId, decision }, { device }) => {
         sessions.answerDeviceAccess(sessionId, entryId, decision, fromDevice(device))

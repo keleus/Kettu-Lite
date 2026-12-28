@@ -165,6 +165,30 @@ describe("a server the agent's own configuration has too (#10855)", () => {
     expect(of('pi', { ownMcp }).copies).toEqual(['docs: docs, alias'])
   })
 
+  it('suppresses restricted native copies when their replacement is a gateway alias', () => {
+    const server = { ...remote('docs'), toolsOff: ['write'] }
+    const own = [same('docs'), same('alias', 'docs'), same('other')]
+    const route = (agent: AgentId) => {
+      const replaced: string[] = []
+      const result = give(agent, [server], {
+        router: { ...router, gate: () => {} },
+        gateway: 'all',
+        own,
+        gatewayReplaces: (names) => replaced.push(...names),
+      })
+      return { ...result, replaced: replaced.sort() }
+    }
+    for (const agent of ['codex', 'claude-code', 'pi'] as const) {
+      expect(route(agent)).toMatchObject({ list: [], replaced: ['alias', 'docs'], copies: [] })
+    }
+    // Gemini must still receive a top-level server to override its native entry.
+    expect(route('gemini')).toMatchObject({
+      list: [['docs', 'alias']],
+      replaced: [],
+      copies: ['docs: alias'],
+    })
+  })
+
   it('stays beside another server of the same name', () => {
     for (const agentId of [...agents, 'cursor'] as AgentId[]) {
       const { list } = give(agentId, [remote('docs')], { own: [same('docs', 'other')] })
@@ -176,4 +200,38 @@ describe("a server the agent's own configuration has too (#10855)", () => {
     ])
     expect(give('pi', [remote('docs')], { reservedNames: ['docs'] }).list).toEqual([['docs-kettu']])
   })
+})
+
+it('routes small and large servers behind one entry while keeping disabled and unassigned servers out', () => {
+  const ids: string[] = []
+  const names: (string | undefined)[] = []
+  const retained = libraryServers(
+    [
+      remote('docs'),
+      { ...remote('docs'), id: 'project:docs' },
+      remote('kettu'),
+      { ...remote('hidden'), on: false },
+      { ...remote('unassigned'), agents: [] },
+    ],
+    new Map(),
+    'pi',
+    ALL_TRANSPORTS,
+    {
+      platform: 'linux',
+      taken: ['kettu'],
+      router: {
+        ...router,
+        gate: (granted, aliases) => {
+          ids.push(...granted)
+          names.push(...granted.map((id) => aliases?.get(id)))
+        },
+      },
+      gateway: 'all',
+    },
+  )
+  expect(retained).toEqual([])
+  expect(ids).toEqual(['manual:docs', 'project:docs', 'manual:kettu'])
+  expect(new Set(names).size).toBe(3)
+  expect(names).not.toContain('kettu')
+  expect(names).not.toContain(undefined)
 })

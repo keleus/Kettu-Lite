@@ -62,14 +62,10 @@ import { useSessionsStore } from '@renderer/stores/sessions'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { useDevicesStore } from '@renderer/stores/devices'
-import {
-  ensureSessionBrowserTabs,
-  useSessionBrowserTabsStore,
-} from '@renderer/stores/session-browser-tabs'
+import { useSessionBrowserTabsStore } from '@renderer/stores/session-browser-tabs'
 import { useTerminalsStore } from '@renderer/stores/terminals'
 import { revealSurface } from '@renderer/features/shell/open-surfaces'
 import { useThreadsStore } from '@renderer/stores/threads'
-import { artifactListShown, useArtifactsStore } from '@renderer/stores/artifacts'
 import { hasSessionSidePanel, openBot, openSession } from '@renderer/stores/view'
 import { openViewer } from '@renderer/stores/viewer'
 import { useLevelName } from '@renderer/features/session/composer/level-name'
@@ -196,17 +192,7 @@ export function UserContentView({
   const unplacedSessions: SessionMentionRef[] = restoredSessions?.unplaced ?? []
   const mentionedHosts: HostMentionRef[] = parsedHosts?.hosts ?? []
   const mentionedModels: ModelMentionRef[] = parsedModels?.models ?? []
-  const hasAttachedArtifacts = attachedArtifacts.length > 0
-  const hiddenArtifacts = useArtifactsStore((s) => (hasAttachedArtifacts ? s.hidden : undefined))
-  useEffect(() => {
-    if (!hasAttachedArtifacts) return
-    artifactListShown(true)
-    return () => artifactListShown(false)
-  }, [hasAttachedArtifacts])
-  const visibleArtifacts =
-    hasAttachedArtifacts && hiddenArtifacts
-      ? attachedArtifacts.filter((artifact) => !hiddenArtifacts.has(artifact.id))
-      : attachedArtifacts
+  const visibleArtifacts = attachedArtifacts
   // A command of Kettu's is no name the session's agent lists, but its text starts with it.
   const ran = content.some((c) => c.type === 'text' && c.command)
   const command = ran ? (/^\/(\S+)/.exec(text)?.[1] ?? null) : null
@@ -453,13 +439,9 @@ function useSentResolver(
         : [],
     [botsById],
   )
-  const hasPageRefs = surfaces.page.length > 0
   useEffect(() => {
     if (projectPath && mentions) ensureFiles(projectPath)
   }, [projectPath, mentions])
-  useEffect(() => {
-    if (sessionId && hasPageRefs) ensureSessionBrowserTabs(sessionId)
-  }, [sessionId, hasPageRefs])
   return useMemo(() => {
     if (!mentions) return NOOP_RESOLVER
     const resolve = mentionResolver(

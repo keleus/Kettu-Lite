@@ -24,7 +24,7 @@ describe('PlanTools duplicate-plan detection (#11245)', () => {
     const first = tools.call(CALLER, PLAN_TOOL, input)
     expect(first.isError).toBeUndefined()
     expect((first.content[0] as { text: string }).text).toContain('Plan saved:')
-    expect((first.content[0] as { text: string }).text).toContain(`call ${PLAN_TOOL}`)
+    expect((first.content[0] as { text: string }).text).not.toContain(`call ${PLAN_TOOL}`)
     expect(first.structuredContent).toEqual({ done: 0, total: 2, next: 'Inspect logs' })
 
     // Repeating the exact same plan (or whitespace-equivalent content) returns a concise no-nudge reply.
@@ -36,9 +36,7 @@ describe('PlanTools duplicate-plan detection (#11245)', () => {
     })
     expect(duplicate.isError).toBeUndefined()
     const dupText = (duplicate.content[0] as { text: string }).text
-    expect(dupText).toBe(
-      'Plan unchanged: 0 of 2 steps done. Next: Inspect logs. Proceed with the task.',
-    )
+    expect(dupText).toBe('Plan unchanged: 0 of 2 steps done. Next: Inspect logs.')
     expect(dupText).not.toContain(PLAN_TOOL)
     expect(duplicate.structuredContent).toEqual({ done: 0, total: 2, next: 'Inspect logs' })
 

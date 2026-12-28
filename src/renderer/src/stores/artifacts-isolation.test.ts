@@ -79,10 +79,18 @@ describe('renderer artifact account isolation state', () => {
   })
 
   it('distinguishes hidden (other-account) artifacts from erased ones and updates view/history/drafts on switch', () => {
-    // Under A: open A's viewer, side tab, viewer state, and attach both A and Local to a draft.
+    // New navigation cannot reopen a legacy artifact. Seed an older view for the isolation check.
     openArtifact(ART_A)
     openArtifactTab('s1', ART_A)
     openArtifactTab('s1', ART_LOCAL)
+    expect(useViewStore.getState().main).toEqual({ kind: 'artifacts' })
+    expect(useViewStore.getState().sideDocs).toEqual({})
+    useViewStore.setState({
+      main: { kind: 'artifact', id: ART_A, back: { kind: 'artifacts' } },
+      sideDocs: {
+        s1: [ART_A, ART_LOCAL].map((id) => ({ kind: 'artifact' as const, id, preview: false })),
+      },
+    })
     setViewerState(ART_A, { mode: 'edit' })
     setViewerState(ART_LOCAL, { mode: 'comment' })
     saveArtifactScroll(

@@ -252,7 +252,6 @@ import {
   type GreetingPeriod,
 } from './new-session/greeting'
 import { pickupSessions, pickupState } from './new-session/picker'
-import { RecentArtifacts } from './new-session/recent-artifacts'
 import { AgentGuide } from './new-session/agent-guide'
 import { FailedAgentsLine } from './new-session/failed-agents-line'
 import { useGuideStatuses } from './new-session/guide-statuses'
@@ -346,7 +345,7 @@ const StarLineSlot = memo(function StarLineSlot({
 /**
  * The New session screen, on affectUI's start screen: a greeting, then the Chat Composer with the
  * permission mode, model and Send over the text and the project, the agent and the branch on its
- * tray, then the list the user chose: sessions to pick up, the latest artifacts or nothing. The
+ * tray, then the list the user chose: sessions to pick up or nothing. The
  * session is created on the first send, which also sends the message; opened for a sub-session,
  * under its parent, in the parent's project.
  */
@@ -2756,7 +2755,6 @@ function BranchLabel({ projectPath }: { projectPath: string }) {
 function StartList({ hidden }: { hidden: boolean }) {
   const list = useSettingsStore((s) => s.settings.general.newSessionList)
   if (list === 'sessions') return <PickUp hidden={hidden} />
-  if (list === 'artifacts') return <RecentArtifacts hidden={hidden} />
   return null
 }
 

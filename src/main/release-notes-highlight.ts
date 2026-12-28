@@ -15,9 +15,14 @@ import {
 } from '@shared/updates'
 import { createLogger, describeError, type Logger } from './log'
 import { readBody } from './read-body'
-import { releaseFileUrl, type UpdateSource } from './update-sources'
+import {
+  GITHUB_SOURCE,
+  isLiteReleaseRequest,
+  releaseFileUrl,
+  type UpdateSource,
+} from './update-sources'
 
-export const RELEASE_HIGHLIGHT_CACHE_DIR = 'release-notes-highlights'
+export const RELEASE_HIGHLIGHT_CACHE_DIR = 'lite-release-notes-highlights'
 /** Upper bound for a single 2x cropped feature screenshot (2 MiB). */
 export const RELEASE_HIGHLIGHT_MAX_BYTES = 2 * 1024 * 1024
 export const RELEASE_HIGHLIGHT_CACHE_LIMIT = 40
@@ -328,6 +333,8 @@ export class ReleaseNotesHighlightLoader {
       if (hop >= RELEASE_HIGHLIGHT_MAX_REDIRECTS || !location) return null
       const nextUrl = resolveSafeRedirect(currentUrl, location)
       if (!nextUrl || visited.has(nextUrl)) return null
+      if (initialUrl.startsWith(`${GITHUB_SOURCE.url}/`) && !isLiteReleaseRequest(nextUrl))
+        return null
       visited.add(nextUrl)
       currentUrl = nextUrl
     }

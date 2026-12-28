@@ -3,13 +3,14 @@ import {
   isPrereleaseVersion,
   normalizeReleaseVersion,
   releaseUrl,
+  RELEASES_URL,
   type ReleaseNotes,
 } from '@shared/updates'
 import { readJsonFile, writeFileAtomic } from './json-file'
 import { createLogger, describeError, type Logger } from './log'
 import { isUnread, noteUnread } from './unread-files'
 
-export const RELEASE_NOTES_CACHE_FILE = 'release-notes-cache.json'
+export const RELEASE_NOTES_CACHE_FILE = 'lite-release-notes-cache.json'
 export const RELEASE_NOTES_CACHE_LIMIT = 40
 export const RELEASE_NOTES_MAX_BYTES = 512 * 1024
 
@@ -51,7 +52,7 @@ export function safeReleaseHtmlUrl(value: unknown, version: string): string {
     parsed.hostname !== 'github.com' ||
     parsed.username ||
     parsed.password ||
-    !parsed.pathname.startsWith('/KettuAI/Kettu/releases/')
+    !parsed.href.startsWith(`${RELEASES_URL}/`)
   ) {
     return releaseUrl(version)
   }

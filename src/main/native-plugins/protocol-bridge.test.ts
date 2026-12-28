@@ -98,7 +98,7 @@ function bridgeEntry(
     sha256: sha256Hex(bytes),
     urls: {
       mirror: `https://download.kettu.sh/download/v${APP_VERSION}/${asset}`,
-      github: `https://github.com/KettuAI/Kettu/releases/download/v${APP_VERSION}/${asset}`,
+      github: `https://github.com/keleus/Kettu-Lite/releases/download/v${APP_VERSION}/${asset}`,
     },
     minProtocolVersion: 1,
     maxProtocolVersion: 1,
@@ -180,6 +180,11 @@ describe('protocol bridge install', () => {
     expect(binary).toContain(join(PROTOCOL_BRIDGE_PLUGIN_ID, PROTOCOL_BRIDGE_VERSION))
     expect(progress.at(-1)).toBe(100)
     expect(requested.filter((url) => url.endsWith(X64_ASSET))).toHaveLength(1)
+    expect(
+      requested.every((url) =>
+        url.startsWith(`https://github.com/keleus/Kettu-Lite/releases/download/v${APP_VERSION}/`),
+      ),
+    ).toBe(true)
     expect(requested.some((url) => url.endsWith(ARM64_ASSET))).toBe(false)
 
     // Installed at the pinned version: asked again, nothing is requested.
@@ -408,7 +413,7 @@ describe('release manifest with a build per target', () => {
       expect(entry.headless).toBe(true)
       expect(entry.sha256).toBe(sha256Hex(bytes))
       expect(entry.urls.github).toBe(
-        `https://github.com/KettuAI/Kettu/releases/download/v${APP_VERSION}/${protocolBridgeAssetName(PROTOCOL_BRIDGE_VERSION, platform!, arch!)}`,
+        `https://github.com/keleus/Kettu-Lite/releases/download/v${APP_VERSION}/${protocolBridgeAssetName(PROTOCOL_BRIDGE_VERSION, platform!, arch!)}`,
       )
       expect(verifyEntryBinarySignature(entry.binaryName, bytes, entry.signature!, [raw])).toBe(
         true,

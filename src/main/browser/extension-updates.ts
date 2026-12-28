@@ -24,10 +24,11 @@ import {
   type BrowserExtensionReleaseInfo,
   type BrowserExtensionUpdateStatus,
 } from '@shared/browser-extension-updates'
+import { COMPONENT_DOWNLOADS_URL } from '@shared/kettu-hosts'
 import { isOnboardingModeSelected, type SettingsFile } from '@shared/settings'
 import type { AppStateStore } from '../app-state'
 import { readBody } from '../read-body'
-import { DOWNLOADS_URL, updaterUserAgent } from '../update-sources'
+import { updaterUserAgent } from '../update-sources'
 
 const DEFAULT_FIRST_CHECK_MS = 30_000
 const DEFAULT_CHECK_INTERVAL_MS = 60 * 60 * 1000
@@ -59,7 +60,7 @@ export interface BrowserExtensionUpdaterDeps {
   onChanged: (status: BrowserExtensionUpdateStatus) => void
   /** Structured logger callback. */
   log: (level: 'info' | 'warn' | 'error', message: string) => void
-  /** Optional mirror base URL override (defaults to `DOWNLOADS_URL`). */
+  /** Optional mirror base URL override (defaults to `COMPONENT_DOWNLOADS_URL`). */
   mirrorBaseUrl?: string
   /** Optional GitHub Releases latest API URL override. */
   githubLatestUrl?: string
@@ -145,7 +146,7 @@ export class BrowserExtensionUpdater {
   private stopped = false
 
   constructor(private readonly deps: BrowserExtensionUpdaterDeps) {
-    this.mirrorBaseUrl = (deps.mirrorBaseUrl ?? DOWNLOADS_URL).replace(/\/+$/, '')
+    this.mirrorBaseUrl = (deps.mirrorBaseUrl ?? COMPONENT_DOWNLOADS_URL).replace(/\/+$/, '')
     this.githubLatestUrl = deps.githubLatestUrl ?? BROWSER_EXTENSION_GITHUB_LATEST_API_URL
     this.now = deps.now ?? (() => Date.now())
     this.firstCheckMs = deps.firstCheckMs ?? DEFAULT_FIRST_CHECK_MS
@@ -276,7 +277,7 @@ export class BrowserExtensionUpdater {
   /**
    * Checks for the latest browser extension release.
    * Respects `updates.source` and Local Mode (`cloud.enabled`):
-   * - `auto` + cloud enabled: mirror `<DOWNLOADS_URL>/browser-extension/latest.json` first,
+   * - `auto` + cloud enabled: mirror `<COMPONENT_DOWNLOADS_URL>/browser-extension/latest.json` first,
    *   falling back to GitHub Releases API on any error or invalid response.
    * - `github` or Local Mode: GitHub Releases API only (never contacts the download mirror).
    */

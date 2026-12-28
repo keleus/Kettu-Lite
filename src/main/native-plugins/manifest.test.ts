@@ -20,7 +20,6 @@ import {
   fetchSignedChannelManifest,
   fetchSignedReleaseManifest,
   installNativePluginBinary,
-  mirrorSourcesFromSignedList,
   NativePluginError,
   pluginBinaryPath,
   pluginRootDir,
@@ -113,8 +112,10 @@ function makeEntry(
     sizeBytes: bytes.byteLength,
     sha256: sha256Hex(bytes),
     urls: {
-      mirror: 'https://download.kettu.sh/download/v0.1.51/kettu-island',
-      github: 'https://github.com/KettuAI/Kettu/releases/download/v0.1.51/kettu-island',
+      mirror:
+        'https://download.kettu.sh/native-plugins/sh.kettu.dynamic-island/v0.1.51/kettu-island',
+      github:
+        'https://github.com/KettuAI/plugins/releases/download/dynamic-island-v0.1.51/kettu-island',
     },
     minProtocolVersion: 4,
     maxProtocolVersion: 4,
@@ -221,7 +222,7 @@ describe('Ed25519 发版清单签名校验', () => {
 })
 
 describe('双线路路由与清单拉取回退', () => {
-  it('auto 且开启云服务时优先走镜像，失败后回退 GitHub Release', async () => {
+  it('fetches the app manifest only from Lite even with automatic routing', async () => {
     const keys = makeEd25519Keys()
     const payload = Buffer.from('island-binary', 'utf8')
     const signed = signReleaseManifest(
@@ -250,24 +251,18 @@ describe('双线路路由与清单拉取回退', () => {
     })
 
     expect(res.source).toBe('github')
-    expect(requested).toHaveLength(2)
-    expect(requested[0]).toContain('download.kettu.sh')
-    expect(requested[1]).toContain('github.com')
+    expect(requested).toEqual([
+      'https://github.com/keleus/Kettu-Lite/releases/download/v0.1.51/native-plugins-manifest.json',
+    ])
   })
 
   it('仅 GitHub 模式或本地模式绝不请求 download.kettu.sh', () => {
-    const githubOnly = resolveManifestUrls('0.1.51', {
-      downloadSource: 'github',
-      cloudEnabled: true,
-    })
-    expect(githubOnly.map((item) => item.source)).toEqual(['github'])
-    expect(githubOnly[0]!.url).toContain('github.com')
-
-    const localMode = resolveManifestUrls('0.1.51', {
-      downloadSource: 'auto',
-      cloudEnabled: false,
-    })
-    expect(localMode.map((item) => item.source)).toEqual(['github'])
+    expect(resolveManifestUrls('0.1.51')).toEqual([
+      {
+        source: 'github',
+        url: 'https://github.com/keleus/Kettu-Lite/releases/download/v0.1.51/native-plugins-manifest.json',
+      },
+    ])
 
     const entry = makeEntry(Buffer.from('bin', 'utf8'))
     const binaryUrls = resolveBinaryUrls(entry, {
@@ -894,7 +889,7 @@ describe('downloadToTempFile stream error handling and backpressure cleanup', ()
     expect(await readdir(join(baseDir, '.tmp')).catch(() => [])).toEqual([])
   })
 
-  it('expands regional mirrors for release-bundled binaries without rewriting independent plugin channels', () => {
+  it('pins the protocol bridge to Lite without rewriting independent plugin channels', () => {
     const mirrorSources = [
       { id: 'kettu', url: 'https://download.kettu.sh' },
       { id: 'cnb', url: 'https://cnb.cool/KettuAI/kettu/-/releases' },
@@ -914,20 +909,12 @@ describe('downloadToTempFile stream error handling and backpressure cleanup', ()
           'https://github.com/KettuAI/Kettu/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
       },
     })
-    expect(resolveBinaryUrls(bridgeEntry, route)).toEqual([
-      {
-        source: 'mirror',
-        url: 'https://download.kettu.sh/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-      },
-      {
-        source: 'mirror',
-        url: 'https://cnb.cool/KettuAI/kettu/-/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-      },
-      {
-        source: 'github',
-        url: 'https://github.com/KettuAI/Kettu/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-      },
-    ])
+    expect(resolveBinaryUrls(bridgeEntry, route)).toEqual([])
+    const github =
+      'https://github.com/keleus/Kettu-Lite/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64'
+    expect(
+      resolveBinaryUrls({ ...bridgeEntry, urls: { ...bridgeEntry.urls, github } }, route),
+    ).toEqual([{ source: 'github', url: github }])
 
     // Independent plugin channels are mirrored on download.kettu.sh only, never on CNB app releases.
     const channelEntry = makeEntry(Buffer.from('rd'), {
@@ -959,70 +946,31 @@ describe('downloadToTempFile stream error handling and backpressure cleanup', ()
         url: 'https://github.com/KettuAI/plugins/releases/download/remote-desktop-latest/manifest.json',
       },
     ])
-
-    // Unsigned or missing cached source lists fall back safely to built-in mirrors and clamped timeouts.
-    expect(mirrorSourcesFromSignedList(null)).toEqual({
-      mirrorSources: [{ id: 'kettu', url: 'https://download.kettu.sh' }],
-      connectTimeoutMs: 10_000,
-      stallTimeoutMs: 15_000,
-    })
-    expect(
-      mirrorSourcesFromSignedList({
-        payload: Buffer.from('{"serial":999,"sources":[]}').toString('base64url'),
-        signature: 'invalid',
-      }).mirrorSources,
-    ).toEqual([{ id: 'kettu', url: 'https://download.kettu.sh' }])
   })
 
-  it('fails over to the next candidate when manifest fetch or binary download times out or stalls', async () => {
+  it('times out a stalled Lite manifest without falling back and retains independent plugin failover', async () => {
     const baseDir = await makeTempDir()
-    const keys = makeEd25519Keys()
     const bytes = Buffer.from('#!/bin/sh\necho recovered-after-timeout\n', 'utf8')
-    const entry = makeEntry(bytes, {
-      id: 'sh.kettu.protocol-bridge',
-      binaryName: 'kettu-protocol-bridge',
-      urls: {
-        mirror:
-          'https://download.kettu.sh/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-        github:
-          'https://github.com/KettuAI/Kettu/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-      },
-    })
-    const manifest = signReleaseManifest(
-      {
-        kettuVersion: '0.1.88',
-        releasedAt: '2026-12-20T22:10:00Z',
-        plugins: [entry],
-      },
-      keys.privateKey,
-    )
-
-    // 1. Manifest fetch hangs on primary mirror -> times out and succeeds on GitHub fallback.
+    const entry = makeEntry(bytes)
     const manifestUrlsTried: string[] = []
-    const manifestResult = await fetchSignedReleaseManifest({
-      kettuVersion: '0.1.88',
-      route: {
-        downloadSource: 'auto',
-        cloudEnabled: true,
-        connectTimeoutMs: 25,
-      },
-      keys: [keys.rawPublicKey],
-      fetcher: (url, init) => {
-        manifestUrlsTried.push(url)
-        if (url.startsWith('https://download.kettu.sh/')) {
+    await expect(
+      fetchSignedReleaseManifest({
+        kettuVersion: '0.1.88',
+        route: { downloadSource: 'auto', cloudEnabled: true, connectTimeoutMs: 25 },
+        fetcher: (url, init) => {
+          manifestUrlsTried.push(url)
           return new Promise<NativePluginFetchResponse>((_resolve, reject) => {
             init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
               once: true,
             })
           })
-        }
-        return Promise.resolve(makeJsonResponse(manifest, 200))
-      },
-    })
-    expect(manifestResult.source).toBe('github')
-    expect(manifestUrlsTried).toHaveLength(2)
+        },
+      }),
+    ).rejects.toThrow()
+    expect(manifestUrlsTried).toEqual([
+      'https://github.com/keleus/Kettu-Lite/releases/download/v0.1.88/native-plugins-manifest.json',
+    ])
 
-    // 2. Binary download stalls mid-stream on primary mirror -> times out and succeeds on CNB fallback.
     const binaryUrlsTried: string[] = []
     let stalledStreamCancelled = false
     const installed = await installNativePluginBinary(entry, {
@@ -1063,11 +1011,8 @@ describe('downloadToTempFile stream error handling and backpressure cleanup', ()
     })
 
     expect(stalledStreamCancelled).toBe(true)
-    expect(binaryUrlsTried).toEqual([
-      'https://download.kettu.sh/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-      'https://cnb.cool/KettuAI/kettu/-/releases/download/v0.1.88/kettu-protocol-bridge-0.1.1-darwin-arm64',
-    ])
-    expect(installed.source).toBe('mirror')
+    expect(binaryUrlsTried).toEqual([entry.urls.mirror, entry.urls.github])
+    expect(installed.source).toBe('github')
     expect(await readFile(installed.binaryPath)).toEqual(bytes)
   })
 

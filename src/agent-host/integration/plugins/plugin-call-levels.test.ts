@@ -123,7 +123,7 @@ async function start(widestMode: PluginControls['widestMode'] = 'full-access') {
     self.notify('turn/completed', { threadId, turn: turn(String(turnId), 'interrupted') })
     return {}
   })
-  const host = await startTestHost({ pluginHost: true, fakeAppServer: server })
+  const host = await startTestHost({ allTools: true, pluginHost: true, fakeAppServer: server })
   hosts.push(host)
   const window = host.connect()
   await window.request('projects.add', { path: host.project })

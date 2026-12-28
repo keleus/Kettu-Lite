@@ -1,4 +1,3 @@
-import { parseArtifactLink } from '@shared/artifact-links'
 import 'streamdown/styles.css'
 import {
   createContext,
@@ -95,7 +94,6 @@ import { codeThemeInput, useCodeThemes, type CodeThemes } from './code-themes'
 import { InlineImage } from './inline-image'
 import { TOO_LARGE_IMAGE } from './inline-images'
 import { localImageTarget, parseImageDimension, pictureRun, spacedImages } from './local-images'
-import { ArtifactLink } from './artifact-link'
 import { INCOMPLETE_LINK, localTarget, unopenedTarget } from './local-links'
 import { bareReferenceNumber } from './github-refs'
 import { preprocessMarkdown } from './preprocess'
@@ -250,14 +248,6 @@ function renderLinkBody(
     )
   }
   const unopened = unopenedTarget(raw)
-  const artifact = unopened !== null ? parseArtifactLink(unopened) : null
-  if (artifact) {
-    return (
-      <ArtifactLink location={artifact} {...gap}>
-        {props.children}
-      </ArtifactLink>
-    )
-  }
   const threadRef = unopened !== null ? parseThreadRefLink(unopened) : null
   if (threadRef) {
     const bare = isBareThreadRefLabel(labelText, threadRef)

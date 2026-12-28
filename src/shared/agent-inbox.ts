@@ -90,13 +90,9 @@ export const AGENT_INBOX_LIMITS = {
   maxLinkLabelChars: 120,
   maxLinkUrlChars: 2_048,
   maxLinkSubtitleChars: 200,
-  maxArtifacts: 12,
-  maxArtifactTitleChars: 200,
-  maxArtifactKindChars: 64,
   maxAnswerTextChars: 4_000,
   maxLabelChars: 160,
   maxOutcomeChars: 240,
-  maxFrameIdChars: 128,
   maxImagePathChars: 1_024,
   maxImageBytes: 10 * 1024 * 1024,
   maxHtmlBytes: GENUI_LIMITS.maxHtmlBytes,
@@ -120,8 +116,7 @@ export const AGENT_INBOX_LIMITS = {
   defaultHtmlHeight: 480,
 } as const
 
-export type AgentInboxOptionPreviewInput =
-  { artifact: string; frame: string } | { image: string } | { html: string }
+export type AgentInboxOptionPreviewInput = { image: string } | { html: string }
 
 export interface AgentInboxOptionPreview {
   kind: 'artifact' | 'image' | 'html'
@@ -179,13 +174,6 @@ export interface AgentInboxLink {
 export interface AgentInboxArtifact {
   id: string
   title: string
-  kind?: string
-  version?: number
-}
-
-export interface AgentInboxArtifactInput {
-  id: string
-  title?: string
   kind?: string
   version?: number
 }
@@ -532,45 +520,12 @@ export function validateAgentInboxPreviewInput(
     return { ok: false, error: `options[${index}].preview must be an object.` }
   }
   const keys = Object.keys(raw)
-  const hasArtifact = raw.artifact !== undefined || raw.frame !== undefined
   const hasImage = raw.image !== undefined
   const hasHtml = raw.html !== undefined
-  const kinds = Number(hasArtifact) + Number(hasImage) + Number(hasHtml)
-  if (kinds !== 1) {
+  if (hasImage === hasHtml) {
     return {
       ok: false,
-      error: `options[${index}].preview must specify exactly one of { artifact, frame }, { image }, or { html }.`,
-    }
-  }
-
-  if (hasArtifact) {
-    for (const key of keys) {
-      if (key !== 'artifact' && key !== 'frame') {
-        return {
-          ok: false,
-          error: `Unknown key "${key}" in options[${index}].preview for an artifact preview.`,
-        }
-      }
-    }
-    if (typeof raw.artifact !== 'string' || raw.artifact.trim() === '') {
-      return {
-        ok: false,
-        error: `options[${index}].preview.artifact must be a non-empty artifact id.`,
-      }
-    }
-    if (
-      typeof raw.frame !== 'string' ||
-      raw.frame.trim() === '' ||
-      raw.frame.trim().length > AGENT_INBOX_LIMITS.maxFrameIdChars
-    ) {
-      return {
-        ok: false,
-        error: `options[${index}].preview.frame must be a non-empty frame id.`,
-      }
-    }
-    return {
-      ok: true,
-      value: { artifact: raw.artifact.trim(), frame: raw.frame.trim() },
+      error: `options[${index}].preview must specify either { image } or { html }.`,
     }
   }
 
@@ -854,86 +809,6 @@ export function validateAgentInboxLink(raw: unknown): AgentInboxCheck<AgentInbox
     if (trimmed !== '') subtitle = trimmed
   }
   return { ok: true, value: { label, url, ...(subtitle !== undefined ? { subtitle } : {}) } }
-}
-
-const ARTIFACT_KEYS = new Set(['id', 'title', 'kind', 'version'])
-
-export function validateAgentInboxArtifactsInput(
-  raw: unknown,
-): AgentInboxCheck<AgentInboxArtifactInput[] | undefined> {
-  if (raw === undefined) return { ok: true, value: undefined }
-  if (!Array.isArray(raw)) return { ok: false, error: 'artifacts must be an array.' }
-  if (raw.length > AGENT_INBOX_LIMITS.maxArtifacts) {
-    return {
-      ok: false,
-      error: `artifacts may contain at most ${AGENT_INBOX_LIMITS.maxArtifacts} items.`,
-    }
-  }
-  const out: AgentInboxArtifactInput[] = []
-  const seen = new Set<string>()
-  for (let i = 0; i < raw.length; i++) {
-    const item = raw[i]
-    if (!isPlainObject(item)) return { ok: false, error: `artifacts[${i}] must be an object.` }
-    for (const key of Object.keys(item)) {
-      if (!ARTIFACT_KEYS.has(key)) {
-        return { ok: false, error: `Unknown argument "${key}" in artifacts[${i}].` }
-      }
-    }
-    if (typeof item.id !== 'string' || item.id.trim() === '') {
-      return { ok: false, error: `artifacts[${i}].id must be a non-empty string.` }
-    }
-    const id = item.id.trim()
-    if (id.length > AGENT_INBOX_LIMITS.maxIdChars) {
-      return {
-        ok: false,
-        error: `artifacts[${i}].id must be at most ${AGENT_INBOX_LIMITS.maxIdChars} characters.`,
-      }
-    }
-    if (seen.has(id)) continue
-    seen.add(id)
-    let title: string | undefined
-    if (item.title !== undefined) {
-      if (typeof item.title !== 'string') {
-        return { ok: false, error: `artifacts[${i}].title must be a string.` }
-      }
-      const trimmed = item.title.trim()
-      if (trimmed.length > AGENT_INBOX_LIMITS.maxArtifactTitleChars) {
-        return {
-          ok: false,
-          error: `artifacts[${i}].title must be at most ${AGENT_INBOX_LIMITS.maxArtifactTitleChars} characters.`,
-        }
-      }
-      if (trimmed !== '') title = trimmed
-    }
-    let kind: string | undefined
-    if (item.kind !== undefined) {
-      if (typeof item.kind !== 'string') {
-        return { ok: false, error: `artifacts[${i}].kind must be a string.` }
-      }
-      const trimmed = item.kind.trim()
-      if (trimmed.length > AGENT_INBOX_LIMITS.maxArtifactKindChars) {
-        return {
-          ok: false,
-          error: `artifacts[${i}].kind must be at most ${AGENT_INBOX_LIMITS.maxArtifactKindChars} characters.`,
-        }
-      }
-      if (trimmed !== '') kind = trimmed
-    }
-    let version: number | undefined
-    if (item.version !== undefined) {
-      if (!isPositiveInt(item.version)) {
-        return { ok: false, error: `artifacts[${i}].version must be a positive integer.` }
-      }
-      version = item.version
-    }
-    out.push({
-      id,
-      ...(title !== undefined ? { title } : {}),
-      ...(kind !== undefined ? { kind } : {}),
-      ...(version !== undefined ? { version } : {}),
-    })
-  }
-  return { ok: true, value: out.length > 0 ? out : undefined }
 }
 
 const SUB_ITEM_KEYS = new Set(['id', 'title', 'tag', 'context', 'choices'])

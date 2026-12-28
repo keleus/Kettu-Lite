@@ -125,7 +125,7 @@ import {
   uninstallService,
   type ServiceDeps,
 } from './service'
-import { daemonUserAgent, RELEASES_ENV, resolveReleaseSources, update, UpdateError } from './update'
+import { daemonUserAgent, RELEASES_ENV, releaseSources, update, UpdateError } from './update'
 
 const SUPPORTED: readonly NodeJS.Platform[] = ['darwin', 'linux']
 const START_WAIT_MS = 20_000
@@ -1469,10 +1469,7 @@ async function run(
       const running = target.running !== undefined ? target.running : await statusOf(socket)
       const serviceInstalled = await isServiceInstalled(service)
       const settings = await readSettings(data)
-      const releases = resolveReleaseSources(process.env[RELEASES_ENV], {
-        cloudEnabled: settings.cloud.enabled,
-        source: settings.updates.source,
-      })
+      const releases = releaseSources(process.env[RELEASES_ENV])
       const ownRelayUrls = ownRelayBypassUrls(settings)
       const updateFetch = proxiedFetch(
         () => settings.proxy,

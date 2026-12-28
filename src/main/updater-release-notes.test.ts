@@ -51,7 +51,7 @@ function release(version: string, extra: Partial<FakeRelease> = {}): FakeRelease
     draft: false,
     prerelease: false,
     published_at: '2026-12-01T00:00:00Z',
-    html_url: `https://github.com/KettuAI/Kettu/releases/tag/v${version}`,
+    html_url: `https://github.com/keleus/Kettu-Lite/releases/tag/v${version}`,
     body: `Notes of ${version}`,
     assets: [{ name: `Kettu-${version}.zip`, url: 'x'.repeat(RELEASE_BYTES) }],
     ...extra,
@@ -73,11 +73,11 @@ describe('release notes across versions (#10062)', () => {
   let dir: string
   let now: number
   let list: FakeRelease[]
-  let mirror: Set<string>
+  let manifest: Set<string>
   let intercept: PageAnswer
   let pages: number[]
   let apiCalls: string[]
-  let mirrorCalls: string[]
+  let manifestCalls: string[]
   let largestPage: number
   let updaters: InstanceType<typeof Updater>[]
 
@@ -85,11 +85,11 @@ describe('release notes across versions (#10062)', () => {
     dir = await mkdtemp(join(tmpdir(), 'kettu-release-notes-'))
     now = Date.parse('2026-12-23T00:00:00Z')
     list = []
-    mirror = new Set()
+    manifest = new Set()
     intercept = () => null
     pages = []
     apiCalls = []
-    mirrorCalls = []
+    manifestCalls = []
     largestPage = 0
     updaters = []
   })
@@ -117,21 +117,29 @@ describe('release notes across versions (#10062)', () => {
       largestPage = Math.max(largestPage, body.length)
       return new Response(body)
     }
-    mirrorCalls.push(target)
+    manifestCalls.push(target)
     const version = /\/download\/v([^/]+)\//.exec(url.pathname)?.[1] ?? ''
-    if (url.hostname === 'github.com' || !mirror.has(version)) {
+    if (
+      !target.startsWith('https://github.com/keleus/Kettu-Lite/releases/download/') ||
+      !manifest.has(version)
+    ) {
       return new Response('', { status: 404 })
     }
     if (target.endsWith('.sig')) return new Response('signature')
     return new Response(
-      `version: ${version}\nreleaseDate: '2026-12-01T00:00:00Z'\nreleaseNotes: Mirror notes of ${version}\n`,
+      `version: ${version}\nreleaseDate: '2026-12-01T00:00:00Z'\nreleaseNotes: Signed notes of ${version}\n`,
     )
   }
 
   function createUpdater(source: 'auto' | 'github' = 'auto') {
     const updater = new Updater({
       appState: {
-        get: () => ({ updateSources: null, lastRunVersion: '0.1.10' }),
+        get: () => ({
+          get updateSources() {
+            throw new Error('Lite must not read cached upstream source lists')
+          },
+          lastRunVersion: '0.1.10',
+        }),
         ensureRolloutSeed: () => '0'.repeat(32),
         update: vi.fn(),
       } as unknown as AppStateStore,
@@ -156,6 +164,18 @@ describe('release notes across versions (#10062)', () => {
   const versionsOf = (range: { releases: { version: string }[] }): string[] =>
     range.releases.map((item) => item.version)
 
+  it('keeps old automatic preferences and upstream links out of Lite notes', async () => {
+    list = [
+      release('0.1.97', { html_url: 'https://github.com/KettuAI/Kettu/releases/tag/v0.1.97' }),
+    ]
+    const notes = await createUpdater('auto').releaseNotes('0.1.97')
+    expect(manifestCalls).toEqual([])
+    expect(apiCalls).toEqual([
+      'https://api.github.com/repos/keleus/Kettu-Lite/releases/tags/v0.1.97',
+    ])
+    expect(notes.htmlUrl).toBe('https://github.com/keleus/Kettu-Lite/releases/tag/v0.1.97')
+  })
+
   it('reads a list as large as the real one, up to a page with nothing newer', async () => {
     list = releases(97, 38)
     expect(JSON.stringify(list.slice(0, 30)).length).toBeGreaterThan(2 * MIB)
@@ -165,7 +185,7 @@ describe('release notes across versions (#10062)', () => {
     expect(range.partial).toBeUndefined()
     expect(range.truncated).toBeUndefined()
     expect(pages).toEqual([1, 2])
-    expect(mirrorCalls).toEqual([])
+    expect(manifestCalls).toEqual([])
   })
 
   const paddedPage = (size: number) =>
@@ -184,7 +204,7 @@ describe('release notes across versions (#10062)', () => {
 
   it('does not take a page of more than 8 MiB', async () => {
     list = paddedPage(9 * MIB)
-    mirror = new Set(['0.1.97'])
+    manifest = new Set(['0.1.97'])
     const range = await createUpdater().releaseNotesRange('0.1.97', { fromVersion: '0.1.94' })
     expect(versionsOf(range)).toEqual(['0.1.97'])
     expect(range).toMatchObject({ partial: true, missing: ['0.1.96', '0.1.95'] })
@@ -222,15 +242,15 @@ describe('release notes across versions (#10062)', () => {
     expect(range).toMatchObject({ partial: true, missing: patches(90, 86) })
   })
 
-  it('takes notes too long for the list from the mirror, or names the version (#10314)', async () => {
+  it('takes notes too long for the list from the manifest, or names the version (#10314)', async () => {
     const long = 'x'.repeat(2 * MIB)
     list = releases(97, 70).map((item) =>
       ['v0.1.95', 'v0.1.93', 'v0.1.80'].includes(item.tag_name) ? { ...item, body: long } : item,
     )
-    mirror = new Set(['0.1.95'])
+    manifest = new Set(['0.1.95'])
     const range = await createUpdater().releaseNotesRange('0.1.97', { fromVersion: '0.1.90' })
     expect(versionsOf(range)).toEqual(patches(97, 91).filter((version) => version !== '0.1.93'))
-    expect(range.releases[2]?.body).toBe('Mirror notes of 0.1.95')
+    expect(range.releases[2]?.body).toBe('Signed notes of 0.1.95')
     expect(range).toMatchObject({ partial: true, missing: ['0.1.93'] })
   })
 
@@ -308,23 +328,23 @@ describe('release notes across versions (#10062)', () => {
     expect(versionsOf(range)).toEqual(patches(97, 81))
   })
 
-  it('keeps the pages read before a failed one and fills the rest from the mirror', async () => {
+  it('keeps the pages read before a failed one and fills the rest from the manifest', async () => {
     list = releases(97, 38)
-    mirror = new Set(patches(97, 38))
+    manifest = new Set(patches(97, 38))
     intercept = (page) => (page === 2 ? new Response('', { status: 502 }) : null)
     const range = await createUpdater().releaseNotesRange('0.1.97', { fromVersion: '0.1.80' })
     expect(versionsOf(range)).toEqual(patches(97, 81))
     expect(range.releases[9]?.body).toBe('Notes of 0.1.88')
-    expect(range.releases[10]?.body).toBe('Mirror notes of 0.1.87')
+    expect(range.releases[10]?.body).toBe('Signed notes of 0.1.87')
     expect(range.partial).toBeUndefined()
     expect(range.missing).toBeUndefined()
     expect(pages).toEqual([1, 2])
-    expect(mirrorCalls.some((url) => url.includes('/v0.1.90/'))).toBe(false)
+    expect(manifestCalls.some((url) => url.includes('/v0.1.90/'))).toBe(false)
   })
 
-  it('names the versions that neither GitHub nor the mirror gave', async () => {
+  it('names the versions that neither GitHub nor the manifest gave', async () => {
     list = releases(97, 38).filter((item) => item.tag_name !== 'v0.1.92')
-    mirror = new Set(['0.1.86', '0.1.84'])
+    manifest = new Set(['0.1.86', '0.1.84'])
     intercept = (page) => (page === 2 ? new Response('', { status: 502 }) : null)
     const range = await createUpdater().releaseNotesRange('0.1.97', { fromVersion: '0.1.83' })
     // 0.1.92 was never published: the page around it was read.
@@ -404,12 +424,12 @@ describe('release notes across versions (#10062)', () => {
     })
   })
 
-  it('goes on to older versions of the mirror when newer ones are not there', async () => {
-    mirror = new Set(patches(97, 40).filter((version) => version !== '0.1.90'))
+  it('goes on to older versions of the manifest when newer ones are not there', async () => {
+    manifest = new Set(patches(97, 40).filter((version) => version !== '0.1.90'))
     intercept = () => new Response('', { status: 502 })
     const range = await createUpdater().releaseNotesRange('0.1.97', { fromVersion: '0.1.38' })
     expect(versionsOf(range)).toEqual(patches(97, 77).filter((v) => v !== '0.1.90'))
     expect(range).toMatchObject({ missing: ['0.1.90'], truncated: true })
-    expect(mirrorCalls.some((url) => url.includes('/v0.1.70/'))).toBe(false)
+    expect(manifestCalls.some((url) => url.includes('/v0.1.70/'))).toBe(false)
   })
 })

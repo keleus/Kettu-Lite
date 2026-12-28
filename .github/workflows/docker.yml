@@ -1,6 +1,6 @@
 name: Docker
 
-# Publishes the daemon's image to GitHub's container registry, ghcr.io/kettuai/kettu, from the
+# Publishes the daemon's image to GitHub's container registry, ghcr.io/keleus/kettu-lite, from the
 # daemon packages of a release once it is published, so a draft release pushes nothing. Run it by
 # hand with a version to publish the image of an earlier release again, or after a failure.
 on:
@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   image:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     name: Image
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     permissions:
@@ -66,7 +67,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/kettuai/kettu
+          images: ghcr.io/keleus/kettu-lite
           flavor: latest=false
           tags: |
             type=raw,value=${{ steps.version.outputs.version }}

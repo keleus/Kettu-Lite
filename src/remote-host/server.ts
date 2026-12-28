@@ -6,6 +6,7 @@
 // sessions to the host's parent. From protocol version 2 a session outlives its connection for a
 // while, what it sends waiting in its outbox, and the device's next connection may take it over.
 
+import { isRemovedHostMethod } from '@shared/lite'
 import { addLogSecret, logLevel, writeLog } from '@shared/log/process-log'
 import { randomBytes } from 'node:crypto'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
@@ -2358,6 +2359,16 @@ class DeviceSession {
           type: 'error',
           id,
           error: { code: 'forbidden', message: t('remote.deviceMayNotCall', { method }) },
+        })
+      }
+      return
+    }
+    if (typeof method === 'string' && isRemovedHostMethod(method)) {
+      if (typeof id === 'number') {
+        this.send({
+          type: 'error',
+          id,
+          error: { code: 'unavailable', message: 'Unavailable in Kettu Lite.' },
         })
       }
       return

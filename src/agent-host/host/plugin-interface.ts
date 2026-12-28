@@ -9,7 +9,7 @@ import { PluginBadgeBoard } from '../plugin-runtime/badges'
 import { PluginFrames } from '../plugin-runtime/frames'
 import { PATHS_PERMISSION } from '../plugin-runtime/session-info'
 import { PluginItemBoard } from '../plugin-runtime/slot-items'
-import { PluginSlots, slotArtifact, type PluginSlotClick } from '../plugin-runtime/slots'
+import { PluginSlots, type PluginSlotClick } from '../plugin-runtime/slots'
 import { UserActions } from '../plugin-runtime/user-actions'
 import type { PluginViews } from '../plugin-runtime/views'
 import type { Handlers } from '../rpc'
@@ -116,12 +116,7 @@ export class PluginInterface {
           title: plugins.infoOf(id, settings.locale)?.title ?? id,
         }))
       },
-      artifact: async (id) => {
-        const found = await parts()
-          .artifacts.get(id)
-          .catch(() => null)
-        return found && slotArtifact(found)
-      },
+      artifact: async () => null,
       session: async (id, permissions) => {
         const { sessions, sessionInfos } = parts()
         const summary = sessions.pluginSessions.get(id)

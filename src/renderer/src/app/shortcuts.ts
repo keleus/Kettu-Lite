@@ -255,7 +255,7 @@ function compiledShortcutsFor(
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const client = window.kettu.client
-    const onKeyDown = (event: KeyboardEvent, fromBrowserPage = false) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       // Another computer's screen takes every key while it captures them, the app's shortcuts too.
       if (closestMatch(event.target, '[data-captures-keys]')) return
@@ -266,9 +266,7 @@ export function useKeyboardShortcuts(): void {
       }
       const { focus, terminalHost } = collectFocusContext(
         eventOriginTarget(event),
-        // While a browser page has the keyboard, the window's active element is only where the
-        // focus was before, such as a terminal. macOS lets the menu's keys through a terminal.
-        fromBrowserPage && !isMac ? null : deepActiveElement(),
+        deepActiveElement(),
       )
       // 快捷键录制态期间绝不触发任何应用快捷键。
       if (focus.recording) return
@@ -398,30 +396,6 @@ export function useKeyboardShortcuts(): void {
       if (step) {
         if (popupOpen()) return
         return run(event, step === 'back' ? back : forward)
-      }
-
-      // 3. Built-in browser DevTools and new browser tab (scoped to the active browser pane so Mod+T stays free for main-session shortcuts).
-      const inBrowser =
-        closestMatch(event.target, '[data-browser-panel]') ||
-        closestMatch(document.activeElement, '[data-browser-panel]')
-      const browserPaneActive = inBrowser || usedPane(fromBrowserPage)?.kind === 'browser'
-      if (
-        isDevToolsShortcut(event, platform) &&
-        !inTerminal &&
-        !view.settings.open &&
-        !layerOpen() &&
-        browserPaneActive
-      ) {
-        return run(event, () => emitAppEvent({ kind: 'toggle-browser-devtools' }))
-      }
-      if (
-        matchesShortcutEvent(event, 'Mod+T', platform) &&
-        !inTerminal &&
-        !view.settings.open &&
-        !layerOpen() &&
-        browserPaneActive
-      ) {
-        return run(event, () => emitAppEvent({ kind: 'new-browser-tab' }))
       }
 
       // 4. Customizable: toggle Swarm panel (default Alt+S).
@@ -672,27 +646,8 @@ export function useKeyboardShortcuts(): void {
         const target = longCodeInUse(event.target)
         if (target) return run(event, () => emitAppEvent({ kind: 'find-in-code', target }))
       }
-      // Finding in the built-in browser when the browser panel was used last or holds focus.
-      if (
-        key === 'f' &&
-        !event.shiftKey &&
-        !editing &&
-        !inTerminal &&
-        !view.settings.open &&
-        !layerOpen() &&
-        (inBrowser || usedPane()?.kind === 'browser')
-      ) {
-        return run(event, () => emitAppEvent({ kind: 'find-in-browser' }))
-      }
       // Finding in an active Git diff tab (in the side panel, maximized, or Bot diff dialog).
-      if (
-        key === 'f' &&
-        !event.shiftKey &&
-        !editing &&
-        !inTerminal &&
-        !inBrowser &&
-        !view.settings.open
-      ) {
+      if (key === 'f' && !event.shiftKey && !editing && !inTerminal && !view.settings.open) {
         const focusedDiff =
           closestElement(event.target, '[data-diff-tab]') ??
           closestElement(document.activeElement, '[data-diff-tab]')
@@ -727,7 +682,7 @@ export function useKeyboardShortcuts(): void {
             shiftKey: event.shiftKey,
             inCodeEditor: editing,
             inTerminal,
-            inBrowser,
+            inBrowser: false,
             settingsOpen: view.settings.open,
             layerOpen: layerOpen(),
             inFilesPanel: focusedFilesPanel !== null,
@@ -768,7 +723,7 @@ export function useKeyboardShortcuts(): void {
             shiftKey: event.shiftKey,
             inCodeEditor: editing,
             inTerminal,
-            inBrowser,
+            inBrowser: false,
             settingsOpen: view.settings.open,
             hasUsedPane: usedPane() !== null,
             layerOpen: layerOpen(),
@@ -810,23 +765,9 @@ export function useKeyboardShortcuts(): void {
     // A browser zooms its own page with the wheel.
     const zoomNow = () => useSettingsStore.getState().settings.appearance.zoom
     const offWheelZoom = client === 'desktop' ? attachWheelZoom(isMac, zoomNow, zoomBy) : undefined
-    // An artifact's page keeps the keys typed in it; main passes on the app's own shortcuts.
     const offForwarded = window.kettu.app.onShortcut((key) => {
       const event = new KeyboardEvent('keydown', { ...key, cancelable: true })
-      // Mod+L in a browser page goes to that page's address, as in a browser.
-      const address = key.key.toLowerCase() === 'l' && isMod(event) && !key.shiftKey
-      if (key.browserSession && address && !key.altKey && !isFolderPathKey(event)) {
-        emitAppEvent({ kind: 'focus-browser-address', sessionId: key.browserSession })
-        return
-      }
-      // Mod+F in a browser page opens that browser pane's in-page find bar.
-      const findInBrowser =
-        key.key.toLowerCase() === 'f' && isMod(event) && !key.shiftKey && !key.altKey
-      if (key.browserSession && findInBrowser) {
-        emitAppEvent({ kind: 'find-in-browser', sessionId: key.browserSession })
-        return
-      }
-      onKeyDown(event, key.browserSession !== undefined)
+      onKeyDown(event)
     })
     return () => {
       window.removeEventListener('keydown', onKeyDown, true)
@@ -836,19 +777,6 @@ export function useKeyboardShortcuts(): void {
       offForwarded()
     }
   }, [])
-}
-
-/** Whether a keyboard event is the platform's browser DevTools shortcut (Alt+Cmd+I / Ctrl+Shift+I). */
-export function isDevToolsShortcut(
-  event: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
-  platformName: string,
-): boolean {
-  const isKeyI = event.code === 'KeyI' || event.key.toLowerCase() === 'i'
-  if (!isKeyI) return false
-  if (platformName === 'darwin') {
-    return event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
-  }
-  return event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey
 }
 
 const BRACKETS: Record<string, 'back' | 'forward'> = {

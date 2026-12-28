@@ -26,7 +26,6 @@ import {
   Folder01Icon,
   FolderOpenIcon,
   GitBranchIcon,
-  Idea01Icon,
   InformationCircleIcon,
   PlayIcon,
   RefreshIcon,
@@ -134,14 +133,7 @@ import { useBotAvatarStatus } from './bot-avatar-status'
 import { HandoffTaskRow, NotDoneHandoffRow, NotDoneSingleHandoff } from './bot-handoff-task-row'
 import { useBotLastSync } from './bot-last-sync'
 import { useBotChannels, useCachedBotTargets } from './bot-page-model'
-import {
-  BotMemoryFooter,
-  BotMemorySection,
-  BotSpaceFooter,
-  BotSpacePreview,
-  BotSpaceSection,
-} from './bot-panel-views'
-import { refreshBotMemory } from './bot-memory-store'
+import { BotSpaceFooter, BotSpacePreview, BotSpaceSection } from './bot-panel-views'
 import { useRequestAgent, useRequestWorker } from './request-worker'
 import { refreshSpace, useSpaceStore } from './bot-space-store'
 import {
@@ -182,7 +174,6 @@ import { CopyWorkSessionDialog } from './copy-work-session-dialog'
 import { DeliveryMergeButton } from './delivery-merge-button'
 import { answerDelivery } from './discard-work'
 import { revealBotRequest } from './reveal-request'
-import { useBotMemoryAccess } from './use-bot-memory-access'
 import { useBotRequestSource } from './use-bot-request-source'
 import { BotScheduledGroup } from './bot-scheduled'
 import { useBotScheduledTasks, type BotScheduledSummary } from './use-bot-scheduled'
@@ -266,7 +257,7 @@ function firstRoleSentence(role: string | null | undefined): string {
 
 /**
  * The Bot's own profile column on the right side of the Bot page:
- * identity header (collapsing to a single line on scroll), Tasks / Memory / Files switcher,
+ * identity header (collapsing to a single line on scroll), Tasks / Files switcher,
  * grouped items, in-column task detail and file preview, and contextual footer.
  */
 export const BotProfileColumn = memo(function BotProfileColumn({
@@ -285,7 +276,7 @@ export const BotProfileColumn = memo(function BotProfileColumn({
   onClose: () => void
 }) {
   const { t } = useTranslation('bots')
-  const view = useBotPanelStore((s) => s.view[bot.id] ?? 'tasks')
+  const view = useBotPanelStore((s) => (s.view[bot.id] === 'space' ? 'space' : 'tasks'))
   const focus = useBotPanelStore((s) => (s.focus?.botId === bot.id ? s.focus : null))
   const [tasksPage, setTasksPage] = useState<TasksPage>(() => focusPage(focus) ?? { kind: 'list' })
   const [seenFocus, setSeenFocus] = useState(focus)
@@ -344,10 +335,7 @@ export const BotProfileColumn = memo(function BotProfileColumn({
   const idRef = useRef<HTMLDivElement>(null)
   const scrollFrame = useRef(0)
 
-  const memoryAccess = useBotMemoryAccess(bot.id, { offlineHint: Boolean(offlineHost) })
-  const home = memoryAccess.homeHostId
   const requests = useBotsStore(useShallow((s) => requestsOfBot(s.requestsById, bot.id)))
-  const proposals = useBotsStore((s) => s.memoryProposals[bot.id])
   const addToSpace = useBotsStore((s) => s.addToSpace)
   const channels = useBotChannels(bot.id)
   const chatSummaries = useBotOpenChatSummaries(bot)
@@ -392,20 +380,13 @@ export const BotProfileColumn = memo(function BotProfileColumn({
     [bot, channels, chatSummaries, requests, workflowTasks],
   )
 
-  useEffect(() => {
-    if (!memoryAccess.canAccessHost) return
-    // 仅预热轻量记忆列表（命中同版本缓存时零 RPC）；记忆提案由 BotWorkbench 统一拉取，工作区文件清单延迟至切入「文件」Tab 后按需扫描。
-    void refreshBotMemory(bot.id, { home }).catch(() => {})
-  }, [bot.id, home, memoryAccess.canAccessHost])
-
   const actions = useTaskActions(bot, setCopy)
 
   const waitingTasks = needsYou.total
-  const waitingMemory = proposals?.length ?? 0
   const runningCount = lists.running.length + extras.filter((row) => row.group === 'running').length
   const workingSlots = requests.filter(holdsBotSlot).length
   const workingTotal = Math.max(runningCount, workingSlots)
-  const totalWaiting = waitingTasks + waitingMemory
+  const totalWaiting = waitingTasks
   const isSubpage =
     (view === 'tasks' && tasksPage.kind !== 'list') || (view === 'space' && previewFile !== null)
 
@@ -736,13 +717,6 @@ export const BotProfileColumn = memo(function BotProfileColumn({
                       count: waitingTasks > 0 ? waitingTasks : undefined,
                     },
                     {
-                      value: 'memory',
-                      icon: <Glyph icon={Idea01Icon} size={16} />,
-                      label: iconsOnly ? undefined : t('panel.memory'),
-                      ariaLabel: iconsOnly ? t('panel.memory') : undefined,
-                      count: waitingMemory > 0 ? waitingMemory : undefined,
-                    },
-                    {
                       value: 'space',
                       icon: <Glyph icon={Folder01Icon} size={16} />,
                       label: iconsOnly ? undefined : t('panel.files'),
@@ -772,12 +746,6 @@ export const BotProfileColumn = memo(function BotProfileColumn({
                     }
                     onOpen={(id) => setTasksPage({ kind: 'task', id })}
                     actions={actions}
-                  />
-                ) : view === 'memory' ? (
-                  <BotMemorySection
-                    bot={bot}
-                    proposals={proposals ?? []}
-                    offlineHost={offlineHost}
                   />
                 ) : (
                   <BotSpaceSection
@@ -814,8 +782,6 @@ export const BotProfileColumn = memo(function BotProfileColumn({
 
           {view === 'tasks' ? (
             tasksFoot
-          ) : view === 'memory' ? (
-            <BotMemoryFooter botName={bot.name} count={bot.memoryCount} />
           ) : (
             <BotSpaceFooter botId={bot.id} currentFolder={spaceFolder} />
           )}

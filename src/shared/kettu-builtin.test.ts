@@ -31,6 +31,17 @@ describe('BUILTIN_MCP_PRESETS', () => {
 })
 
 describe('applyBuiltinPreset and matchBuiltinPreset', () => {
+  it('restores the Lite defaults even with optional groups missing', () => {
+    const groups = new Set(['sessions', 'plan'] as const)
+    const preset = applyBuiltinPreset('lite', groups)
+    expect(matchBuiltinPreset(preset, groups)).toBe('lite')
+    expect(preset.disabledTools).toContain('request_decision')
+    expect(preset.disabledGroups).toContain('devices')
+    expect(
+      matchBuiltinPreset({ ...preset, disabledTools: preset.disabledTools.slice(1) }),
+    ).toBeNull()
+  })
+
   it('applies and matches full, coding, and minimal presets cleanly', () => {
     for (const preset of ['full', 'coding', 'minimal'] as const) {
       const applied = applyBuiltinPreset(preset)

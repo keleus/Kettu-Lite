@@ -11,8 +11,8 @@ export const RELEASE_NOTES_LIST_PER_PAGE = 10
 export const RELEASE_NOTES_LIST_MAX_PAGES = 6
 export const RELEASE_NOTES_LIST_MAX_BYTES = 8 * 1024 * 1024
 
-/** How many versions are asked of the mirrors at the same time. */
-const MIRROR_BATCH_SIZE = 5
+/** How many signed release manifests to request at a time. */
+const MANIFEST_BATCH_SIZE = 5
 const RATE_LIMIT_DEFAULT_MS = 60_000
 const RATE_LIMIT_MAX_MS = 60 * 60 * 1000
 
@@ -128,16 +128,16 @@ export function unreadPatchVersions(
  * Reads versions a few at a time, newest first, and stops when a whole batch had no answer or
  * `enough` says that no version from the given one down is needed.
  */
-export async function readFromMirrors(
+export async function readReleaseManifests(
   versions: readonly string[],
   read: (version: string) => Promise<ReleaseNotes | null>,
   enough: (next: string, found: readonly ReleaseNotes[]) => boolean,
 ): Promise<ReleaseNotes[]> {
   const found: ReleaseNotes[] = []
-  for (let start = 0; start < versions.length; start += MIRROR_BATCH_SIZE) {
+  for (let start = 0; start < versions.length; start += MANIFEST_BATCH_SIZE) {
     if (enough(versions[start]!, found)) break
     const batch = await Promise.all(
-      versions.slice(start, start + MIRROR_BATCH_SIZE).map((v) => read(v).catch(() => null)),
+      versions.slice(start, start + MANIFEST_BATCH_SIZE).map((v) => read(v).catch(() => null)),
     )
     const answered = batch.filter((item) => item !== null)
     if (answered.length === 0) break

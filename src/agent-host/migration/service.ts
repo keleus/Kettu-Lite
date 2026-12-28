@@ -150,7 +150,7 @@ export interface MigrationServiceDeps {
   listBots: () => Promise<BotView[]>
   createBot: (draft: BotDraft) => Promise<BotView>
   writeBotWorkspaceFiles?: (botId: string, files: readonly BotMoveFile[]) => Promise<void>
-  saveBotMemory: (
+  saveBotMemory?: (
     scope: MemoryScope,
     id: string | null,
     draft: MemoryDraft,
@@ -631,7 +631,9 @@ export class MigrationService {
       else sessionsNativeCount += 1
     }
 
-    const botMemoriesCount = plan.bots.reduce((sum, bot) => sum + bot.memories.length, 0)
+    const botMemoriesCount = this.deps.saveBotMemory
+      ? plan.bots.reduce((sum, bot) => sum + bot.memories.length, 0)
+      : 0
     const botSkillRefsCount = plan.bots.reduce((sum, bot) => sum + bot.skillRefs.length, 0)
     const botPausedRoutinesCount = plan.bots.reduce((sum, bot) => sum + bot.routines.length, 0)
 
@@ -1047,6 +1049,7 @@ export class MigrationService {
 
             // Import clean Bot memories (defense-in-depth secret scan per entry).
             for (const mem of bot.memories) {
+              if (!this.deps.saveBotMemory) break
               const secret = scanMigrationTextForSecrets(mem.content)
               if (secret) {
                 skippedItems.push({

@@ -13,14 +13,10 @@ import { Account } from './account'
 import { AccountApi } from './account/service'
 import { accountFile, readAccount, writeAccount } from './account/store'
 import { AppStateStore } from './app-state'
-import { BetaVerificationService } from './beta-verification'
 import { BrowserExtensionUpdater } from './browser/extension-updates'
 import type { Logger } from './log'
 import { ClientNativePluginHost } from './native-plugins/host'
-import {
-  mirrorSourcesFromSignedList,
-  type NativePluginFetchResponse,
-} from './native-plugins/manifest'
+import type { NativePluginFetchResponse } from './native-plugins/manifest'
 import { recallReader } from './native-plugins/recalls'
 import { runMarketCall } from './market-api'
 import { createDesktopNetworkGate, reconcileDesktopAccountChange } from './onboarding-network-gate'
@@ -184,7 +180,6 @@ interface MainStartupRig {
   account: Account
   relayToken: RelayToken
   remoteOffers: RemoteOffers
-  betaVerification: BetaVerificationService
   stop: () => Promise<void>
 }
 
@@ -277,16 +272,10 @@ async function bootMainServices(
     appVersion: '0.1.109',
     platform: 'darwin',
     arch: 'arm64',
-    route: () => {
-      const mirrors = mirrorSourcesFromSignedList(appState.get().updateSources)
-      return {
-        downloadSource: settings.get().updates.source,
-        cloudEnabled: cloudOn(),
-        mirrorSources: mirrors.mirrorSources,
-        connectTimeoutMs: mirrors.connectTimeoutMs,
-        stallTimeoutMs: mirrors.stallTimeoutMs,
-      }
-    },
+    route: () => ({
+      downloadSource: settings.get().updates.source,
+      cloudEnabled: cloudOn(),
+    }),
     fetcher: optionalInitFetch as unknown as (
       url: string,
       init?: { headers?: Record<string, string>; signal?: AbortSignal },
@@ -324,24 +313,12 @@ async function bootMainServices(
     log: () => {},
   })
 
-  const betaVerification = new BetaVerificationService({
-    appState,
-    currentVersion: () => '0.1.109',
-    isSignedIn: signedIn,
-    isCloudEnabled: cloudOn,
-    isBetaChannel: () => settings.get().updates.channel === 'beta',
-    fetchStatus: (version) => account.betaStatus(version),
-    submitVote: (input) => account.betaVote(input),
-    log: silent,
-  })
-
   settings.onChange((next, changed) => {
     const transition = networkGate.observeChange(next)
     if (changed.has('cloud') || transition.effectiveCloudChanged) {
       reconcileDesktopAccountChange(account, next, transition)
       relayToken.update()
       void remoteOffers.check()
-      betaVerification.onAccountOrCloudChanged()
     }
     if (transition.modeJustSelected) {
       nativePlugins.startBackgroundUpdateChecks({ immediate: true })
@@ -363,7 +340,6 @@ async function bootMainServices(
   remoteOffers.start()
   updater.start()
   extensionUpdater.start()
-  betaVerification.start()
   if (modeSelected()) {
     nativePlugins.startBackgroundUpdateChecks({ immediate: false })
   }
@@ -376,11 +352,9 @@ async function bootMainServices(
     account,
     relayToken,
     remoteOffers,
-    betaVerification,
     stop: async () => {
       updater.systemShutdown()
       extensionUpdater.stop()
-      betaVerification.stop()
       remoteOffers.stop()
       relayToken.stop()
       account.stop()
@@ -503,7 +477,7 @@ describe('fresh onboarding network isolation in main process', () => {
     await waitForCondition(
       () =>
         networkState.recorded.some((req) =>
-          req.url.startsWith('https://github.com/KettuAI/Kettu/releases/'),
+          req.url.startsWith('https://github.com/keleus/Kettu-Lite/releases/'),
         ) &&
         networkState.recorded.some((req) =>
           req.url.startsWith(
@@ -520,9 +494,9 @@ describe('fresh onboarding network isolation in main process', () => {
     const kettuRequests = networkState.recorded.filter((req) => isKettuServiceUrl(req.url))
     expect(kettuRequests).toEqual([])
     const urls = networkState.recorded.map((req) => req.url)
-    expect(urls.some((url) => url.startsWith('https://github.com/KettuAI/Kettu/releases/'))).toBe(
-      true,
-    )
+    expect(
+      urls.some((url) => url.startsWith('https://github.com/keleus/Kettu-Lite/releases/')),
+    ).toBe(true)
     expect(
       urls.some((url) =>
         url.startsWith(
@@ -549,15 +523,15 @@ describe('fresh onboarding network isolation in main process', () => {
     await vi.advanceTimersByTimeAsync(2 * 60_000)
     expect(networkState.recorded).toEqual([])
 
+    const upstreamBeta = vi.spyOn(rig.account, 'betaStatus')
     rig.settings.update({ cloud: { enabled: true }, onboarding: { step: 'sign-in' } })
     await flushAsync()
     await waitForCondition(
       () =>
         networkState.recorded.some((req) =>
-          req.url.startsWith('https://download.kettu.sh/sources.json'),
-        ) &&
-        networkState.recorded.some((req) =>
-          req.url.startsWith('https://download.kettu.sh/latest/download/latest-mac.yml'),
+          req.url.startsWith(
+            'https://github.com/keleus/Kettu-Lite/releases/latest/download/latest-mac.yml',
+          ),
         ) &&
         networkState.recorded.some((req) =>
           req.url.startsWith(
@@ -573,10 +547,18 @@ describe('fresh onboarding network isolation in main process', () => {
     )
 
     const urls = networkState.recorded.map((req) => req.url)
-    expect(urls.some((url) => url.startsWith('https://download.kettu.sh/sources.json'))).toBe(true)
+    expect(upstreamBeta).not.toHaveBeenCalled()
+    expect(urls.some((url) => url.startsWith('https://download.kettu.sh/sources.json'))).toBe(false)
+    expect(
+      networkState.recorded
+        .filter((req) => req.layer === 'updater-http')
+        .every((req) => req.url.startsWith('https://github.com/keleus/Kettu-Lite/releases/')),
+    ).toBe(true)
     expect(
       urls.some((url) =>
-        url.startsWith('https://download.kettu.sh/latest/download/latest-mac.yml'),
+        url.startsWith(
+          'https://github.com/keleus/Kettu-Lite/releases/latest/download/latest-mac.yml',
+        ),
       ),
     ).toBe(true)
     expect(
@@ -593,7 +575,7 @@ describe('fresh onboarding network isolation in main process', () => {
   })
 
   it('keeps legacy upgraded Account and Local installs receiving updates normally on startup', async () => {
-    // Pre-onboarding user (no onboarding or cloud keys): receives normal Kettu + GitHub updates.
+    // A profile upgraded from upstream must use the Lite release feed too.
     await writeFile(
       join(dir, 'settings.json'),
       JSON.stringify({ version: 1, initialSetup: { done: true }, general: { language: 'en' } }),
@@ -604,7 +586,7 @@ describe('fresh onboarding network isolation in main process', () => {
 
     expect(
       networkState.recorded.some((req) =>
-        req.url.startsWith('https://download.kettu.sh/sources.json'),
+        req.url.startsWith('https://github.com/keleus/Kettu-Lite/releases/'),
       ),
     ).toBe(true)
 
@@ -630,7 +612,7 @@ describe('fresh onboarding network isolation in main process', () => {
     expect(networkState.recorded.filter((req) => isKettuServiceUrl(req.url))).toEqual([])
     expect(
       networkState.recorded.some((req) =>
-        req.url.startsWith('https://github.com/KettuAI/Kettu/releases/'),
+        req.url.startsWith('https://github.com/keleus/Kettu-Lite/releases/'),
       ),
     ).toBe(true)
   })

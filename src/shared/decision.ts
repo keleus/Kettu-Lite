@@ -31,7 +31,6 @@ export const DECISION_LIMITS = {
   maxSummaryChars: 240,
   maxThenChars: 500,
   maxNoteChars: 4_000,
-  maxFrameIdChars: 128,
   maxImagePathChars: 1024,
   maxImageBytes: 10 * 1024 * 1024,
   maxHtmlBytes: GENUI_LIMITS.maxHtmlBytes,
@@ -40,8 +39,7 @@ export const DECISION_LIMITS = {
   defaultHtmlHeight: 480,
 } as const
 
-export type DecisionPreviewInput =
-  { artifact: string; frame: string } | { image: string } | { html: string }
+export type DecisionPreviewInput = { image: string } | { html: string }
 
 export interface DecisionOptionInput {
   id: string
@@ -180,45 +178,12 @@ export function validateDecisionPreviewInput(
     return { ok: false, error: `options[${index}].preview must be an object.` }
   }
   const keys = Object.keys(raw)
-  const hasArtifact = raw.artifact !== undefined || raw.frame !== undefined
   const hasImage = raw.image !== undefined
   const hasHtml = raw.html !== undefined
-  const kinds = Number(hasArtifact) + Number(hasImage) + Number(hasHtml)
-  if (kinds !== 1) {
+  if (hasImage === hasHtml) {
     return {
       ok: false,
-      error: `options[${index}].preview must specify exactly one of { artifact, frame }, { image }, or { html }.`,
-    }
-  }
-
-  if (hasArtifact) {
-    for (const key of keys) {
-      if (key !== 'artifact' && key !== 'frame') {
-        return {
-          ok: false,
-          error: `Unknown key "${key}" in options[${index}].preview for an artifact preview.`,
-        }
-      }
-    }
-    if (typeof raw.artifact !== 'string' || raw.artifact.trim() === '') {
-      return {
-        ok: false,
-        error: `options[${index}].preview.artifact must be a non-empty artifact id.`,
-      }
-    }
-    if (
-      typeof raw.frame !== 'string' ||
-      raw.frame.trim() === '' ||
-      raw.frame.trim().length > DECISION_LIMITS.maxFrameIdChars
-    ) {
-      return {
-        ok: false,
-        error: `options[${index}].preview.frame must be a non-empty frame id.`,
-      }
-    }
-    return {
-      ok: true,
-      value: { artifact: raw.artifact.trim(), frame: raw.frame.trim() },
+      error: `options[${index}].preview must specify either { image } or { html }.`,
     }
   }
 

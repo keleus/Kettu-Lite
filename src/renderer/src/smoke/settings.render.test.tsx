@@ -1,3 +1,4 @@
+import { isRemovedSection } from '@shared/lite'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -42,15 +43,14 @@ function SectionIds({ onIds }: { onIds: (ids: SettingsPart[]) => void }) {
 }
 
 describe.each(['en', 'zh-CN'] as const)('Settings mounts every section (%s)', (locale) => {
-  it('opens each of the 25 sections and legacy aliases without a crash', async () => {
+  it('opens all the available sections and legacy aliases without a crash', async () => {
     applyLanguage(locale)
     seedStores()
 
     let ids: SettingsPart[] = []
     const probe = render(<SectionIds onIds={(found) => (ids = found)} />)
     probe.unmount()
-    expect(ids).toEqual([...SETTINGS_SECTIONS])
-    expect(ids).toHaveLength(25)
+    expect(ids).toEqual(SETTINGS_SECTIONS.filter((section) => !isRemovedSection(section)))
 
     // Opened as the section list opens one, starting from the first so no earlier run's choice
     // carries over.
@@ -80,11 +80,9 @@ describe.each(['en', 'zh-CN'] as const)('Settings mounts every section (%s)', (l
       expect(useViewStore.getState().settings.section).toBe('workflows')
       expect(document.querySelector('[data-setting-row="workflow-auto"]')).not.toBeNull()
       for (const sub of [
-        'always-allow-sites',
         'always-allow-devices',
         'always-allow-apps',
         'blocked-apps',
-        'always-allow-artifacts',
         'always-allow-project-config',
       ] as const) {
         act(() => openSettingsItem('permissions', sub))
@@ -99,10 +97,8 @@ describe.each(['en', 'zh-CN'] as const)('Settings mounts every section (%s)', (l
       act(() => openSettingsRow('hosts', null, 'relay-nodes'))
       await settle()
       expect(useViewStore.getState().settings.section).toBe('remote')
-      act(() => openSettingsRow('browser', null, 'remembered-sites'))
-      await settle()
-      expect(useViewStore.getState().settings.section).toBe('permissions')
-      expect(useViewStore.getState().settings.item).toBe('always-allow-sites')
+      act(() => openSettings('browser'))
+      expect(useViewStore.getState().settings.section).toBe('remote')
       for (const sub of ['audit'] as const) {
         act(() => openSettingsItem('ssh-servers', sub))
         await settle()
@@ -271,7 +267,9 @@ describe('Settings links', () => {
       'remote/webhook-relay',
     ])
     const links = Object.entries(SOURCES).flatMap(([file, source]) =>
-      [...source.matchAll(ROW_LINK)].map((match) => ({ file, target: at(match[1]!, match[2]!) })),
+      [...source.matchAll(ROW_LINK)]
+        .filter((match) => !isRemovedSection(match[1]!))
+        .map((match) => ({ file, target: at(match[1]!, match[2]!) })),
     )
     expect(links.length).toBeGreaterThan(10)
     expect(links.filter(({ target }) => !known.has(target))).toEqual([])
@@ -284,7 +282,6 @@ describe('Settings links', () => {
     try {
       render(<SettingsContent />, guard.rootOptions)
       for (const [from, row, section, item, shown] of [
-        ['browser', 'proxy', 'advanced', null, 'browser-proxy'],
         ['workflows', 'bots-manage', 'bots', null, 'bots-manage'],
         [
           'workflows',
@@ -296,7 +293,6 @@ describe('Settings links', () => {
         ['workflows', 'workflow-custom-models', 'agents', 'codex', 'workflow-custom-models'],
         ['agents', 'workflow-custom-models', 'agents', 'codex', 'workflow-custom-models'],
         ['computer-use', 'no-allowed-apps', 'permissions', null, 'always-allow-apps'],
-        ['permissions', 'page-permissions', 'permissions', null, 'always-allow-artifacts'],
       ] as const) {
         act(() => openSettingsRow(from, null, row))
         await settle()
@@ -524,7 +520,7 @@ describe('Settings links', () => {
         fireEvent.click(promptSuggestionsSwitch!)
       })
       await settle()
-      expect(remotePatches).toContainEqual({ general: { promptSuggestions: false } })
+      expect(remotePatches).toContainEqual({ general: { promptSuggestions: true } })
 
       guard.expectNoCrash('Settings › Conversation on remote host')
     } finally {

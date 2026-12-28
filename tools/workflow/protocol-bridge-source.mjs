@@ -313,7 +313,7 @@ if (import.meta.main) {
         out: { type: 'string' },
       },
     })
-    const repo = process.env.GITHUB_REPOSITORY || 'KettuAI/Kettu'
+    const repo = process.env.GITHUB_REPOSITORY || 'keleus/Kettu-Lite'
     if (positionals[0] === 'plan') runPlan(repo, values.version || undefined)
     else if (positionals[0] === 'fetch' && values.tag && values.out) {
       runFetch(repo, values.tag, resolve(values.out))

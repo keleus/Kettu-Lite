@@ -1,6 +1,5 @@
 // Kettu's visual decision (`request_decision`) MCP tool.
-// Lets an agent ask the user to choose between 2-4 visual options (artifact canvas frames, project
-// images, or sandboxed HTML previews), either non-blocking (default) or blocking up to 10 minutes.
+// Options use a project image or a sandboxed HTML preview.
 
 import { createHash } from 'node:crypto'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
@@ -37,10 +36,8 @@ export const DECISION_TOOLS: Tool[] = [
     name: REQUEST_DECISION_TOOL,
     title: 'Ask the user to pick between visual options',
     description:
-      'Posts a visual decision card with 2-4 options (each with an artifact canvas frame, a ' +
-      'project image, or sandboxed HTML preview) so the user can compare and pick in the thread ' +
-      'or Inbox. Returns immediately by default; Kettu sends the answer back to this ' +
-      'session. Pass id to post a new version (version +1) or id with withdraw: true to withdraw.',
+      'Asks the user to choose between 2-4 project images or sandboxed HTML previews. ' +
+      'Returns immediately by default. Pass id to revise a card, or id with withdraw: true to withdraw.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -91,11 +88,8 @@ export const DECISION_TOOLS: Tool[] = [
               role: { type: 'string', enum: ['current'] },
               preview: {
                 type: 'object',
-                description:
-                  'Exactly one of { artifact, frame } (preferred), { image } (project file path), or { html }.',
+                description: 'Either { image } (project file path) or { html }.',
                 properties: {
-                  artifact: { type: 'string', minLength: 1 },
-                  frame: { type: 'string', minLength: 1 },
                   image: { type: 'string', minLength: 1 },
                   html: { type: 'string', minLength: 1 },
                 },
@@ -179,17 +173,12 @@ export interface DecisionUpdateResult {
 
 export interface DecisionToolsDeps {
   platform?: Platform
-  resolveArtifactFrame(
-    sessionId: string,
-    projectPath: string,
-    artifactId: string,
-    frame: string,
-  ): Promise<{ version: number; width?: number; height?: number } | { error: string }>
-  renderPreviewPng?(
-    target:
-      | { kind: 'html'; html: string; width: number; height: number }
-      | { kind: 'artifact'; artifactId: string; version: number; frame: string },
-  ): Promise<DecisionRenderedPng | null>
+  renderPreviewPng?(target: {
+    kind: 'html'
+    html: string
+    width: number
+    height: number
+  }): Promise<DecisionRenderedPng | null>
   create(sessionId: string, req: DecisionCreateRequest): DecisionCreateResult | null
   update(
     sessionId: string,
@@ -689,10 +678,7 @@ export class DecisionTools {
           label: heading,
           image: { kind: 'image', mimeType, blob: hash },
         })
-        continue
-      }
-
-      if ('html' in preview) {
+      } else {
         const htmlBytes = new TextEncoder().encode(preview.html)
         const htmlBlob = addBlob('text/html; charset=utf-8', htmlBytes)
         const rendered = await this.deps
@@ -731,57 +717,7 @@ export class DecisionTools {
             ...(width && height ? { width, height } : {}),
           },
         })
-        continue
       }
-
-      // Artifact canvas frame preview: lock the current version and capture its PNG if available.
-      const resolved = await this.deps.resolveArtifactFrame(
-        caller.sessionId,
-        caller.project,
-        preview.artifact,
-        preview.frame,
-      )
-      if ('error' in resolved) {
-        throw new Refusal(`options[${i}].preview: ${resolved.error}`)
-      }
-      const rendered = await this.deps
-        .renderPreviewPng?.({
-          kind: 'artifact',
-          artifactId: preview.artifact,
-          version: resolved.version,
-          frame: preview.frame,
-        })
-        .catch(() => null)
-      let pngBlob: string | null = null
-      let width = resolved.width
-      let height = resolved.height
-      if (rendered && rendered.bytes.byteLength > 0) {
-        pngBlob = addBlob('image/png', rendered.bytes)
-        const probed = probeImageSize(rendered.bytes, 'image/png')
-        width = rendered.width ?? probed?.width ?? width
-        height = rendered.height ?? probed?.height ?? height
-        fallbackImages.push({
-          optionId: opt.id,
-          label: heading,
-          image: { kind: 'image', mimeType: 'image/png', blob: pngBlob },
-        })
-      }
-      options.push({
-        id: opt.id,
-        label: opt.label,
-        summary: opt.summary,
-        then: opt.then,
-        ...(opt.recommended ? { recommended: true } : {}),
-        ...(opt.role ? { role: opt.role } : {}),
-        preview: {
-          kind: 'artifact',
-          artifactId: preview.artifact,
-          artifactVersion: resolved.version,
-          frame: preview.frame,
-          pngBlob,
-          ...(width && height ? { width, height } : {}),
-        },
-      })
     }
 
     return { options, fallbackImages, blobs: [...blobMap.values()] }

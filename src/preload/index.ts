@@ -1,3 +1,4 @@
+import { isRemovedHostMethod } from '@shared/lite'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { HOST_METHODS, type AgentsApi, type HostEvent } from '@shared/agent-host'
 import type { GrantedAttachment } from '@shared/attachments'
@@ -136,14 +137,7 @@ const onDebugChanged = subscribe('debug:changed')
 const onRecordingChanged = subscribe('report:recording-changed')
 const onShortcut = subscribe('app:shortcut')
 const onAttention = subscribe('app:attention')
-const onArtifactBlocked = subscribe('artifact:blocked')
-const onArtifactStopped = subscribe('artifact:stopped')
-const onArtifactFrameFailed = subscribe('artifact:frame-failed')
-const onArtifactNavigated = subscribe('artifact:navigated')
-const onArtifactSelected = subscribe('artifact:selected')
-const onArtifactPageError = subscribe('artifact:page-error')
 const onAccountChanged = subscribe('account:changed')
-const onSharingChanged = subscribe('sharing:changed')
 const onSshVaultChanged = subscribe('ssh-vault:changed')
 const onRemoteChanged = subscribe('remote:changed')
 const onRemoteUserForwardsChanged = subscribe('remote:user-forwards-changed')
@@ -159,18 +153,8 @@ const onRemoteDiscovery = subscribe('remote:discovery')
 const onRemoteOffer = subscribe('remote:offer')
 const onHostsChanged = subscribe('hosts:changed')
 const onHostPairing = subscribe('hosts:pairing')
-const onBrowserState = subscribe('browser:state')
-const onBrowserExternalState = subscribe('browser:external-state')
-const onBrowserExternalNotice = subscribe('browser:external-notice')
-const onBrowserExtensionUpdateChanged = subscribe('browser:extension-update-changed')
-const onBrowserOpenExtensionUpdateDialog = subscribe('browser:open-extension-update-dialog')
-const onBrowserOpened = subscribe('browser:opened')
-const onBrowserAnnotated = subscribe('browser:annotated')
-const onBrowserFindResult = subscribe('browser:find-result')
-const onBrowserConsoleErrors = subscribe('browser:console-errors')
 const onDeviceOpened = subscribe('devices:opened')
 const onSiteIcon = subscribe('browser:site-icon')
-const onSignInsChanged = subscribe('sign-ins:changed')
 
 const pathOf = (file: File) => webUtils.getPathForFile(file)
 
@@ -185,7 +169,12 @@ async function fromFiles(files: File[]): Promise<(GrantedAttachment | null)[]> {
   return paths.map((path) => (path === '' ? null : (granted[next++] ?? null)))
 }
 
-const api: KettuApi = {
+// Preserve the shared protocol for paired hosts. Only expose live desktop IPC channels.
+type DesktopApi = Omit<KettuApi, 'artifacts' | 'browser' | 'sharing' | 'signIns'> & {
+  browser: Pick<KettuApi['browser'], 'siteIcons' | 'loadSiteIcon' | 'onSiteIcon' | 'siteOpened'>
+}
+
+const api: DesktopApi = {
   platform: process.platform,
   client: 'desktop',
   hostPlatform: () => process.platform,
@@ -247,26 +236,6 @@ const api: KettuApi = {
     reloadWindow: () => send('app:reload-window'),
     quitByShortcut: () => send('app:quit-shortcut'),
     onShortcut,
-  },
-  artifacts: {
-    open: (id) => invoke('artifact:open', id),
-    close: (url) => invoke('artifact:close', url),
-    thumbnail: (id, version, layout) => invoke('artifact:thumbnail', id, version, layout),
-    partThumbnail: (id, version, part) => invoke('artifact:part-thumbnail', id, version, part),
-    openExternal: (id, version) => invoke('artifact:open-external', id, version),
-    reveal: (id, version) => invoke('artifact:reveal', id, version),
-    export: (id, version) => invoke('artifact:export', id, version),
-    exportAs: (id, version, format, sheet) =>
-      invoke('artifact:export-as', id, version, format, sheet ?? null),
-    import: (project, kind) => invoke('artifact:import', project, kind),
-    onSelected: onArtifactSelected,
-    onPageError: onArtifactPageError,
-    png: (id, version, page, size, name) => invoke('artifact:png', id, version, page, size, name),
-    pageImage: (id, version, page, size) => invoke('artifact:page-image', id, version, page, size),
-    onBlocked: onArtifactBlocked,
-    onStopped: onArtifactStopped,
-    onFrameFailed: onArtifactFrameFailed,
-    onNavigated: onArtifactNavigated,
   },
   genui: {
     openFrame: (html) => invoke('genui:open-frame', html),
@@ -390,7 +359,10 @@ const api: KettuApi = {
     uninstallWsl: (id, data) => invoke('hosts:uninstall-wsl', id, data),
     onChanged: onHostsChanged,
     onPairing: onHostPairing,
-    request: (hostId, method, params) => otherHosts.request(hostId, method, params),
+    request: (hostId, method, params) =>
+      isRemovedHostMethod(method)
+        ? Promise.reject(new Error('Unavailable in Kettu Lite'))
+        : otherHosts.request(hostId, method, params),
     onSession: (listener) => otherHosts.onSession(listener),
   },
   account: {
@@ -400,25 +372,6 @@ const api: KettuApi = {
     cancelSignIn: () => invoke('account:cancel-sign-in'),
     signOut: () => invoke('account:sign-out'),
     onChanged: onAccountChanged,
-  },
-  sharing: {
-    status: () => invoke('sharing:status'),
-    refresh: () => invoke('sharing:refresh'),
-    connect: (token, accountId) => invoke('sharing:connect', token, accountId),
-    remove: () => invoke('sharing:remove'),
-    publish: (id, version, target, access, code) =>
-      invoke('sharing:publish', id, version, target, access, code ?? null),
-    update: (id, version) => invoke('sharing:update', id, version),
-    setAccess: (id, access, code) => invoke('sharing:set-access', id, access, code ?? null),
-    setCode: (id, code) => invoke('sharing:set-code', id, code),
-    newCode: (id) => invoke('sharing:new-code', id),
-    openLink: (id) => invoke('sharing:open-link', id),
-    visitors: (id) => invoke('sharing:visitors', id),
-    unpublish: (id) => invoke('sharing:unpublish', id),
-    openPage: (ref) => invoke('sharing:open-page', ref),
-    stopPage: (ref) => invoke('sharing:stop-page', ref),
-    setAuto: (enabled) => invoke('sharing:set-auto', enabled),
-    onChanged: onSharingChanged,
   },
   marketplace: {
     setKeys: (patch) => invoke('marketplace:set-keys', patch),
@@ -611,101 +564,10 @@ const api: KettuApi = {
     startAppDrag: () => invoke('file-access:start-app-drag'),
   },
   browser: {
-    show: (id, agent, readOnly = false) => invoke('browser:show', id, agent, Boolean(readOnly)),
-    hide: (id) => invoke('browser:hide', id),
-    close: (id) => invoke('browser:close', id),
-    newTab: (id) => invoke('browser:new-tab', id),
-    openTab: (id, url) => invoke('browser:open-tab', id, url),
-    restoreTab: (id, url) => invoke('browser:restore-tab', id, url),
-    selectTab: (id, tab) => invoke('browser:select-tab', id, tab),
-    closeTab: (id, tab) => invoke('browser:close-tab', id, tab),
-    revokeTab: (id, tab) => invoke('browser:revoke-tab', id, tab),
-    setBounds: (id, bounds) => invoke('browser:bounds', id, bounds),
-    setResizing: (resizing) => invoke('browser:resizing', resizing),
-    navigate: (id, url) => invoke('browser:navigate', id, url),
-    openLink: (id, url) => invoke('browser:open-link', id, url),
-    back: (id) => invoke('browser:back', id),
-    forward: (id) => invoke('browser:forward', id),
-    reload: (id) => invoke('browser:reload', id),
-    stop: (id) => invoke('browser:stop', id),
-    openExternal: (id) => invoke('browser:open-external', id),
-    setPageSize: (id, size) => invoke('browser:page-size', id, size),
-    setAnnotate: (id, enabled) => invoke('browser:set-annotate', id, enabled),
-    find: (id, text, options) => invoke('browser:find', id, text, options),
-    stopFind: (id) => invoke('browser:stop-find', id),
-    focusPage: (id) => invoke('browser:focus-page', id),
-    setDevTools: (id, mode) => invoke('browser:set-devtools', id, mode),
-    setDevToolsBounds: (id, bounds) => invoke('browser:devtools-bounds', id, bounds),
-    consoleErrors: (id) => invoke('browser:console-errors', id),
-    clearConsoleErrors: (id) => invoke('browser:clear-console-errors', id),
-    freeze: (id) => invoke('browser:freeze', id),
-    thaw: (id) => invoke('browser:thaw', id),
-    freezeDevTools: (id) => invoke('browser:freeze-devtools', id),
-    thawDevTools: (id) => invoke('browser:thaw-devtools', id),
-    capture: (id) => invoke('browser:capture', id),
-    takeOver: (id) => invoke('browser:take-over', id),
-    handBack: (id) => invoke('browser:hand-back', id),
-    releaseTakeover: (id) => invoke('browser:release-takeover', id),
-    transfer: (from, to, projectPath = null) => invoke('browser:transfer', from, to, projectPath),
-    answerAsk: (id, outcome) => invoke('browser:answer-ask', id, outcome),
-    answerOrigin: (id, requestId, decision) =>
-      invoke('browser:answer-origin', id, requestId, decision),
-    answerDialog: (id, dialogId, accept, promptText = null) =>
-      invoke('browser:answer-dialog', id, dialogId, accept, promptText),
-    acceptCertError: (id, certErrorId) => invoke('browser:accept-cert-error', id, certErrorId),
-    revokeCertException: (id, origin) => invoke('browser:revoke-cert-exception', id, origin),
-    allowedSites: () => invoke('browser:allowed-sites'),
-    removeAllowedSite: (projectPath, origin) =>
-      invoke('browser:remove-allowed-site', projectPath, origin),
-    clearData: () => invoke('browser:clear-data'),
     siteIcons: () => invoke('browser:site-icons'),
     loadSiteIcon: (url) => invoke('browser:load-site-icon', url),
     onSiteIcon,
     siteOpened: (url) => invoke('browser:site-opened', url),
-    setSessions: (ids) => send('browser:sessions', ids),
-    onState: onBrowserState,
-    onOpened: onBrowserOpened,
-    onAnnotated: onBrowserAnnotated,
-    onFindResult: onBrowserFindResult,
-    onConsoleErrors: onBrowserConsoleErrors,
-    externalStatus: () => invoke('browser:external-status'),
-    externalTest: () => invoke('browser:external-test'),
-    externalDisconnect: () => invoke('browser:external-disconnect'),
-    externalSessionState: (id) => invoke('browser:external-session-state', id),
-    setSessionEngine: (id, engine) => invoke('browser:set-session-engine', id, engine),
-    setSessionExtensionInstance: (id, instanceId) =>
-      invoke('browser:set-session-extension-instance', id, instanceId),
-    externalChromeTabs: (id) => invoke('browser:external-chrome-tabs', id),
-    externalShareTab: (id, targetId) => invoke('browser:external-share-tab', id, targetId),
-    externalRevokeTab: (id, targetId) => invoke('browser:external-revoke-tab', id, targetId),
-    externalFocusTab: (targetId) => invoke('browser:external-focus-tab', targetId),
-    externalCloseTab: (id, targetId) => invoke('browser:external-close-tab', id, targetId),
-    externalCloseAllTabs: (id) => invoke('browser:external-close-all-tabs', id),
-    externalRegisterHost: () => invoke('browser:external-register-host'),
-    externalSetDefaultInstance: (instanceId) =>
-      invoke('browser:external-set-default-instance', instanceId),
-    externalPingInstance: (instanceId) => invoke('browser:external-ping-instance', instanceId),
-    setActiveSession: (active) => send('browser:active-session', active),
-    onExternalState: onBrowserExternalState,
-    onExternalNotice: onBrowserExternalNotice,
-    extensionUpdateStatus: () => invoke('browser:extension-update-status'),
-    checkExtensionUpdates: () => invoke('browser:check-extension-updates'),
-    downloadExtensionUpdate: (target) =>
-      invoke('browser:download-extension-update', target ?? null),
-    revealExtensionDownload: () => invoke('browser:reveal-extension-download'),
-    dismissExtensionUpdate: (version) => invoke('browser:dismiss-extension-update', version),
-    onExtensionUpdateChanged: onBrowserExtensionUpdateChanged,
-    onOpenExtensionUpdateDialog: onBrowserOpenExtensionUpdateDialog,
-  },
-  signIns: {
-    sources: () => invoke('sign-ins:sources'),
-    sites: (choice) => invoke('sign-ins:sites', choice),
-    bring: (request) => invoke('sign-ins:bring', request),
-    cancel: () => invoke('sign-ins:cancel'),
-    brought: () => invoke('sign-ins:brought'),
-    remove: (site) => invoke('sign-ins:remove', site),
-    offer: (url) => invoke('sign-ins:offer', url),
-    onChanged: onSignInsChanged,
   },
   attachments: {
     pick: (kind, defaultPath) => invoke('dialog:add-attachments', kind, defaultPath),
@@ -745,7 +607,10 @@ const api: KettuApi = {
     onBetaChanged,
   },
   agents: {
-    request: (method, params) => agents.request(method, params),
+    request: (method, params) =>
+      isRemovedHostMethod(method)
+        ? Promise.reject(new Error('Unavailable in Kettu Lite'))
+        : agents.request(method, params),
     onEvent: (listener) => agents.onEvent(listener),
     onConnection: (listener) => agents.onConnection(listener),
     onSilent: onSilentHost,

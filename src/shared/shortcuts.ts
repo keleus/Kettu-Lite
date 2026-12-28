@@ -1488,9 +1488,7 @@ export function buildShortcutList({
   stopSession = DEFAULT_STOP_SESSION_SHORTCUT,
   historyShortcuts = historyShortcutsForPlatform('darwin'),
   stashPromptShortcut = DEFAULT_STASH_PROMPT_SHORTCUT,
-  platform,
 }: BuildShortcutListOptions): Shortcut[] {
-  const mac = platform ? platform === 'darwin' : historyShortcuts.back === 'Mod+['
   const normalizedStopSession = sanitizeStopSessionShortcut(stopSession)
   const customItem = (id: CustomizableShortcutId): Shortcut[] => {
     const def = CUSTOMIZABLE_SHORTCUT_MAP[id]
@@ -1523,16 +1521,6 @@ export function buildShortcutList({
       ? [{ group: 'general' as const, action: 'wheelZoom' as const, keys: 'Mod+Wheel' }]
       : []),
     { group: 'general', action: 'filesSearch', keys: 'Mod+P' },
-    ...(desktop
-      ? [
-          { group: 'general' as const, action: 'newBrowserTab' as const, keys: 'Mod+T' },
-          {
-            group: 'general' as const,
-            action: 'devTools' as const,
-            keys: mac ? 'Mod+Alt+I' : 'Mod+Shift+I',
-          },
-        ]
-      : []),
     { group: 'general', action: 'close', keys: 'Mod+W' },
     ...(desktop ? [{ group: 'general' as const, action: 'quit' as const, keys: 'Mod+Q' }] : []),
     // Sessions: 4 editable, then fixed/configured session controls.

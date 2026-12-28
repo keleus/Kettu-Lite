@@ -308,14 +308,14 @@ describe('multi-host beta/stable channel isolation (#6490)', () => {
     expect(isFleetChannelCompatible('stable', 'beta')).toBe(false)
     expect(isFleetChannelCompatible('stable', 'stable')).toBe(true)
     expect(isFleetChannelCompatible('beta', 'beta')).toBe(true)
-    expect(isFleetChannelCompatible('beta', 'stable')).toBe(true)
+    expect(isFleetChannelCompatible('beta', 'stable')).toBe(false)
 
     const mixed = { stable: '0.1.77', beta: '0.1.78' }
     expect(fleetLatestForChannel(mixed, 'stable')).toBe('0.1.77')
     expect(fleetLatestForChannel(mixed, 'beta')).toBe('0.1.78')
 
-    // Beta nodes still see a newer stable version when no higher beta exists.
-    expect(fleetLatestForChannel({ stable: '0.1.79', beta: '0.1.78' }, 'beta')).toBe('0.1.79')
+    expect(fleetLatestForChannel({ stable: '0.1.79', beta: '0.1.78' }, 'beta')).toBe('0.1.78')
+    expect(fleetLatestForChannel({ stable: '0.1.79', beta: null }, 'beta')).toBeNull()
     expect(fleetLatestForChannel({ stable: null, beta: '0.1.78' }, 'stable')).toBeNull()
   })
 
@@ -1017,7 +1017,7 @@ describe('daemon update unavailability reasons and manual upgrade convergence (#
     expect(containerNode.channel).toBe('manual-daemon')
     expect(containerNode.phase).toBe('skipped')
     expect(containerNode.skipReason).toBe('container')
-    expect(containerNode.manualCommand).toBe('docker pull ghcr.io/kettuai/kettu:0.1.83')
+    expect(containerNode.manualCommand).toBe('docker pull ghcr.io/keleus/kettu-lite:0.1.83')
     expect(containerNode.canTrigger).toBe(false)
 
     const foregroundNode = deriveFleetNode(

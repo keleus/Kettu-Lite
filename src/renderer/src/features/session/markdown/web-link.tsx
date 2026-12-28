@@ -41,7 +41,7 @@ import {
   ReferenceText,
 } from '@renderer/features/git/gh-reference'
 import { useNoHover } from '@renderer/hooks/use-no-hover'
-import { formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
+import { formatShortcut, isMod } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { useSiteDomains, withSiteDomains } from '@renderer/lib/site-domain'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -91,8 +91,7 @@ export interface LinkConfirmProps {
 /** Where a link drawn in this place may open. */
 function useLinkContext(): { sessionId: string | null; context: LinkContext } {
   const sessionId = useLinkSessionId()
-  // Kettu's browser runs in the desktop app only.
-  return { sessionId, context: { session: sessionId !== null && !isWeb } }
+  return { sessionId, context: { session: false } }
 }
 
 /** The default browser's own icon, or a generic one where it is not known. */
@@ -547,11 +546,6 @@ function OuterWebLink({
             <BrowserIcon browser={browser} className="size-3.75" />
             {t('link.openIn', { browser: browserName })}
             <ContextMenuShortcut>{shortcut('browser')}</ContextMenuShortcut>
-          </ContextMenuItem>
-          <ContextMenuItem disabled={!context.session} onClick={() => openTo('session')}>
-            <HugeiconsIcon icon={Globe02Icon} strokeWidth={1.9} aria-hidden />
-            {t('link.openInSession')}
-            {context.session && <ContextMenuShortcut>{shortcut('session')}</ContextMenuShortcut>}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => copy(url)}>

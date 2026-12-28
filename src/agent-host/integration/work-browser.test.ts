@@ -1,8 +1,6 @@
-// Which desktop app's browser the sessions of a workflow, a Bot's work and a Routine's run use on
-// a host without a browser of its own (#10626), with a whole host and scripted devices.
+// Running work should not grant browser access to local or paired desktops.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BROWSER_UNAVAILABLE, type BrowserCallAnswer } from '@shared/browser'
 import type { PortDevice } from '@shared/remote/device'
 import type { RoutineClock } from '../routines/scheduler'
 import { startTestHost, type TestHost, type TestPort } from '../testing/harness'
@@ -78,44 +76,13 @@ async function start(hasMainBrowser = false) {
 }
 type Started = Awaited<ReturnType<typeof start>>
 
-let calls = 0
-const navigate = (host: TestHost, sessionId: string) => {
-  const callId = ++calls
-  const answer = host.host.browserCall({
-    callId,
-    sessionId,
-    tool: 'browser_navigate',
-    args: { url: 'https://example.com/' },
-    projectPath: host.project,
+async function checkWork(host: TestHost, sessionId: string, port: TestPort): Promise<void> {
+  expect(host.host.artifactService.offersTool(sessionId, 'browser_navigate')).toBe(false)
+  await expect(port.request('browser.tabs', { sessionId })).rejects.toMatchObject({
+    code: 'unavailable',
   })
-  return { callId, answer }
-}
-const callsAt = (port: TestPort) =>
-  port.events.flatMap((event) => (event.type === 'browser.call' ? [event.call] : []))
-
-/** The session's page opens in the app at `port`, as a page of its own. */
-async function opensAt(host: TestHost, sessionId: string, port: TestPort): Promise<void> {
-  const { callId, answer } = navigate(host, sessionId)
-  await port.until(() => callsAt(port).some((call) => call.callId === callId))
-  const call = callsAt(port).find((each) => each.callId === callId)!
-  expect(call.sessionId).toBe(sessionId)
-  expect(call).not.toHaveProperty('allowTab')
-  const page: BrowserCallAnswer = { result: { text: 'Example', value: { url: 'about:blank' } } }
-  await port.request('browser.answer', { callId, answer: page })
-  expect(await answer).toEqual(page)
-}
-
-/** The call goes to main, which on a host without a window has no browser to open it in. */
-async function goesToMain(host: TestHost, sessionId: string): Promise<void> {
-  const { callId, answer } = navigate(host, sessionId)
-  await vi.waitFor(() =>
-    expect(
-      host.sent.some((item) => item.type === 'host:browser-call' && item.callId === callId),
-    ).toBe(true),
-  )
-  const error = { code: 'unavailable' as const, message: BROWSER_UNAVAILABLE }
-  host.host.browserResult(callId, undefined, error)
-  expect(await answer).toEqual({ error })
+  expect(port.events.some((event) => event.type === 'browser.call')).toBe(false)
+  expect(host.sent.some((item) => item.type === 'host:browser-call')).toBe(false)
 }
 
 async function ownSession({ host }: Started, port: TestPort): Promise<string> {
@@ -245,30 +212,15 @@ const WORK: [string, (h: Started, port: TestPort) => Promise<string>][] = [
 ]
 
 describe.each(WORK)('the browser of %s', (_name, begin) => {
-  it('is the one of the desktop app that set it off, or offline with it', async () => {
-    const h = await start()
-    const linux = h.host.connect(LINUX)
-    const sessionId = await begin(h, h.mac)
-    await opensAt(h.host, sessionId, h.mac)
-    h.mac.disconnect()
-    expect(await navigate(h.host, sessionId).answer).toMatchObject({
-      error: { code: 'unavailable', message: expect.stringContaining('offline') },
-    })
-    await opensAt(h.host, sessionId, h.host.connect(MAC))
-    expect(callsAt(linux)).toEqual([])
-  })
-
-  it('is none when a phone set it off', async () => {
-    const h = await start()
-    await goesToMain(h.host, await begin(h, h.host.connect(PHONE)))
-    expect(callsAt(h.mac)).toEqual([])
-  })
-
-  it("stays the host's own where it has one", async () => {
-    const h = await start(true)
-    await goesToMain(h.host, await begin(h, h.mac))
-    expect(callsAt(h.mac)).toEqual([])
-  })
+  it.each([false, true])(
+    'does not enable browsing with hasMainBrowser=%s',
+    async (hasMainBrowser) => {
+      const h = await start(hasMainBrowser)
+      const sessionId = await begin(h, h.mac)
+      await checkWork(h.host, sessionId, h.mac)
+      await checkWork(h.host, sessionId, h.host.connect(PHONE))
+    },
+  )
 })
 
 it('keeps to the app that started the task in its later steps, until the user writes', async () => {
@@ -285,11 +237,11 @@ it('keeps to the app that started the task in its later steps, until the user wr
     () => expect(h.host.host.sessions.browserSender(step)?.device).toEqual(LINUX),
     WAIT,
   )
-  await opensAt(h.host, step, linux)
+  await checkWork(h.host, step, linux)
 
   const other = await startTask(h, h.mac)
   await h.host.host.tasks.report(await stepAt(h, other), FIXED)
-  await opensAt(h.host, await stepAt(h, other, 'check'), h.mac)
+  await checkWork(h.host, await stepAt(h, other, 'check'), h.mac)
 })
 
 it("follows the session a hand-off came from, into the Bot's work", async () => {
@@ -298,21 +250,19 @@ it("follows the session a hand-off came from, into the Bot's work", async () => 
   const { id: botId } = await makeBot(h)
   const { requestId } = await h.host.host.bots.handoff({ botId, sessionId, text: 'Check the page' })
   const { requests } = await h.setup.request('bots.requests', { botId })
-  await opensAt(h.host, requests.find(({ id }) => id === requestId)!.sessionId!, h.mac)
+  await checkWork(h.host, requests.find(({ id }) => id === requestId)!.sessionId!, h.mac)
 })
 
 it('has no browser for a run on its schedule', async () => {
   const h = await start()
   const { id } = await makeRoutine(h)
   h.forward(WEEK + 60_000)
-  await goesToMain(h.host, await runSession(h, id))
-  expect(callsAt(h.mac)).toEqual([])
+  await checkWork(h.host, await runSession(h, id), h.mac)
 })
 
 it('has no browser for work from a channel, whoever wrote in the chat before', async () => {
   const h = await start()
   const { id: botId } = await makeBot(h)
   const chat = await h.mac.request('bots.sendMain', { botId, text: 'Hello' })
-  await goesToMain(h.host, await workFrom(h, botId, chat.sessionId, 'channel'))
-  expect(callsAt(h.mac)).toEqual([])
+  await checkWork(h.host, await workFrom(h, botId, chat.sessionId, 'channel'), h.mac)
 })

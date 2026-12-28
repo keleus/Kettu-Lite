@@ -1,3 +1,4 @@
+import { isRemovedHostMethod } from '@shared/lite'
 // `window.kettu` for the web client: the agent and terminal hosts over the encrypted channel, the
 // host's settings and host-level actions as its owner's calls to the host, and in place of main
 // what a browser can do itself. What needs the desktop app's own window is never offered: the
@@ -40,8 +41,6 @@ import type { MuxStream } from '@shared/remote/stream-mux'
 import type { WebDataLane } from '@shared/remote/web-data-lane'
 import type { HostEvent } from '@shared/agent-host'
 import type { HostToMain } from '@shared/host-control'
-import type { ArtifactContent } from '@shared/artifacts'
-import { CANVAS_FILE } from '@shared/canvas-doc'
 import { DEBUG_OFF } from '@shared/debug'
 import type { AppCommand, KettuApi } from '@shared/ipc'
 import { safeName } from '@shared/file-name'
@@ -78,13 +77,11 @@ import {
   type WebHostRelay,
 } from '@renderer/stores/web-host'
 import { devicePlatform, pageAddress } from './browser-env'
-import { exportAs } from './exports'
-import { closeFrame, exportFiles, openFrame } from './frames'
 import type { HostPool } from './host-pool'
 import { folderOf, homeStart } from './host-path'
 import { askHostPath, type HostPathPurpose } from './host-path-request'
 import type { HostLink, LinkState } from '@shared/remote/link'
-import { artifactAt, otherLink, type OtherLink } from './links'
+import { otherLink, type OtherLink } from './links'
 import { HOSTED, accountUrl, relayUrl } from './hosted/config'
 import {
   createShortPairingCode,
@@ -334,9 +331,9 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
     ): Promise<HostAdminResult<M>> =>
       at.request(method, params[0]) as Promise<HostAdminResult<M>>
   const admin = adminAt(link)
+  const noSharing = () => unsupported('publish artifacts')
   const { pool } = context
   const others: OtherLink | undefined = pool && ((hostId) => pool.linkOf(hostId))
-  const keeps = (ref: string): { link: HostLink; id: string } => artifactAt(link, others, ref)
   /**
    * The link to the host a transfer names. One the page no longer knows fails: its path must never
    * be read on the page's own computer instead.
@@ -607,60 +604,25 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
       reportInteractive: () => {},
       onShortcut: onFrameKey,
     },
+    // Older clients share the API shape. No artifact or publishing requests leave Lite.
     artifacts: {
-      open: (id) => openFrame(link, id),
-      close: (url) => closeFrame(link, url),
-      // Only a desktop host captures previews; the daemon's artifacts show none.
-      thumbnail: async (ref, version, layout) => {
-        const { link: at, id } = keeps(ref)
-        const known = at === link ? useWebHostStore.getState().info : null
-        if (known && !known.thumbnails) return null
-        return adminAt(at)('artifacts.thumbnail', { id, version, layout }).catch(() => null)
-      },
-      partThumbnail: async (ref, version, part) => {
-        const { link: at, id } = keeps(ref)
-        if (at === link && !useWebHostStore.getState().info?.partThumbnails) return null
-        return adminAt(at)('artifacts.partThumbnail', { id, version, part }).catch(() => null)
-      },
-      openExternal: () => unsupported('open an artifact outside the app'),
-      reveal: () => unsupported('show an artifact in the file manager'),
-      export: async (ref, version) => {
-        const { link: at, id } = keeps(ref)
-        const read = (await at.request('artifacts.read', { id, version })) as ArtifactContent
-        if (read.files.length > 1 || read.files.some((f) => f.path === CANVAS_FILE)) {
-          return exportFiles(at, id, read)
-        }
-        downloadFile(new Blob([read.html], { type: 'text/html' }), `${read.title || id}.html`)
-        return true
-      },
-      exportAs: async (ref, version, format, sheet) => {
-        const { link: at, id } = keeps(ref)
-        return exportAs(at, id, version, format, sheet, () =>
-          adminAt(at)('artifacts.printPdf', { id, version }),
-        )
-      },
+      open: () => unsupported('open an artifact'),
+      close: async () => {},
+      thumbnail: async () => null,
+      partThumbnail: async () => null,
+      openExternal: () => unsupported('open an artifact'),
+      reveal: () => unsupported('show an artifact'),
+      export: () => unsupported('export an artifact'),
+      exportAs: () => unsupported('export an artifact'),
       import: () => unsupported('import an artifact'),
       onBlocked: never,
       onStopped: never,
       onFrameFailed: never,
       onNavigated: never,
-      // A frame's picks come over the port the page hands it, never from the host.
       onSelected: never,
-      // A frame's errors come over its port too.
       onPageError: never,
-      png: async (ref, version, page, size, name) => {
-        const { link: at, id } = keeps(ref)
-        const url = await adminAt(at)('artifacts.png', { id, version, page, size })
-        if (!url) throw new Error('The host could not render the page')
-        const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-        downloadFile(new Blob([bytes], { type: 'image/png' }), `${safeName(name, 'page')}.png`)
-        return true
-      },
-      pageImage: async (ref, version, page, size) => {
-        const { link: at, id } = keeps(ref)
-        const url = await adminAt(at)('artifacts.png', { id, version, page, size })
-        return url ? url.slice(url.indexOf(',') + 1) : null
-      },
+      png: () => unsupported('export an artifact'),
+      pageImage: async () => null,
     },
     // Only the desktop app signs in to a Kettu account so far.
     account: {
@@ -672,30 +634,22 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
       onChanged: never,
     },
     sharing: {
-      status: () => admin('sharing.status'),
-      refresh: () => admin('sharing.refresh'),
-      connect: (token, accountId) => admin('sharing.connect', { token, accountId }),
-      remove: () => admin('sharing.remove'),
-      publish: (id, version, target, access, code) =>
-        admin('sharing.publish', {
-          id,
-          version,
-          target,
-          access,
-          ...(code ? { code } : {}),
-        }),
-      update: (id, version) => admin('sharing.update', { id, version }),
-      setAccess: (id, access, code) =>
-        admin('sharing.setAccess', { id, access, ...(code ? { code } : {}) }),
-      setCode: (id, code) => admin('sharing.setCode', { id, code }),
-      newCode: (id) => admin('sharing.newCode', { id }),
-      openLink: (id) => admin('sharing.openLink', { id }),
-      visitors: (id) => admin('sharing.visitors', { id }),
-      unpublish: (id) => admin('sharing.unpublish', { id }),
-      openPage: (ref) => admin('sharing.openPage', { ref }),
-      stopPage: (ref) => admin('sharing.stopPage', { ref }),
-      setAuto: (enabled) => admin('sharing.setAuto', { enabled }),
-      onChanged: (listener) => adminEvent('sharing.changed', (event) => listener(event.status)),
+      status: noSharing,
+      refresh: noSharing,
+      connect: noSharing,
+      remove: noSharing,
+      publish: noSharing,
+      update: noSharing,
+      setAccess: noSharing,
+      setCode: noSharing,
+      newCode: noSharing,
+      openLink: noSharing,
+      visitors: noSharing,
+      unpublish: noSharing,
+      openPage: noSharing,
+      stopPage: noSharing,
+      setAuto: noSharing,
+      onChanged: never,
     },
     marketplace: {
       setKeys: (patch) => admin('marketplace.setKeys', { patch }),
@@ -1387,8 +1341,10 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
     },
     agents: {
       request: ((method: string, params: unknown) =>
-        mediaRequest(link, method, params) ??
-        link.request(method, params)) as KettuApi['agents']['request'],
+        isRemovedHostMethod(method)
+          ? Promise.reject(new Error('Unavailable in Kettu Lite'))
+          : (mediaRequest(link, method, params) ??
+            link.request(method, params))) as KettuApi['agents']['request'],
       onEvent: (listener) => link.onHostEvent((event) => listener(event as HostEvent)),
       onConnection: connectionListener,
       // Only the computer's own windows are told: to a browser a host that hangs is one that is away.

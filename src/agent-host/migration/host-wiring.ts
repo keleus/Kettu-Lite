@@ -7,7 +7,6 @@ import type { HostSettings } from '@shared/settings'
 import type { AgentManager } from '../agents'
 import { notFound } from '../errors'
 import type { Env } from '../find-command'
-import type { MemoryService } from '../memory/service'
 import type { Projects } from '../projects'
 import type { RoutinesManager } from '../routines/manager'
 import type { SessionImportDiscoveryService } from '../session-import/discovery-service'
@@ -39,7 +38,6 @@ export interface HostMigrationWiring {
     create: MigrationServiceDeps['createBot']
     importWorkspaceFiles: NonNullable<MigrationServiceDeps['writeBotWorkspaceFiles']>
   }
-  memory: MemoryService
   routines: RoutinesManager
   onProgress: NonNullable<MigrationServiceDeps['onProgress']>
 }
@@ -96,7 +94,6 @@ export function createHostMigration(wiring: HostMigrationWiring): HostMigrationB
     listBots: async () => (await wiring.bots.list()).bots,
     createBot: (draft) => wiring.bots.create(draft),
     writeBotWorkspaceFiles: (botId, files) => wiring.bots.importWorkspaceFiles(botId, files),
-    saveBotMemory: (scope, id, draft, by) => wiring.memory.save(scope, id, draft, by),
     createRoutine: (draft) => wiring.routines.create(draft),
     onProgress: wiring.onProgress,
     log,

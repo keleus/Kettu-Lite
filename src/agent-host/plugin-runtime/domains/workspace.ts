@@ -185,7 +185,7 @@ export function workspaceDomain(parts: () => PluginHostParts): PluginDomain {
         permission: PERMISSION,
         run: async (context, [input]) => {
           const page = checks.artifacts(input)
-          const all = await parts().artifacts.list()
+          const all = (await parts().artifacts?.list()) ?? []
           const { items, shown, nextCursor } = pageOf(all, page, (artifact) => ({
             id: artifact.id,
             title: name(artifact.title),

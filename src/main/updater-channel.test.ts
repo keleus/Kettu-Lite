@@ -450,7 +450,7 @@ describe('switching the update channel (#10805)', () => {
     expect(await readdir(elsewhere)).toEqual([packageName(BETA)])
   })
 
-  it('keeps a stable update that waits for its restart until Beta has a newer one', async () => {
+  it('discards a pending stable package when switching to prereleases', async () => {
     const { updater, switchTo } = start('stable')
     await check(updater)
     ;(await feedAt(0)).answer(STABLE)
@@ -459,8 +459,10 @@ describe('switching the update channel (#10805)', () => {
     })
     switchTo('beta')
     const second = await feedAt(1)
-    expect(updater.getStatus().state).toMatchObject({ kind: 'ready', version: STABLE })
-    expect(await exists(join(pendingDir, packageName(STABLE)))).toBe(true)
+    expect(updater.getStatus().state.kind).toBe('checking')
+    await waitUntil(async () => {
+      expect(await exists(join(pendingDir, packageName(STABLE)))).toBe(false)
+    })
     expect(auto.feeds.map((feed) => feed.channel)).toEqual(['stable', 'beta'])
     second.answer(BETA)
     await waitUntil(() => {

@@ -4,17 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { UpdateChannel } from '@shared/updates'
 import type { Logger } from './log'
 import { sourcesProvider } from './update-provider'
-import {
-  GITHUB_SOURCE,
-  rolloutBucket,
-  type ReleaseChannelsPolicy,
-  type SignedSourceList,
-  type SourceChoice,
-  type SourceRun,
-} from './update-sources'
+import { GITHUB_SOURCE, type SourceRun } from './update-sources'
 
 const releaseKeys = vi.hoisted(() => [] as string[])
-const sourcesKeys = vi.hoisted(() => [] as string[])
 
 // The provider checks signatures with the built-in keys; these tests sign with their own.
 vi.mock('./update-sources', async (importOriginal) => {
@@ -23,10 +15,6 @@ vi.mock('./update-sources', async (importOriginal) => {
     ...actual,
     verifyUpdateFile: (name: string, file: Uint8Array, signature: Uint8Array) =>
       actual.verifyUpdateFile(name, file, signature, releaseKeys),
-    verifySourceList: (envelope: unknown, minSerial: number) =>
-      actual.verifySourceList(envelope, minSerial, sourcesKeys),
-    parseSourceList: (body: string, minSerial: number) =>
-      actual.parseSourceList(body, minSerial, sourcesKeys),
   }
 })
 
@@ -34,14 +22,13 @@ const release = generateKeyPairSync('ed25519')
 releaseKeys.push(
   Buffer.from(release.publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('base64'),
 )
-const sourcesKey = generateKeyPairSync('ed25519')
-sourcesKeys.push(
-  Buffer.from(sourcesKey.publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('base64'),
-)
-
 const NAME = 'latest-mac.yml'
 const KETTU = 'https://download.kettu.sh'
 const GITHUB = GITHUB_SOURCE.url
+
+const PRERELEASES = 'https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=30'
+const PRE_VERSION = '0.2.3-beta.12'
+const PRE = { tag_name: 'v' + PRE_VERSION, draft: false, prerelease: true }
 
 function updateFile(version: string): Buffer {
   return Buffer.from(
@@ -81,26 +68,6 @@ interface DownloadRequest {
   headers: Record<string, string>
 }
 
-function signedSourcesPayload(channels?: ReleaseChannelsPolicy, serial = 1): Buffer {
-  const doc = {
-    serial,
-    sources: [
-      { id: 'kettu', url: KETTU },
-      { id: 'github', url: GITHUB },
-    ],
-    connectTimeoutSeconds: 10,
-    stallSeconds: 15,
-    ...(channels ? { channels } : {}),
-  }
-  const bytes = Buffer.from(JSON.stringify(doc))
-  return Buffer.from(
-    JSON.stringify({
-      payload: bytes.toString('base64url'),
-      signature: sign(null, bytes, sourcesKey.privateKey).toString('base64url'),
-    }),
-  )
-}
-
 function addSignedVersion(files: Map<string, Buffer>, base: string, version: string): void {
   const file = updateFile(version)
   files.set(`${base}/download/v${version}/${NAME}`, file)
@@ -108,13 +75,7 @@ function addSignedVersion(files: Map<string, Buffer>, base: string, version: str
 }
 
 interface CheckOptions {
-  choice?: SourceChoice
   channel?: UpdateChannel
-  rolloutSeed?: string
-  manual?: boolean
-  readyVersion?: string | null
-  sourcesJson?: Buffer
-  cachedList?: SignedSourceList | null
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   failUrls?: RegExp[]
 }
@@ -125,7 +86,6 @@ function createProviderHarness(
   options: CheckOptions = {},
 ) {
   const asked: DownloadRequest[] = []
-  let savedList: SignedSourceList | null = options.cachedList ?? null
   const executor = {
     downloadToBuffer: async (
       url: URL,
@@ -136,9 +96,6 @@ function createProviderHarness(
         throw new Error(`Network unreachable: ${url.href}`)
       }
       const cleanUrl = `${url.origin}${url.pathname}`
-      if (cleanUrl === 'https://download.kettu.sh/sources.json' && options.sourcesJson) {
-        return options.sourcesJson
-      }
       const file = files.get(cleanUrl)
       if (file) return file
       throw Object.assign(new Error(`HttpError: 404 Not Found ${url.href}`), { statusCode: 404 })
@@ -158,26 +115,19 @@ function createProviderHarness(
       current,
       userAgent: 'Kettu/test',
       log: quiet,
-      choice: () => options.choice ?? 'auto',
       channel: () => options.channel ?? 'stable',
-      rolloutSeed: () => options.rolloutSeed ?? '0123456789abcdef0123456789abcdef',
-      manual: () => options.manual ?? false,
-      readyVersion: () => options.readyVersion ?? null,
       now: () => 1_700_000_000_000,
       fetch: options.fetch,
-      cachedList: () => savedList,
-      saveList: (list) => {
-        savedList = list
-      },
       checked: (r) => {
         run = r
       },
-      downloadSource: () => null,
+      downloadSource: () => run?.current ?? null,
       downloader: () => {},
     },
   )
   const provider = new Sources(null, null, {} as never)
   return {
+    asked,
     async runCheck() {
       run = null
       const info = await provider.getLatestVersion()
@@ -185,6 +135,7 @@ function createProviderHarness(
         version: info.version,
         files: info.files,
         source: (run as SourceRun | null)?.current.id ?? null,
+        downloads: run ? provider.resolveFiles(info).map((file) => file.url.href) : [],
         asked,
       }
     },
@@ -195,267 +146,175 @@ async function check(current: string, files: Map<string, Buffer>, options: Check
   return createProviderHarness(current, files, options).runCheck()
 }
 
-describe('checking the sources in auto mode', () => {
-  it('moves on to GitHub when the download service answers 404, as it does while lagging', async () => {
-    const result = await check('0.1.20', served({ [GITHUB]: '0.1.23' }))
-    expect(result).toMatchObject({ version: '0.1.23', source: 'github' })
-  })
-
-  it('moves on to GitHub when the download service offers an older release than this one', async () => {
-    const result = await check('0.1.20', served({ [KETTU]: '0.1.19', [GITHUB]: '0.1.23' }))
-    expect(result).toMatchObject({ version: '0.1.23', source: 'github' })
-  })
-
-  it('moves on to GitHub when the download service has no signature for its release', async () => {
-    const files = served({ [KETTU]: '0.1.22', [GITHUB]: '0.1.23' })
-    files.delete(`${KETTU}/download/v0.1.22/${NAME}.sig`)
+describe('Lite release requests', () => {
+  it('uses only Lite for the manifest, its signature and the installation package', async () => {
+    const lite = 'https://github.com/keleus/Kettu-Lite/releases'
+    const files = served({ [lite]: '0.1.23', [KETTU]: '9.9.9' })
     const result = await check('0.1.20', files)
-    expect(result).toMatchObject({ version: '0.1.23', source: 'github' })
-  })
-
-  it('takes the download service release without asking GitHub', async () => {
-    const result = await check('0.1.20', served({ [KETTU]: '0.1.22', [GITHUB]: '0.1.23' }))
-    expect(result).toMatchObject({ version: '0.1.22', source: 'kettu' })
-    expect(result.asked.some((req) => req.url.startsWith(GITHUB))).toBe(false)
-  })
-
-  it('adds cache-bypassing query and headers to mutable source lists and latest manifests', async () => {
-    const result = await check('0.1.20', served({ [KETTU]: '0.1.22' }))
-    const mutable = result.asked.filter(
-      (req) => req.url.includes('/sources.json') || req.url.includes(`/latest/download/${NAME}`),
-    )
-    expect(mutable.length).toBeGreaterThanOrEqual(2)
-    for (const req of mutable) {
-      const parsed = new URL(req.url)
-      expect(parsed.searchParams.get('noCache')).toBeTruthy()
-      expect(req.headers['Cache-Control']).toBe('no-cache')
-      expect(req.headers['Pragma']).toBe('no-cache')
-    }
-    const immutable = result.asked.filter((req) => req.url.includes('/download/v0.1.22/'))
-    expect(immutable.length).toBeGreaterThanOrEqual(1)
-    for (const req of immutable) {
-      expect(new URL(req.url).searchParams.has('noCache')).toBe(false)
-    }
-  })
-
-  it('falls through to GitHub when the download service matches the running version', async () => {
-    const result = await check('0.1.37', served({ [KETTU]: '0.1.37', [GITHUB]: '0.1.39' }))
-    expect(result).toMatchObject({ version: '0.1.39', source: 'github' })
-  })
-
-  it('falls through to GitHub when the download service matches the already-ready version', async () => {
-    const result = await check('0.1.37', served({ [KETTU]: '0.1.38', [GITHUB]: '0.1.39' }), {
-      readyVersion: '0.1.38',
-    })
-    expect(result).toMatchObject({ version: '0.1.39', source: 'github' })
-  })
-
-  it('keeps the lagging non-downgrade source when GitHub fails', async () => {
-    const result = await check('0.1.37', served({ [KETTU]: '0.1.38' }), {
-      readyVersion: '0.1.38',
-      failUrls: [new RegExp(`^${GITHUB}`)],
-    })
-    expect(result).toMatchObject({ version: '0.1.38', source: 'kettu' })
-  })
-
-  it('checks all sources and picks the highest version on manual checks, keeping earlier equal source', async () => {
-    const higher = await check('0.1.20', served({ [KETTU]: '0.1.22', [GITHUB]: '0.1.23' }), {
-      manual: true,
-    })
-    expect(higher).toMatchObject({ version: '0.1.23', source: 'github' })
-
-    const equal = await check('0.1.20', served({ [KETTU]: '0.1.23', [GITHUB]: '0.1.23' }), {
-      manual: true,
-    })
-    expect(equal).toMatchObject({ version: '0.1.23', source: 'kettu' })
-    expect(equal.asked.some((req) => req.url.startsWith(GITHUB))).toBe(true)
-
-    const fallback = await check('0.1.20', served({ [KETTU]: '0.1.22' }), {
-      manual: true,
-      failUrls: [new RegExp(`^${GITHUB}`)],
-    })
-    expect(fallback).toMatchObject({ version: '0.1.22', source: 'kettu' })
+    expect(result.downloads).toEqual([`${lite}/download/v0.1.23/Kettu-0.1.23.zip`])
+    expect(result.version).toBe('0.1.23')
+    expect(result.asked.map(({ url }) => url.split('?')[0])).toEqual([
+      `${lite}/latest/download/${NAME}`,
+      `${lite}/download/v0.1.23/${NAME}.sig`,
+    ])
   })
 })
 
-describe('signed channel policy, rollout bucketing, circuit-breaker, and beta discovery', () => {
-  it('enforces local rollout bucketing without bypassing onto GitHub, while manual checks bypass rollout', async () => {
-    const seed = '11111111111111111111111111111111'
-    const bucket = rolloutBucket(seed, '0.2.0')
-    const files = served({ [KETTU]: '0.2.0', [GITHUB]: '0.2.0' })
-    const sourcesJson = signedSourcesPayload({
-      stable: {
-        version: '0.2.0',
-        fallbackVersion: '0.1.20',
-        rolloutPercent: bucket,
-        paused: false,
-      },
-      beta: { version: '0.2.1', paused: false },
-      blockedVersions: [],
-    })
-
-    // Auto check outside bucket stays on current version and never asks GitHub.
-    const held = await check('0.1.20', files, {
-      channel: 'stable',
-      rolloutSeed: seed,
-      manual: false,
-      sourcesJson,
-    })
-    expect(held.version).toBe('0.1.20')
-    expect(held.source).toBeNull()
-    expect(held.asked.some((req) => req.url.startsWith(GITHUB))).toBe(false)
-    expect(held.asked.some((req) => req.url.includes('/latest/download/'))).toBe(false)
-    // Rollout seed is strictly local and never leaks into headers or URLs.
-    expect(JSON.stringify(held.asked)).not.toContain(seed)
-
-    // Manual check bypasses rollout percentage and fetches pinned target version.
-    const manual = await check('0.1.20', files, {
-      channel: 'stable',
-      rolloutSeed: seed,
-      manual: true,
-      sourcesJson,
-    })
-    expect(manual).toMatchObject({ version: '0.2.0', source: 'kettu' })
-    expect(manual.asked.some((req) => req.url.includes('/download/v0.2.0/'))).toBe(true)
-    expect(manual.asked.some((req) => req.url.includes('/latest/download/'))).toBe(false)
-    expect(JSON.stringify(manual.asked)).not.toContain(seed)
+describe('signed Lite feed', () => {
+  it('bypasses stale caches only for the mutable latest manifest', async () => {
+    const { asked } = await check('0.1.20', served({ [GITHUB]: '0.1.23' }))
+    expect(asked[0]?.url).toContain(`/latest/download/${NAME}?noCache=`)
+    expect(asked[0]?.headers).toMatchObject({ 'Cache-Control': 'no-cache', Pragma: 'no-cache' })
+    expect(asked[1]?.url).toBe(`${GITHUB}/download/v0.1.23/${NAME}.sig`)
+    expect(asked[1]?.headers).not.toHaveProperty('Cache-Control')
   })
 
-  it('enforces paused and blocked versions on both auto and manual checks without falling through to GitHub', async () => {
-    const files = served({ [KETTU]: '0.2.0', [GITHUB]: '0.2.0' })
-    addSignedVersion(files, KETTU, '0.1.25')
-
-    const pausedJson = signedSourcesPayload({
-      stable: {
-        version: '0.2.0',
-        fallbackVersion: '0.1.25',
-        rolloutPercent: 100,
-        paused: true,
+  it('does not fall back to upstream when Lite has no releases', async () => {
+    const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
+      fetch: async (url, init) => {
+        expect(url).toBe('https://api.github.com/repos/keleus/Kettu-Lite/releases/latest')
+        expect(init.redirect).toBe('error')
+        return new Response(null, { status: 404 })
       },
-      beta: { version: null, paused: true },
-      blockedVersions: [],
     })
-    const pausedManual = await check('0.1.20', files, {
-      channel: 'stable',
-      manual: true,
-      sourcesJson: pausedJson,
-    })
-    expect(pausedManual).toMatchObject({ version: '0.1.25', source: 'kettu' })
-    expect(pausedManual.asked.some((req) => req.url.startsWith(GITHUB))).toBe(false)
-
-    const blockedJson = signedSourcesPayload({
-      stable: {
-        version: '0.2.0',
-        fallbackVersion: '0.1.20',
-        rolloutPercent: 100,
-        paused: false,
-      },
-      beta: { version: '0.2.0', paused: false },
-      blockedVersions: ['0.2.0'],
-    })
-    const blockedManual = await check('0.1.20', files, {
-      channel: 'stable',
-      manual: true,
-      sourcesJson: blockedJson,
-    })
-    expect(blockedManual.version).toBe('0.1.20')
-    expect(blockedManual.source).toBeNull()
-    expect(blockedManual.asked.some((req) => req.url.startsWith(GITHUB))).toBe(false)
+    expect(await harness.runCheck()).toMatchObject({ version: '0.1.20', downloads: [] })
+    expect(harness.asked.map(({ url }) => url.split('?')[0])).toEqual([
+      `${GITHUB}/latest/download/${NAME}`,
+    ])
   })
 
-  it('fails over across sources for the pinned policy target version without reading /latest', async () => {
-    const files = new Map<string, Buffer>()
-    addSignedVersion(files, GITHUB, '0.2.0')
-    addSignedVersion(files, GITHUB, '0.2.5')
-    const sourcesJson = signedSourcesPayload({
-      stable: {
-        version: '0.2.0',
-        fallbackVersion: '0.1.9',
-        rolloutPercent: 100,
-        paused: false,
-      },
-      beta: { version: '0.2.5', paused: false },
-      blockedVersions: [],
+  it('surfaces a missing manifest on an existing stable release', async () => {
+    const harness = createProviderHarness('0.1.20', new Map(), {
+      fetch: async () => Response.json({ tag_name: 'v0.1.21' }),
     })
-
-    // Primary mirror has no 0.2.0 file; fails over to GitHub for pinned v0.2.0 only.
-    const result = await check('0.1.20', files, {
-      channel: 'stable',
-      sourcesJson,
-    })
-    expect(result).toMatchObject({ version: '0.2.0', source: 'github' })
-    expect(result.asked.some((req) => req.url.includes(`${GITHUB}/download/v0.2.0/`))).toBe(true)
-    expect(result.asked.some((req) => req.url.includes('/latest/download/'))).toBe(false)
+    await expect(harness.runCheck()).rejects.toThrow()
   })
 
-  it('reads beta/latest/download on non-GitHub sources when signed sources.json lacks channels', async () => {
-    const files = new Map<string, Buffer>()
-    const betaFile = updateFile('0.2.1')
-    files.set(`${KETTU}/beta/latest/download/${NAME}`, betaFile)
-    files.set(`${KETTU}/download/v0.2.1/${NAME}`, betaFile)
-    files.set(`${KETTU}/download/v0.2.1/${NAME}.sig`, signatureOf(betaFile))
-
-    const result = await check('0.1.20', files, {
-      channel: 'beta',
-      sourcesJson: signedSourcesPayload(),
+  it('does not fall back when GitHub is unreachable', async () => {
+    const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
+      failUrls: [/github\.com/],
     })
-    expect(result).toMatchObject({ version: '0.2.1', source: 'kettu' })
-    expect(result.asked.some((req) => req.url.includes('/beta/latest/download/'))).toBe(true)
+    await expect(harness.runCheck()).rejects.toMatchObject({ githubUnreachable: true })
+    expect(harness.asked).toHaveLength(1)
   })
 
-  it('uses conditional ETag GitHub Releases discovery in GitHub-only beta mode and verifies Ed25519', async () => {
-    const files = new Map<string, Buffer>()
-    addSignedVersion(files, GITHUB, '0.2.3')
-    const apiRequests: Array<{ url: string; ifNoneMatch: string | null }> = []
-    let callCount = 0
-    const apiFetch = async (url: string, init: RequestInit): Promise<Response> => {
-      callCount++
-      const headers = new Headers(init.headers)
-      apiRequests.push({ url, ifNoneMatch: headers.get('if-none-match') })
-      if (callCount === 1) {
-        return new Response(
-          JSON.stringify([
-            { tag_name: 'v0.2.9', draft: true, prerelease: true },
-            { tag_name: 'v0.2.3', draft: false, prerelease: true },
-            { tag_name: 'v0.2.1', draft: false, prerelease: false },
-          ]),
-          {
-            status: 200,
-            headers: { etag: 'W/"beta-etag-1"', 'content-type': 'application/json' },
-          },
-        )
-      }
-      return new Response(null, { status: 304, headers: { etag: 'W/"beta-etag-1"' } })
-    }
+  it('does not arm an older release for download', async () => {
+    const result = await check('0.1.20', served({ [GITHUB]: '0.1.19' }))
+    expect(result.source).toBeNull()
+    expect(result.downloads).toEqual([])
+  })
 
-    const cachedWithChannels = JSON.parse(
-      signedSourcesPayload({
-        stable: { version: '0.1.20', fallbackVersion: null, rolloutPercent: 0, paused: true },
-        beta: { version: null, paused: true },
-        blockedVersions: ['0.2.3'],
-      }).toString('utf8'),
-    ) as SignedSourceList
+  it('requires the signature of the exact version', async () => {
+    const files = served({ [GITHUB]: '0.1.23', [KETTU]: '0.1.23' })
+    files.delete(`${GITHUB}/download/v0.1.23/${NAME}.sig`)
+    const harness = createProviderHarness('0.1.20', files)
+    await expect(harness.runCheck()).rejects.toThrow()
+    expect(harness.asked.every(({ url }) => url.startsWith(GITHUB))).toBe(true)
+  })
 
+  it('recovers a stale latest manifest only with a verified file in the same Lite release', async () => {
+    const files = served({ [GITHUB]: '0.1.23' })
+    const stale = Buffer.concat([updateFile('0.1.23'), Buffer.from('note: unsigned')])
+    files.set(`${GITHUB}/latest/download/${NAME}`, stale)
+    const result = await check('0.1.20', files)
+    expect(result.source).toBe('github')
+    expect(result.asked.at(-1)?.url).toBe(`${GITHUB}/download/v0.1.23/${NAME}`)
+    files.set(`${GITHUB}/download/v0.1.23/${NAME}`, stale)
+    await expect(check('0.1.20', files)).rejects.toThrow()
+  })
+
+  it('rejects an otherwise signed stable file that names a different version', async () => {
+    const files = served({ [GITHUB]: '0.1.23' })
+    const other = updateFile('0.1.24')
+    files.set(`${GITHUB}/download/v0.1.23/${NAME}`, other)
+    files.set(`${GITHUB}/download/v0.1.23/${NAME}.sig`, signatureOf(other))
+    await expect(check('0.1.20', files)).rejects.toThrow()
+  })
+
+  it('keeps a signed prerelease out of stable even if returned by latest', async () => {
+    await expect(check('0.1.20', served({ [GITHUB]: PRE_VERSION }))).rejects.toThrow()
+  })
+
+  it('rejects a prerelease file with an invalid signature without querying another feed', async () => {
+    const files = served({ [GITHUB]: PRE_VERSION, [KETTU]: '9.9.9' })
+    files.set(`${GITHUB}/download/v${PRE_VERSION}/${NAME}.sig`, Buffer.from('invalid'))
     const harness = createProviderHarness('0.1.20', files, {
-      choice: 'github',
       channel: 'beta',
-      cachedList: cachedWithChannels,
-      fetch: apiFetch,
+      fetch: async () => Response.json([PRE]),
     })
+    await expect(harness.runCheck()).rejects.toThrow()
+    expect(harness.asked.map(({ url }) => url)).toEqual([
+      `${GITHUB}/download/v${PRE_VERSION}/${NAME}`,
+      `${GITHUB}/download/v${PRE_VERSION}/${NAME}.sig`,
+    ])
+  })
 
-    const first = await harness.runCheck()
-    expect(first).toMatchObject({ version: '0.2.3', source: 'github' })
-    expect(first.asked.some((req) => req.url.startsWith(KETTU))).toBe(false)
-    expect(apiRequests[0]).toEqual({
-      url: 'https://api.github.com/repos/KettuAI/Kettu/releases?per_page=10',
-      ifNoneMatch: null,
+  it('ignores drafts, stable releases and other repositories on the beta channel', async () => {
+    const harness = createProviderHarness('0.1.20', served({ [GITHUB]: PRE_VERSION }), {
+      channel: 'beta',
+      fetch: async (url) => {
+        expect(url).toBe(PRERELEASES)
+        return Response.json([
+          { ...PRE, draft: true },
+          { ...PRE, prerelease: false },
+          { ...PRE, tag_name: 'v0.1.6/../../x' },
+          {
+            ...PRE,
+            tag_name: 'v0.1.8',
+            html_url: 'https://github.com/KettuAI/Kettu/releases/tag/v0.1.8',
+          },
+        ])
+      },
     })
+    const result = await harness.runCheck()
+    expect(result.version).toBe('0.1.20')
+    expect(result.downloads).toEqual([])
+    expect(harness.asked).toHaveLength(0)
+  })
 
-    const second = await harness.runCheck()
-    expect(second).toMatchObject({ version: '0.2.3', source: 'github' })
-    expect(apiRequests[1]).toEqual({
-      url: 'https://api.github.com/repos/KettuAI/Kettu/releases?per_page=10',
-      ifNoneMatch: 'W/"beta-etag-1"',
+  it('accepts a numeric tag only if GitHub marks the release as a prerelease', async () => {
+    const result = await check('0.1.20', served({ [GITHUB]: '0.2.1' }), {
+      channel: 'beta',
+      fetch: async () =>
+        Response.json([
+          { ...PRE, tag_name: 'v0.2.1' },
+          { ...PRE, tag_name: 'v0.2.2', prerelease: false },
+        ]),
     })
+    expect(result.version).toBe('0.2.1')
+  })
+
+  it('checks published prereleases with an ETag, then verifies the pinned manifest on every check', async () => {
+    const files = new Map<string, Buffer>()
+    addSignedVersion(files, GITHUB, PRE_VERSION)
+    const requests: string[] = []
+    const harness = createProviderHarness('0.2.3-beta.9', files, {
+      channel: 'beta',
+      fetch: async (url, init) => {
+        expect(init.redirect).toBe('error')
+        requests.push(url)
+        expect(url).toBe(PRERELEASES)
+        if (new Headers(init.headers).get('if-none-match') === 'W/"run-12"')
+          return new Response(null, { status: 304 })
+        return Response.json(
+          [
+            { ...PRE, tag_name: 'v9.0.0', prerelease: false },
+            { ...PRE, draft: true, tag_name: 'v8.0.0' },
+            PRE,
+            { ...PRE, tag_name: 'v0.2.3-beta.10' },
+          ],
+          { headers: { etag: 'W/"run-12"' } },
+        )
+      },
+    })
+    const result = await harness.runCheck()
+    expect(result.version).toBe(PRE_VERSION)
+    expect(result.downloads).toEqual([
+      `${GITHUB}/download/v${PRE_VERSION}/Kettu-${PRE_VERSION}.zip`,
+    ])
+    files.delete(`${GITHUB}/download/v${PRE_VERSION}/${NAME}.sig`)
+    await expect(harness.runCheck()).rejects.toThrow()
+    expect(requests).toEqual([PRERELEASES, PRERELEASES])
+    expect(harness.asked).toHaveLength(4)
   })
 })

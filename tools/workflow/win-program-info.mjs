@@ -12,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 /** Each program under `resources`, with what Task Manager and an alert call it. */
 export const WINDOWS_PROGRAMS = [
   { file: 'helpers/kettu-mcp-bridge.exe', description: 'Kettu MCP Bridge' },
-  { file: 'helpers/kettu-browser-host.exe', description: 'Kettu Browser Connector' },
   { file: 'remote-desktop/kettu-remote-desktop.exe', description: 'Kettu Remote Desktop' },
 ]
 
@@ -72,8 +71,8 @@ export async function nameWindowsPrograms(resources, app) {
         OriginalFilename: name,
         ProductVersion: app.version,
       },
-      fileVersion: app.version,
-      productVersion: app.version,
+      fileVersion: app.version.split('-')[0],
+      productVersion: app.version.split('-')[0],
       iconPath: ICON,
     })
     named.push(file)

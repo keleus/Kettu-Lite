@@ -242,7 +242,6 @@ describe('Settings › Sync action error placement', () => {
       ['domain-workflows', 'domain:workflows'],
       ['domain-commands-roles', 'domain:commands-roles'],
       ['domain-plugins', 'domain:plugins'],
-      ['domain-memory', 'domain:memory'],
       ['domain-secrets', 'domain:secrets'],
       ['domain-hosts-network', 'domain:hosts-network'],
       ['domain-tasks-board', 'domain:tasks-board'],

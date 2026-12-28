@@ -77,7 +77,7 @@ export interface PluginHostParts {
     of(agentId: AgentId): AgentOptions | null
     read(agentId: AgentId): Promise<AgentOptions | null>
   }
-  artifacts: ArtifactStore
+  artifacts?: ArtifactStore
   artifactService: ArtifactService
   bots: BotManager
   commands: CommandsService
@@ -85,7 +85,7 @@ export interface PluginHostParts {
   git: GitServiceApi | null
   hostFs: HostFsService
   hub: PortHub
-  memory: MemoryService
+  memory?: MemoryService
   /** The programs plugins bring. */
   native: NativePrograms
   pluginHost: PluginHostClient

@@ -26,7 +26,7 @@ const release = keyPair()
 const stranger = keyPair()
 
 const DOWNLOADS = 'https://download.kettu.sh'
-const GITHUB = 'https://github.com/KettuAI/Kettu/releases'
+const GITHUB = 'https://github.com/keleus/Kettu-Lite/releases'
 
 const SUMS = `${'c'.repeat(64)}  kettu-daemon-linux-x64.tar.gz\n`
 const signed = (key = release.privateKey) =>
@@ -44,24 +44,26 @@ const checksumsLine = (script: string) =>
 
 describe('the script the desktop app runs to install the daemon over SSH', () => {
   it('carries the checksums it verified, quoted for sh, and the release place it was told', async () => {
-    const { deps, requests: asked } = requests({ [DOWNLOADS]: place(signed()) })
+    const { deps, requests: asked } = requests({ [GITHUB]: place(signed()) })
     const script = await verifiedInstallRun('0.2.0', deps, {})
     expect(script).toContain(`KETTU_CHECKSUMS='${SUMS.trimEnd()}\n'`)
     expect(script).toContain('export KETTU_CHECKSUMS')
-    expect(script).not.toContain(`${RELEASES_ENV}=`)
+    expect(script).toContain(`${RELEASES_ENV}=${GITHUB}`)
     expect(asked).toEqual([
-      `${DOWNLOADS}/download/v0.2.0/${CHECKSUMS}`,
-      `${DOWNLOADS}/download/v0.2.0/${CHECKSUMS}.sig`,
+      `${GITHUB}/download/v0.2.0/${CHECKSUMS}`,
+      `${GITHUB}/download/v0.2.0/${CHECKSUMS}.sig`,
     ])
   })
 
-  it('takes GitHub when the download service signs nothing that holds', async () => {
-    const { deps } = requests({
-      [DOWNLOADS]: place(signed(stranger.privateKey)),
+  it('ignores an inherited upstream URL and pins the remote installer to Lite', async () => {
+    const { deps, requests: asked } = requests({
+      [DOWNLOADS]: place(signed()),
       [GITHUB]: place(signed()),
     })
-    const script = await verifiedInstallRun('0.2.0', deps, {})
+    const script = await verifiedInstallRun('0.2.0', deps, { [RELEASES_ENV]: DOWNLOADS })
     expect(checksumsLine(script)).toBeDefined()
+    expect(script).toContain(`${RELEASES_ENV}=${GITHUB}`)
+    expect(asked.every((url) => url.startsWith(GITHUB))).toBe(true)
   })
 
   it('takes only the place KETTU_RELEASES_URL names, and passes it on', async () => {
@@ -75,15 +77,15 @@ describe('the script the desktop app runs to install the daemon over SSH', () =>
     expect(script).toContain(`${RELEASES_ENV}=${mirror}`)
   })
 
-  it('fails, with every place reason, when none serves checksums signed with the release key', async () => {
-    const { deps } = requests({
-      [DOWNLOADS]: place(signed(stranger.privateKey)),
-      [GITHUB]: place({}),
+  it('fails on a bad Lite signature without trying the upstream service', async () => {
+    const { deps, requests: asked } = requests({
+      [DOWNLOADS]: place(signed()),
+      [GITHUB]: place(signed(stranger.privateKey)),
     })
     const failure = await verifiedInstallRun('0.2.0', deps, {}).catch((e: Error) => e)
     expect(failure).toBeInstanceOf(SignedReleaseError)
     expect((failure as Error).message).toMatch(/does not hold/)
-    expect((failure as Error).message).toMatch(/it answered 404/)
+    expect(asked.every((url) => url.startsWith(GITHUB))).toBe(true)
   })
 
   it('fails when the one place KETTU_RELEASES_URL names signs nothing, not trying others', async () => {

@@ -66,30 +66,18 @@ import {
   DRAFT_BROWSER_SESSION_MAX_CHARS,
   isBrowserDevToolsMode,
   isDraftBrowserSession,
-  PANE_PAGE_SIZE_MODES,
-  SESSION_BROWSER_ENGINES,
-  type BrowserBounds,
   type BrowserDevToolsMode,
   type BrowserFindOptions,
   type BrowserOpenLinkResult,
-  type BrowserOriginDecision,
-  type PanePageSizeMode,
-  type SessionBrowserEngine,
 } from '@shared/browser'
-import {
-  isBrowserExtensionDownloadTarget,
-  normalizeExtensionVersion,
-  type BrowserExtensionDownloadTarget,
-} from '@shared/browser-extension-updates'
-import { isAgentId, isRetiredHarness } from '@shared/agents'
-import { isControlOutcome, type ControlAgent } from '@shared/control'
+import { isRetiredHarness } from '@shared/agents'
 import {
   isNotificationSoundPreset,
   isNotificationSoundScenario,
   type NotificationSoundPreset,
   type NotificationSoundScenario,
 } from '@shared/notification-sounds'
-import { effectiveDesktopCloudEnabled, isAgentColor } from '@shared/settings'
+import { effectiveDesktopCloudEnabled } from '@shared/settings'
 import type {
   AppInfo,
   DiscoveredPairOptions,
@@ -104,8 +92,10 @@ import type {
 import { settingsPatchForLog } from '@shared/log/report-bundle'
 import { THEME_ID, type ThemesState } from '@shared/themes'
 import {
+  BETA_VOTING_CLOSED_ERROR_CODE,
   isReleaseHighlightLang,
   isReleaseHighlightTheme,
+  type BetaVerificationSnapshot,
   type ReleaseHighlightRequestOptions,
   type ReleaseNotesRangeRequestOptions,
   type ReleaseNotesRequestOptions,
@@ -118,14 +108,12 @@ import type { Account } from './account'
 import type { AgentFolders } from './agent-folders'
 import type { AgentHost } from './agent-host'
 import { grantClipboardFiles, grantPaths } from './attachments'
-import type { Artifacts } from './artifacts'
 import type { GenUiFrames } from './genui/frames'
 import type { Avatars } from './avatars'
 import { ReportError, type Reports } from './report'
 import type { BrowserViews } from './browser/views'
 import type { ExternalBrowserManager } from './browser/external'
 import type { SiteIcons } from './browser/site-icons'
-import { originOf } from './browser/origins'
 import type { SignIns } from './browser/signins/service'
 import { offerUrl, signInChoice, signInRequest, signInSite } from './browser/signins/validate'
 import type { AreaCapture } from './area-capture'
@@ -181,7 +169,6 @@ import { limitKeys } from './tray-limit-reads'
 import type { TrayPanel } from './tray-panel'
 import { readPanelComponents } from './tray-themes'
 import type { SettingsStore } from './settings'
-import type { Sharing } from './sharing'
 import { listSshConfigHosts } from './ssh-config'
 import { listWslDistros } from './wsl-distros'
 import { inspectLocalSshKeyFile, resolveSshKeyDialogDefaultPath } from './ssh-key-file'
@@ -233,8 +220,6 @@ import { exportPluginFile } from './plugin-export'
 import { exportUsageFile } from './usage-export'
 import { exportBotFile, saveBotWorkspaceFile } from './bot-export'
 import type { ThemeStore } from './themes'
-import type { BetaVerificationService } from './beta-verification'
-import type { BrowserExtensionUpdater } from './browser/extension-updates'
 import type { Updater } from './updater'
 import {
   isComputerOverlay,
@@ -267,15 +252,9 @@ export interface IpcDeps {
   deviceHost: DeviceHost
   connectRemoteDesktop(sender: WebContents): void
   screenWindows: ScreenWindows
-  artifacts: Artifacts
   genUiFrames: GenUiFrames
-  browserViews: BrowserViews
-  externalBrowser: ExternalBrowserManager
-  onLocalBrowserBound?(sessionId: string): void
-  browserExtensionUpdater: BrowserExtensionUpdater
   siteIcons: SiteIcons
   mediaGrants: MediaGrants
-  sharing: Sharing
   marketKeys: MarketKeys
   sshVault: SshVault
   sshAudit: SshAuditLog
@@ -301,7 +280,6 @@ export interface IpcDeps {
   /** The computer's model, read once per run. */
   computerModel(): Promise<string>
   updater: Updater
-  betaVerification: BetaVerificationService
   quit: QuitFlow
   reports: Reports
   storage: AdminStorage
@@ -598,26 +576,6 @@ export function externalInstanceId(value: unknown): string {
   return value
 }
 
-const AGENT_NAME_MAX_CHARS = 200
-
-/** The agent a page's pill names: untrusted input from the renderer. */
-function controlAgent(value: unknown): ControlAgent | null {
-  if (value === null) return null
-  const { id, name, dot } = (value ?? {}) as Record<string, unknown>
-  if (
-    typeof id !== 'string' ||
-    id.length === 0 ||
-    id.length > SESSION_ID_MAX_CHARS ||
-    !isAgentId(id) ||
-    typeof name !== 'string' ||
-    name.length > AGENT_NAME_MAX_CHARS ||
-    (dot !== null && !isAgentColor(dot))
-  ) {
-    throw new Error('A page agent must name an agent')
-  }
-  return { id, name, dot }
-}
-
 /** An address the browser may open, and nothing else. */
 function browserUrl(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > URL_MAX_CHARS) {
@@ -633,28 +591,6 @@ function browserUrl(value: unknown): string {
     throw new Error('A browser URL must be http or https')
   }
   return url.href
-}
-
-function browserBounds(value: unknown): BrowserBounds {
-  if (typeof value !== 'object' || value === null)
-    throw new Error('Browser bounds must be an object')
-  const { x, y, width, height, radius } = value as Record<string, unknown>
-  const numbers = [x, y, width, height, radius]
-  if (
-    numbers.some(
-      (number) =>
-        typeof number !== 'number' || !Number.isFinite(number) || number < 0 || number > BOUNDS_MAX,
-    )
-  ) {
-    throw new Error('Browser bounds take five numbers from 0 to 100000')
-  }
-  return {
-    x: Math.round(x as number),
-    y: Math.round(y as number),
-    width: Math.round(width as number),
-    height: Math.round(height as number),
-    radius: Math.round(radius as number),
-  }
 }
 
 /** Validates an in-page search query passed over IPC from the renderer. */
@@ -722,15 +658,6 @@ function pageRect(value: unknown): PageRect {
 
 const SHOW_ITEM_MAX_CHARS = 4_096
 
-/** An origin Settings lists: scheme, host and port, as it was stored. */
-function browserOrigin(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > URL_MAX_CHARS) {
-    throw new Error(`An origin must be a string of 1 to ${URL_MAX_CHARS} characters`)
-  }
-  if (originOf(value) !== value) throw new Error('An origin is a scheme, a host and a port')
-  return value
-}
-
 /** A known host's id: untrusted input from the renderer. */
 function hostIdArg(value: unknown): string {
   if (typeof value !== 'string' || !DEVICE_ID.test(value)) throw new Error('Not a host id')
@@ -772,22 +699,6 @@ function hostRelayRouteArg(value: unknown): HostRelayRoute {
 
 /** The longest text a pairing link may be: its version, keys and every address it may carry. */
 const MAX_PAIRING_LINK = 4096
-
-/** A request id main handed out for a new origin. */
-function originRequestId(value: unknown): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 1) {
-    throw new Error('A browser origin request id must be a positive integer')
-  }
-  return value as number
-}
-
-/** The user's answer to a new origin, as the pane or the card gives it. */
-function originDecision(value: unknown): BrowserOriginDecision {
-  if (value !== 'session' && value !== 'project' && value !== 'deny') {
-    throw new Error('A browser origin answer must be session, project or deny')
-  }
-  return value
-}
 
 /** Positive integer dialog id issued by main for a pending JavaScript dialog. */
 export function browserDialogId(value: unknown): number {
@@ -833,17 +744,6 @@ export function absolutePath(
   const checkAbsolute = platform === 'win32' ? win32.isAbsolute : posix.isAbsolute
   if (!checkAbsolute(normalized)) throw new Error('A path must be absolute')
   return normalized
-}
-
-/** A project's path as the window names it: this computer's, absolute, or another host's. */
-function projectPathArg(value: unknown): string {
-  if (typeof value === 'string' && /^kettu-host:[0-9a-f]{32}:./.test(value)) {
-    if (value.length > SHOW_ITEM_MAX_CHARS || value.includes('\0')) {
-      throw new Error('A path must be a string without NUL characters')
-    }
-    return value
-  }
-  return absolutePath(value)
 }
 
 /** The `text/uri-list` the clipboard holds, as the file manager writes copied files. */
@@ -1064,15 +964,9 @@ export function registerIpcHandlers({
   deviceHost,
   connectRemoteDesktop,
   screenWindows,
-  artifacts,
   genUiFrames,
-  browserViews,
-  externalBrowser,
-  onLocalBrowserBound,
-  browserExtensionUpdater,
   siteIcons,
   mediaGrants,
-  sharing,
   marketKeys,
   sshVault,
   sshAudit,
@@ -1090,7 +984,6 @@ export function registerIpcHandlers({
   hostsStatus,
   computerModel,
   updater,
-  betaVerification,
   quit,
   reports,
   storage,
@@ -1625,15 +1518,26 @@ export function registerIpcHandlers({
   handle('update:release-notes-highlight', 2, (_, version, options) =>
     updater.releaseNotesHighlight(version, releaseHighlightOptions(options)),
   )
+  // Keep the renderer contract without registering Lite builds in upstream release voting.
+  const betaStatus = (): BetaVerificationSnapshot => ({
+    version: app.getVersion(),
+    activeMinutes: 0,
+    dismissedPrompt: true,
+    signedIn: false,
+    cloudEnabled: false,
+    status: null,
+  })
   handle('update:beta-status', 1, (_, revalidate) => {
     if (revalidate !== undefined && typeof revalidate !== 'boolean') {
       throw new Error('revalidate must be a boolean')
     }
-    return betaVerification.getStatus(revalidate === true)
+    return betaStatus()
   })
-  handle('update:beta-vote', 1, (_, input) => betaVerification.vote(input))
-  handle('update:dismiss-beta-prompt', 0, () => betaVerification.dismissPrompt())
-  handle('update:snooze-beta-prompt', 0, () => betaVerification.snoozePrompt())
+  handle('update:beta-vote', 1, () => {
+    throw new Error(BETA_VOTING_CLOSED_ERROR_CODE)
+  })
+  handle('update:dismiss-beta-prompt', 0, betaStatus)
+  handle('update:snooze-beta-prompt', 0, betaStatus)
 
   handle('agent-host:restart', 0, () => {
     agentHost.restart()
@@ -1649,36 +1553,11 @@ export function registerIpcHandlers({
     saveCapture(app.getPath('downloads'), device, kind, data),
   )
 
-  handle('artifact:open', 1, ({ event }, id) => artifacts.open(event.sender, id))
-  handle('artifact:close', 1, ({ event }, url) => artifacts.close(event.sender, url))
   handle('genui:open-frame', 1, ({ event }, html) => genUiFrames.open(event.sender, html))
   handle('genui:open-plugin-frame', 1, ({ event }, html) =>
     genUiFrames.open(event.sender, html, 'plugin'),
   )
   handle('genui:close-frame', 1, ({ event }, url) => genUiFrames.close(event.sender, url))
-  handle('artifact:thumbnail', 3, (_, id, version, layout) =>
-    artifacts.thumbnail(id, version, layout),
-  )
-  handle('artifact:part-thumbnail', 3, (_, id, version, part) =>
-    artifacts.partThumbnail(id, version, part),
-  )
-  handle('artifact:open-external', 2, (_, id, version) => artifacts.openExternal(id, version))
-  handle('artifact:reveal', 2, (_, id, version) => artifacts.reveal(id, version))
-  handle('artifact:export', 2, ({ window }, id, version) => artifacts.export(window, id, version))
-  handle('artifact:page-image', 4, async (_, id, version, page, size) => {
-    const image = await artifacts.png(id, version, page, size)
-    return image ? image.toString('base64') : null
-  })
-  handle('artifact:png', 5, ({ window }, id, version, page, size, name) =>
-    artifacts.savePng(window, id, version, page, size, name),
-  )
-  handle('artifact:export-as', 4, ({ window }, id, version, format, sheet) =>
-    artifacts.exportAs(window, id, version, format, sheet),
-  )
-  handle('artifact:import', 2, ({ window }, project, kind) =>
-    artifacts.import(window, project, kind),
-  )
-
   handle('account:status', 0, () => account.status())
   handle('account:check', 0, () => account.check())
   handle('account:sign-in', 0, () => account.signIn())
@@ -1688,23 +1567,6 @@ export function registerIpcHandlers({
   })
   handle('account:sign-out', 0, () => account.signOut())
 
-  handle('sharing:status', 0, () => sharing.status())
-  handle('sharing:refresh', 0, () => sharing.refresh())
-  handle('sharing:connect', 2, (_, token, accountId) => sharing.connect(token, accountId))
-  handle('sharing:remove', 0, () => sharing.remove())
-  handle('sharing:publish', 5, (_, id, version, target, access, code) =>
-    sharing.publish(id, version, target, access, code),
-  )
-  handle('sharing:update', 2, (_, id, version) => sharing.update(id, version))
-  handle('sharing:set-access', 3, (_, id, access, code) => sharing.setAccess(id, access, code))
-  handle('sharing:set-code', 2, (_, id, code) => sharing.setCode(id, code))
-  handle('sharing:new-code', 1, (_, id) => sharing.newCode(id))
-  handle('sharing:open-link', 1, (_, id) => sharing.openLink(id))
-  handle('sharing:visitors', 1, (_, id) => sharing.visitors(id))
-  handle('sharing:unpublish', 1, (_, id) => sharing.unpublish(id))
-  handle('sharing:open-page', 1, (_, ref) => sharing.openPage(ref))
-  handle('sharing:stop-page', 1, (_, ref) => sharing.stopPage(ref))
-  handle('sharing:set-auto', 1, (_, enabled) => sharing.setAuto(enabled))
   // The store checks the patch against the server's spec in the settings.
   handle('marketplace:set-keys', 1, (_, patch) => marketKeys.set(patch))
   handle('marketplace:set-agent-env', 3, (_, agentId, variable, value) => {
@@ -2275,171 +2137,6 @@ export function registerIpcHandlers({
     return manageWsl(id, { kind: 'uninstall', data })
   })
 
-  handle('browser:show', 3, (_, id, agent, readOnly) => {
-    if (typeof readOnly !== 'boolean')
-      throw new Error('"browser:show" takes a boolean readOnly flag')
-    browserViews.show(sessionId(id), controlAgent(agent), readOnly)
-  })
-  handle('browser:hide', 1, (_, id) => browserViews.hide(sessionId(id)))
-  handle('browser:close', 1, (_, id) => browserViews.close(sessionId(id)))
-  handle('browser:new-tab', 1, (_, id) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return null
-    return browserViews.newTab(page)
-  })
-  handle('browser:open-tab', 2, (_, id, url) => {
-    const page = sessionId(id)
-    const address = browserUrl(url)
-    if (browserViews.isReadOnly(page)) return null
-    return browserViews.newTab(page, address)
-  })
-  handle('browser:restore-tab', 2, (_, id, url) => {
-    const page = sessionId(id)
-    const address = browserUrl(url)
-    if (browserViews.isReadOnly(page)) return null
-    return browserViews.restoreTab(page, address)
-  })
-  handle('browser:select-tab', 2, (_, id, tab) =>
-    browserViews.selectTab(sessionId(id), browserTabId(tab)),
-  )
-  handle('browser:close-tab', 2, (_, id, tab) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return
-    browserViews.closeTab(page, browserTabId(tab))
-  })
-  handle('browser:revoke-tab', 2, (_, id, tab) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return
-    browserViews.allowTab(page, browserTabId(tab), false)
-  })
-  handle('browser:bounds', 2, (_, id, bounds) =>
-    browserViews.setBounds(sessionId(id), bounds === null ? null : browserBounds(bounds)),
-  )
-  handle('browser:resizing', 1, (_, resizing) => {
-    if (typeof resizing !== 'boolean') {
-      throw new Error('"browser:resizing" takes whether the page is being resized')
-    }
-    browserViews.setResizing(resizing)
-  })
-  // The pane's own controls act for the user, except while the agent has the page: they are held
-  // back as a click on it is, and only Take over takes it.
-  handle('browser:navigate', 2, (_, id, url) => {
-    const page = sessionId(id)
-    const address = browserUrl(url)
-    if (browserViews.paneControl(page)) browserViews.navigate(page, address)
-  })
-  // Opening a link from the thread selects a matching tab or opens a tab without disturbing the agent's.
-  handle('browser:open-link', 2, async (_, id, url) => {
-    const page = sessionId(id)
-    const outcome = await openSessionBrowserLink(page, url, { browserViews, externalBrowser })
-    if (outcome === 'external' || outcome === 'builtin') onLocalBrowserBound?.(page)
-    return outcome
-  })
-  handle('browser:back', 1, (_, id) => {
-    if (browserViews.paneControl(sessionId(id))) browserViews.back(sessionId(id))
-  })
-  handle('browser:forward', 1, (_, id) => {
-    if (browserViews.paneControl(sessionId(id))) browserViews.forward(sessionId(id))
-  })
-  handle('browser:reload', 1, (_, id) => {
-    if (browserViews.paneControl(sessionId(id))) browserViews.reload(sessionId(id))
-  })
-  handle('browser:stop', 1, (_, id) => {
-    const page = sessionId(id)
-    if (browserViews.paneControl(page)) browserViews.stop(page)
-  })
-  handle('browser:open-external', 1, (_, id) => browserViews.openExternal(sessionId(id)))
-  handle('browser:page-size', 2, async (_, id, size) => {
-    if (!(PANE_PAGE_SIZE_MODES as readonly unknown[]).includes(size)) {
-      throw new Error('A page size must be fit, desktop, tablet or phone')
-    }
-    const page = sessionId(id)
-    if (browserViews.paneControl(page)) {
-      await browserViews.setPageSize(page, size as PanePageSizeMode)
-    }
-  })
-  handle('browser:set-annotate', 2, async (_, id, enabled) => {
-    if (typeof enabled !== 'boolean') {
-      throw new Error('"browser:set-annotate" takes whether annotation mode is enabled')
-    }
-    const page = sessionId(id)
-    if (enabled && !browserViews.paneControl(page)) return false
-    return browserViews.setAnnotate(page, enabled)
-  })
-  handle('browser:find', 3, (_, id, text, options) =>
-    browserViews.findInPage(sessionId(id), browserFindText(text), browserFindOptions(options)),
-  )
-  handle('browser:stop-find', 1, (_, id) => browserViews.stopFindInPage(sessionId(id)))
-  handle('browser:focus-page', 1, (_, id) => browserViews.focusPage(sessionId(id)))
-  handle('browser:set-devtools', 2, (_, id, mode) =>
-    browserViews.setDevTools(sessionId(id), browserDevToolsMode(mode)),
-  )
-  handle('browser:devtools-bounds', 2, (_, id, bounds) =>
-    browserViews.setDevToolsBounds(sessionId(id), bounds === null ? null : browserBounds(bounds)),
-  )
-  handle('browser:console-errors', 1, (_, id) => browserViews.consoleErrors(sessionId(id)))
-  handle('browser:clear-console-errors', 1, (_, id) =>
-    browserViews.clearConsoleErrors(sessionId(id)),
-  )
-  handle('browser:freeze', 1, (_, id) => browserViews.freeze(sessionId(id)))
-  handle('browser:thaw', 1, (_, id) => browserViews.thaw(sessionId(id)))
-  handle('browser:freeze-devtools', 1, (_, id) => browserViews.freezeDevTools(sessionId(id)))
-  handle('browser:thaw-devtools', 1, (_, id) => browserViews.thawDevTools(sessionId(id)))
-  handle('browser:capture', 1, (_, id) => browserViews.capture(sessionId(id)))
-  handle('browser:take-over', 1, (_, id) =>
-    browserViews.controlRequest(sessionId(id), { type: 'take-over' }),
-  )
-  handle('browser:hand-back', 1, (_, id) =>
-    browserViews.controlRequest(sessionId(id), { type: 'hand-back' }),
-  )
-  handle('browser:release-takeover', 1, (_, id) => browserViews.releaseTakeover(sessionId(id)))
-  handle('browser:transfer', 3, (_, from, to, projectPath) => {
-    const source = sessionId(from)
-    const target = sessionId(to)
-    if (!isDraftBrowserSession(source)) {
-      throw new Error('"browser:transfer" source must be a draft browser key')
-    }
-    if (isDraftBrowserSession(target)) {
-      throw new Error('"browser:transfer" target must be a persisted session id')
-    }
-    const resolvedProject = projectPath === null ? null : projectPathArg(projectPath)
-    const movedBuiltIn = browserViews.transferSession(source, target, resolvedProject)
-    const movedExternal = externalBrowser.transferSession(source, target)
-    if (movedBuiltIn || movedExternal) onLocalBrowserBound?.(target)
-    return movedBuiltIn || movedExternal
-  })
-  handle('browser:answer-ask', 2, (_, id, outcome) => {
-    if (!isControlOutcome(outcome)) throw new Error('An answer to a step must be done or skipped')
-    browserViews.controlRequest(sessionId(id), { type: 'answer', outcome })
-  })
-  // The pane's bar and the thread's card both answer through main, so the page and the thread agree.
-  handle('browser:answer-origin', 3, (_, id, requestId, decision) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return
-    browserViews.answerOrigin(page, originRequestId(requestId), originDecision(decision))
-  })
-  handle('browser:answer-dialog', 4, (_, id, dialogId, accept, promptText) => {
-    const page = sessionId(id)
-    if (typeof accept !== 'boolean') {
-      throw new Error('"browser:answer-dialog" takes whether the dialog was accepted')
-    }
-    const idNum = browserDialogId(dialogId)
-    const text = browserDialogPromptText(promptText)
-    if (browserViews.isReadOnly(page)) return
-    browserViews.answerDialog(page, idNum, accept, text)
-  })
-  handle('browser:accept-cert-error', 2, (_, id, certErrorId) => {
-    const page = sessionId(id)
-    const errorId = browserCertErrorId(certErrorId)
-    if (browserViews.isReadOnly(page)) return false
-    return browserViews.acceptCertError(page, errorId)
-  })
-  handle('browser:revoke-cert-exception', 2, (_, id, origin) => {
-    const page = sessionId(id)
-    const target = browserOrigin(origin)
-    if (browserViews.isReadOnly(page)) return false
-    return browserViews.revokeCertException(page, target)
-  })
   registerComputerIpc(handle, absolutePath)
   const globalShortcut = (id: unknown) => {
     if (!isGlobalShortcutId(id)) throw new Error('The shortcut must be a global one')
@@ -2462,110 +2159,10 @@ export function registerIpcHandlers({
   })
   handle('file-access:open-settings', 0, () => openFullDiskAccessSettings())
   handle('file-access:start-app-drag', 0, (caller) => startKettuAppDrag(caller.event.sender))
-  handle('browser:allowed-sites', 0, () => browserViews.allowedSites())
-  handle('browser:remove-allowed-site', 2, (_, projectPath, origin) => {
-    browserViews.removeAllowedSite(projectPathArg(projectPath), browserOrigin(origin))
-  })
-  handle('browser:clear-data', 0, async () => {
-    await siteIcons.clear()
-    await browserViews.clearData()
-  })
   handle('browser:site-icons', 0, () => siteIcons.all())
   handle('browser:load-site-icon', 1, (_, url) => siteIcons.link(browserUrl(url)))
   // Records only the site, never an icon: those come from the browser's own pages.
   handle('browser:site-opened', 1, (_, url) => siteIcons.visited(browserUrl(url)))
-  handle('browser:external-status', 0, () => externalBrowser.status())
-  handle('browser:external-test', 0, () => externalBrowser.testConnection())
-  handle('browser:external-disconnect', 0, () => externalBrowser.disconnect())
-  handle('browser:external-session-state', 1, (_, id) =>
-    externalBrowser.sessionState(sessionId(id)),
-  )
-  handle('browser:set-session-engine', 2, (_, id, engine) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page) && engine !== 'builtin') {
-      throw new Error('Isolated Bot sessions must use Kettu built-in browser')
-    }
-    if (!(SESSION_BROWSER_ENGINES as readonly unknown[]).includes(engine)) {
-      throw new Error('A session browser engine must be builtin, extension or autoconnect')
-    }
-    const state = externalBrowser.setSessionEngine(page, engine as SessionBrowserEngine)
-    if (state.engine === 'builtin') {
-      browserViews.reattachVisibleWindow(page)
-    }
-    onLocalBrowserBound?.(page)
-    return state
-  })
-  handle('browser:set-session-extension-instance', 2, (_, id, instanceId) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) {
-      throw new Error('Isolated Bot sessions must use Kettu built-in browser')
-    }
-    const state = externalBrowser.setSessionExtensionInstance(page, externalInstanceId(instanceId))
-    onLocalBrowserBound?.(page)
-    return state
-  })
-  handle('browser:external-chrome-tabs', 1, (_, id) =>
-    externalBrowser.listUserChromeTabs(sessionId(id)),
-  )
-  handle('browser:external-share-tab', 2, async (_, id, targetId) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return externalBrowser.sessionState(page)
-    const state = await externalBrowser.shareTab(page, externalTargetId(targetId), {
-      makeActive: true,
-    })
-    onLocalBrowserBound?.(page)
-    return state
-  })
-  handle('browser:external-revoke-tab', 2, (_, id, targetId) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return externalBrowser.sessionState(page)
-    return externalBrowser.revokeTab(page, externalTargetId(targetId))
-  })
-  handle('browser:external-focus-tab', 1, (_, targetId) =>
-    externalBrowser.focusTab(externalTargetId(targetId)),
-  )
-  handle('browser:external-close-tab', 2, (_, id, targetId) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return externalBrowser.sessionState(page)
-    return externalBrowser.closeSessionTab(page, externalTargetId(targetId))
-  })
-  handle('browser:external-close-all-tabs', 1, (_, id) => {
-    const page = sessionId(id)
-    if (browserViews.isReadOnly(page)) return externalBrowser.sessionState(page)
-    return externalBrowser.closeAllSessionTabs(page)
-  })
-  handle('browser:external-register-host', 0, () => externalBrowser.registerNativeHost())
-  handle('browser:external-set-default-instance', 1, (_, instanceId) =>
-    externalBrowser.setDefaultExtensionInstance(externalInstanceId(instanceId)),
-  )
-  handle('browser:external-ping-instance', 1, (_, instanceId) =>
-    externalBrowser.pingExtensionInstance(externalInstanceId(instanceId)),
-  )
-  handle('browser:extension-update-status', 0, () => browserExtensionUpdater.getStatus())
-  handle('browser:check-extension-updates', 0, () =>
-    browserExtensionUpdater.check({ manual: true }),
-  )
-  handle('browser:download-extension-update', 1, (_, target) => {
-    let parsedTarget: BrowserExtensionDownloadTarget | undefined
-    if (target !== null && target !== undefined) {
-      if (!isBrowserExtensionDownloadTarget(target)) {
-        throw new Error('"browser:download-extension-update" takes "chrome", "edge" or null')
-      }
-      parsedTarget = target
-    }
-    return browserExtensionUpdater.downloadUpdate(parsedTarget)
-  })
-  handle('browser:reveal-extension-download', 0, () => browserExtensionUpdater.revealDownload())
-  handle('browser:dismiss-extension-update', 1, (_, version) => {
-    if (version !== null && typeof version !== 'string') {
-      throw new Error('"browser:dismiss-extension-update" takes a version string or null')
-    }
-    if (version !== null && normalizeExtensionVersion(version) === null) {
-      throw new Error('"browser:dismiss-extension-update" takes a valid semver version or null')
-    }
-    return browserExtensionUpdater.dismiss(version)
-  })
-
   on('agent-host:connect', (event) => agentHost.connect(event.sender))
   on('terminal-host:connect', (event) => terminalHost.connect(event.sender))
   on('device-host:connect', (event) => deviceHost.connect(event.sender))
@@ -2636,7 +2233,7 @@ export function registerIpcHandlers({
   on('app:close-window', (event) => BrowserWindow.fromWebContents(event.sender)?.close())
 
   registerWindowReloadIpc((window) => {
-    reloadMainWindow(window, (target) => browserViews.hideWindow(target))
+    reloadMainWindow(window, () => {})
   })
   registerGitMenuIpc(on)
 
@@ -2645,46 +2242,6 @@ export function registerIpcHandlers({
     requestQuitByShortcut({
       triggeredByAccelerator: true,
       window: BrowserWindow.fromWebContents(event.sender),
-    })
-  })
-
-  on('browser:sessions', (_event, ids) => {
-    if (
-      !Array.isArray(ids) ||
-      ids.length > 100_000 ||
-      !ids.every((id) => isValidBrowserSessionId(id))
-    ) {
-      log.warn('Rejected "browser:sessions" with malformed ids')
-      return
-    }
-    browserViews.setSessions(ids as string[])
-    externalBrowser.setSessions(ids as string[])
-  })
-
-  on('browser:active-session', (_event, active) => {
-    if (active === null) {
-      externalBrowser.setActiveSession(null)
-      return
-    }
-    if (typeof active !== 'object' || Array.isArray(active)) {
-      log.warn('Rejected "browser:active-session" with malformed payload')
-      return
-    }
-    const rec = active as Record<string, unknown>
-    if (
-      !isValidBrowserSessionId(rec.sessionId) ||
-      (rec.title !== null && typeof rec.title !== 'string') ||
-      (rec.agentName !== null && typeof rec.agentName !== 'string') ||
-      typeof rec.readOnly !== 'boolean'
-    ) {
-      log.warn('Rejected "browser:active-session" with invalid fields')
-      return
-    }
-    externalBrowser.setActiveSession({
-      sessionId: rec.sessionId,
-      title: rec.title === null ? null : rec.title.slice(0, 200),
-      agentName: rec.agentName === null ? null : rec.agentName.slice(0, 100),
-      readOnly: rec.readOnly,
     })
   })
 

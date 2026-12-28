@@ -1,18 +1,13 @@
-// Previewing a session's HTML file as a page, which this computer's agent host serves on the
-// loopback address: in a tab of the session's browser, or in the default browser.
+// Preview local or forwarded HTML files with the system browser.
 
 import { isPreviewableHtmlPath } from '@shared/html-preview'
 import type { ClientForwardTunnel } from '@shared/remote/transfers'
 import { toast } from '@renderer/components/ui/toast'
-import { revealSurface } from '@renderer/features/shell/open-surfaces'
 import { errorMessage, hostAt } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
 import { isWeb, platform } from '@renderer/lib/platform'
-import { openBotBrowser } from '@renderer/stores/bot-panel'
-import { useBrowserStore } from '@renderer/stores/browser'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import { hasSessionSidePanel, toggleSidePane } from '@renderer/stores/view'
 
 const previewTunnels = new Map<string, Promise<ClientForwardTunnel>>()
 
@@ -73,35 +68,7 @@ async function pageUrl(sessionId: string, path: string, folder?: string | null):
   return parsed.toString()
 }
 
-function samePage(a: string | null, b: string): boolean {
-  const left = a ? URL.parse(a) : null
-  const right = URL.parse(b)
-  return !!left && !!right && left.origin === right.origin && left.pathname === right.pathname
-}
-
-/** Shows the file's page in a tab of the session's browser, the one already open on it if any. */
 export async function previewHtml(sessionId: string, path: string): Promise<void> {
-  try {
-    const url = await pageUrl(sessionId, path)
-    const tabs = useBrowserStore.getState().bySession[sessionId]?.tabs ?? []
-    const open = tabs.find((tab) => samePage(tab.url, url))
-    if (open) {
-      revealSurface(sessionId, 'page', open.id)
-      return
-    }
-    if (!(await window.kettu.browser.openTab(sessionId, url))) {
-      toast(i18n.t('files:htmlPreview.tooManyTabs'))
-      return
-    }
-    if (!hasSessionSidePanel(sessionId)) openBotBrowser(sessionId)
-    else toggleSidePane(sessionId, 'browser', true)
-  } catch (error) {
-    toast(i18n.t('files:htmlPreview.failed', { error: errorMessage(error) }))
-  }
-}
-
-/** Opens the file's page in the default browser, at the same address. */
-export async function openHtmlInBrowser(sessionId: string, path: string): Promise<void> {
   try {
     const url = await pageUrl(sessionId, path)
     // Main hands the address of a window the page opens to the default browser.

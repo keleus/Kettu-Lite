@@ -5,6 +5,7 @@ import type { Platform } from './platform'
 import type { HostInfo } from './remote/host-admin'
 import type { HostStatus, SshManageResult } from './remote/hosts'
 import {
+  RELEASE_REPOSITORY,
   canAnswerUpdateConfirmation,
   isConfirmationOutcomeSatisfied,
   isPrereleaseVersion,
@@ -45,13 +46,13 @@ export function effectiveFleetVersionChannel(
 
 /**
  * Whether a fleet target version originating from `sourceChannel` applies to a node on
- * `nodeChannel`. Beta nodes also see stable releases, while stable nodes never see beta releases.
+ * `nodeChannel`. Each node only follows its own channel.
  */
 export function isFleetChannelCompatible(
   nodeChannel: UpdateChannel,
   sourceChannel: UpdateChannel,
 ): boolean {
-  return nodeChannel === sourceChannel || (nodeChannel === 'beta' && sourceChannel === 'stable')
+  return nodeChannel === sourceChannel
 }
 
 /** Highest known fleet version applicable to a node on `channel`. */
@@ -63,10 +64,7 @@ export function fleetLatestForChannel(
     latestByChannel.stable && !isPrereleaseVersion(latestByChannel.stable)
       ? latestByChannel.stable
       : null
-  if (channel === 'stable') return stable
-  if (!stable) return latestByChannel.beta
-  if (!latestByChannel.beta) return stable
-  return compareFleetVersions(latestByChannel.beta, stable) >= 0 ? latestByChannel.beta : stable
+  return channel === 'stable' ? stable : latestByChannel.beta
 }
 
 export interface FleetLatestByChannelInput {
@@ -210,9 +208,8 @@ export function isActionableManualSkipReason(
 
 /** Manual image pull command suggested for a containerized daemon trailing `targetVersion`. */
 export function containerManualUpdateCommand(targetVersion: string | null | undefined): string {
-  return targetVersion
-    ? `docker pull ghcr.io/kettuai/kettu:${targetVersion}`
-    : 'docker pull ghcr.io/kettuai/kettu'
+  const image = `ghcr.io/${RELEASE_REPOSITORY.toLowerCase()}`
+  return targetVersion ? `docker pull ${image}:${targetVersion}` : `docker pull ${image}`
 }
 
 export interface FleetRestartSession {

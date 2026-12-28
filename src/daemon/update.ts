@@ -5,16 +5,13 @@
 
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
-import { GITHUB_RELEASES_LIST_API_URL, type UpdateChannel } from '@shared/updates'
-import { readBody } from '../main/read-body'
-import { normalizeEtag } from '../main/release-notes-cache'
-import { highestGitHubReleaseVersion } from '../main/update-sources'
-import { signedRelease, type SignedRelease } from './signed-release'
+import { compareReleaseVersions, RELEASES_URL, type UpdateChannel } from '@shared/updates'
+import { latestPrerelease, type PrereleaseCache } from '../main/update-prerelease'
+import { isPrivateReleaseUrl, signedRelease, type SignedRelease } from './signed-release'
 
 /** Names the one place to download releases from, laid out as GitHub's, as for install.sh. */
 export const RELEASES_ENV = 'KETTU_RELEASES_URL'
-export const DOWNLOADS = 'https://download.kettu.sh'
-export const RELEASES = 'https://github.com/KettuAI/Kettu/releases'
+export const RELEASES = RELEASES_URL
 /** Holds the checksums `kettu update` verified, which the install script then takes as they are. */
 export const CHECKSUMS_ENV = 'KETTU_CHECKSUMS'
 /** 指向调用方预下载并校验通过的本地安装包路径，供 install.sh 本地解压安装。 */
@@ -29,32 +26,25 @@ export interface ReleaseSourceOptions {
   channel?: UpdateChannel
 }
 
-/** Optional in-memory ETag cache for conditional GitHub Releases API queries in beta mode. */
-export interface GitHubBetaCache {
-  etag: string | null
-  version: string | null
-}
+export type GitHubBetaCache = PrereleaseCache
 
 // The latest release's redirect is small; a place this slow is down.
 const REQUEST_TIMEOUT_MS = 20_000
-const MAX_GITHUB_RELEASES_BODY = 1024 * 1024
-const GITHUB_BETA_RELEASES_URL = `${GITHUB_RELEASES_LIST_API_URL}?per_page=10`
 
-/** Kettu's download service and then GitHub, or only the place `pinned` names. */
-export function releaseSources(pinned: string | undefined): string[] {
-  const one = pinned?.trim()
-  return one ? [one] : [DOWNLOADS, RELEASES]
+/**
+ * Keep explicit private mirrors and offline installs. An inherited Kettu service or GitHub
+ * URL must never move the daemon back to the upstream distribution, even after a failed check.
+ */
+export function releaseSource(pinned: string | undefined): string {
+  const value = pinned?.trim()
+  if (!value) return RELEASES
+  const url = URL.parse(value)
+  if (!isPrivateReleaseUrl(url) || url.search || url.hash) return RELEASES
+  return url.href.replace(/\/+$/, '')
 }
 
-/** 结合环境变量 `KETTU_RELEASES_URL` 与用户设置解析最终允许的下载源顺序。 */
-export function resolveReleaseSources(
-  pinned: string | undefined,
-  options?: ReleaseSourceOptions,
-): string[] {
-  const one = pinned?.trim()
-  if (one) return [one]
-  if (options && (!options.cloudEnabled || options.source === 'github')) return [RELEASES]
-  return [DOWNLOADS, RELEASES]
+export function releaseSources(pinned: string | undefined): string[] {
+  return [releaseSource(pinned)]
 }
 
 /** 返回当前平台与架构对应的守护进程安装包文件名，不支持的平台抛出 UpdateError。 */
@@ -106,14 +96,8 @@ export function releaseVersion(location: string): string | null {
   return /\/tag\/v(\d+\.\d+\.\d+)\/?$/.exec(location)?.[1] ?? null
 }
 
-/** Whether version `a` comes after `b`, both as major.minor.patch. */
 export function isNewer(a: string, b: string): boolean {
-  const left = a.split('.').map(Number)
-  const right = b.split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    if (left[i] !== right[i]) return (left[i] ?? 0) > (right[i] ?? 0)
-  }
-  return false
+  return compareReleaseVersions(a, b) > 0
 }
 
 export class UpdateError extends Error {
@@ -132,7 +116,7 @@ export interface UpdateDeps {
   releases: string[]
   /** Release channel to check (`'stable'` or `'beta'`); defaults to `'stable'`. */
   channel?: UpdateChannel
-  /** Optional mutable ETag cache for repeated GitHub Releases API checks on the beta channel. */
+  /** ETag cache for repeated prerelease checks. */
   githubBetaCache?: GitHubBetaCache
   userAgent: string
   fetch: typeof fetch
@@ -180,62 +164,32 @@ function request(deps: Requests, url: string, init: RequestInit = {}): Promise<R
   })
 }
 
-async function latestGitHubBetaVersion(deps: Releases): Promise<string> {
-  const headers: Record<string, string> = {
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-  }
-  if (deps.githubBetaCache?.etag) {
-    headers['If-None-Match'] = deps.githubBetaCache.etag
-  }
-  let response: Response
-  try {
-    response = await request(deps, GITHUB_BETA_RELEASES_URL, { headers })
-  } catch (error) {
-    if (deps.signal?.aborted) throw deps.signal.reason
-    throw new UpdateError(
-      `Could not reach ${GITHUB_BETA_RELEASES_URL}: ${(error as Error).message}`,
-    )
-  }
-  if (response.status === 304 && deps.githubBetaCache?.version) {
-    void response.body?.cancel()
-    const nextEtag = normalizeEtag(response.headers.get('etag'))
-    if (nextEtag) deps.githubBetaCache.etag = nextEtag
-    return deps.githubBetaCache.version
-  }
-  if (!response.ok) {
-    void response.body?.cancel()
-    throw new UpdateError(`${GITHUB_BETA_RELEASES_URL} answered ${response.status}`)
-  }
-  const bytes = await readBody(response, MAX_GITHUB_RELEASES_BODY)
-  if (!bytes) throw new UpdateError(`${GITHUB_BETA_RELEASES_URL} response is too large`)
-  let payload: unknown
-  try {
-    payload = JSON.parse(bytes.toString('utf8'))
-  } catch {
-    throw new UpdateError(`${GITHUB_BETA_RELEASES_URL} returned invalid JSON`)
-  }
-  if (!Array.isArray(payload)) {
-    throw new UpdateError(`${GITHUB_BETA_RELEASES_URL} returned invalid JSON`)
-  }
-  const version = highestGitHubReleaseVersion(payload)
-  if (deps.githubBetaCache) {
-    deps.githubBetaCache.etag = normalizeEtag(response.headers.get('etag'))
-    deps.githubBetaCache.version = version
-  }
-  if (!version) throw new UpdateError(`${GITHUB_BETA_RELEASES_URL} names no release`)
-  return version
-}
-
 export async function latestVersion(deps: Releases) {
   const channel = deps.channel ?? 'stable'
+  if (deps.releases !== RELEASES && !isPrivateReleaseUrl(URL.parse(deps.releases))) {
+    throw new UpdateError('Unsupported release source')
+  }
   if (channel === 'beta' && deps.releases === RELEASES) {
-    return latestGitHubBetaVersion(deps)
+    try {
+      return await latestPrerelease((url, init) => request(deps, url, init), deps.githubBetaCache)
+    } catch (error) {
+      if (deps.signal?.aborted) throw deps.signal.reason
+      throw new UpdateError((error as Error).message)
+    }
   }
   const url = channel === 'beta' ? `${deps.releases}/beta/latest` : `${deps.releases}/latest`
   let location: string | null
   try {
-    location = (await request(deps, url, { redirect: 'manual' })).headers.get('location')
+    const response = await request(deps, url, { redirect: 'manual' })
+    location = response.headers.get('location')
+    void response.body?.cancel()
+    // With no stable release GitHub sends /latest to the release index.
+    if (deps.releases === RELEASES && (response.status === 404 || location === RELEASES))
+      return null
+    if (location) {
+      const target = URL.parse(location, url)
+      location = target?.href.startsWith(`${deps.releases}/tag/v`) ? target.href : null
+    }
   } catch (error) {
     if (deps.signal?.aborted) throw deps.signal.reason
     throw new UpdateError(`Could not reach ${url}: ${(error as Error).message}`)
@@ -272,6 +226,10 @@ export async function latestRelease(
     if (deps.signal?.aborted) throw deps.signal.reason
     try {
       const version = await latestVersion({ ...deps, releases })
+      if (!version) {
+        notNewer ??= deps.version
+        continue
+      }
       if (!isNewer(version, deps.version)) {
         if (!notNewer || isNewer(version, notNewer)) notNewer = version
         const next = deps.releases[index + 1]

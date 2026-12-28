@@ -67,7 +67,6 @@ import {
 import { useLocalHostLabel } from '@renderer/stores/hosts'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
-import { taskPanel } from '@renderer/stores/view'
 import { updateTask } from './actions'
 import { CardRoomContext, useZoneRoom } from './card-room'
 import { DeliverableRows } from './deliverables'
@@ -904,12 +903,7 @@ function StepDetailBody({
       {round?.document && (
         <div className="flex flex-col gap-1.5 rounded-xl bg-surface p-3 shadow-(--thread-card-shadow)">
           <div className="text-small font-medium text-tertiary">{t('inspector.document')}</div>
-          <DocumentChip
-            taskId={view.id}
-            artifactId={round.document.artifactId}
-            label={round.document.title}
-            className="w-full rounded-lg px-2.5 py-2"
-          >
+          <DocumentChip label={round.document.title} className="w-full rounded-lg px-2.5 py-2">
             <span className="flex min-w-0 flex-col text-left">
               <span className="truncate text-meta font-medium text-primary">
                 {round.document.title}
@@ -999,12 +993,7 @@ function DeliverablesBody({ view }: { view: TaskView }) {
         {t('inspector.deliverablesCount', { count: deliverables.length })}
       </div>
       <div className="rounded-xl bg-surface p-3 shadow-(--thread-card-shadow)">
-        <DeliverableRows
-          deliverables={deliverables}
-          panel={taskPanel(view.id)}
-          projectPath={folder}
-          local={local}
-        />
+        <DeliverableRows deliverables={deliverables} projectPath={folder} local={local} />
       </div>
     </div>
   )

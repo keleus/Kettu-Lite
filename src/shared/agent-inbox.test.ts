@@ -20,7 +20,6 @@ import {
   shouldNotifySessionOnInboxAnswer,
   unansweredAgentInboxSubItems,
   validateAgentInboxAnswer,
-  validateAgentInboxArtifactsInput,
   validateAgentInboxFacts,
   validateAgentInboxItemsInput,
   validateAgentInboxLink,
@@ -310,7 +309,7 @@ describe('shared agent-inbox contract', () => {
     expect(isSafeAgentInboxUrl('')).toBe(false)
   })
 
-  it('validates titles, options, previews, facts, suggestions, links, and artifacts', () => {
+  it('validates titles, options, previews, facts, suggestions and links', () => {
     expect(validateAgentInboxTitle('  Shipped PR  ')).toEqual({ ok: true, value: 'Shipped PR' })
     expect(validateAgentInboxTitle('')).toMatchObject({ ok: false })
     expect(validateAgentInboxTitle('a'.repeat(161))).toMatchObject({ ok: false })
@@ -323,7 +322,6 @@ describe('shared agent-inbox contract', () => {
         recommended: true,
         pros: ['Simple'],
         cons: ['Less flexible'],
-        preview: { artifact: 'art_123', frame: 'frame-1' },
       },
       {
         id: 'opt-b',
@@ -394,13 +392,11 @@ describe('shared agent-inbox contract', () => {
       ok: false,
     })
 
-    expect(validateAgentInboxArtifactsInput([{ id: 'art_1', title: 'Spec', version: 2 }])).toEqual({
-      ok: true,
-      value: [{ id: 'art_1', title: 'Spec', version: 2 }],
-    })
-    expect(validateAgentInboxArtifactsInput([{ id: 'art_1', version: 0 }])).toMatchObject({
-      ok: false,
-    })
+    expect(
+      validateAgentInboxOptionsInput([
+        { id: 'opt-a', title: 'Option A', preview: { artifact: 'art_123', frame: 'frame-1' } },
+      ]),
+    ).toMatchObject({ ok: false })
   })
 
   it('validates answers strictly', () => {

@@ -13,6 +13,7 @@ import {
   type McpValue,
 } from '@shared/marketplace'
 import { harnessOf } from '@shared/agents'
+import { LITE_SERVER_PREFIX } from '@shared/lite'
 import { mcpFingerprint, type McpEndpoint } from '@shared/mcp-fingerprint'
 import { carriesTool, type BotCarry } from '@shared/bot-tools'
 import { ownMcpOf, type OwnMcp } from '@shared/own-mcp'
@@ -183,7 +184,7 @@ export interface RouterAccess {
    * Servers the session reaches only through Kettu's tool gateway, for an agent that drops
    * tools.
    */
-  gate?(serverIds: readonly string[]): void
+  gate?(serverIds: readonly string[], names?: ReadonlyMap<string, string>): void
 }
 
 /**
@@ -394,10 +395,11 @@ export function libraryServers(
     /** Kettu's own Node.js, for the servers that run on it. */
     node?: NodeRuntime
     /**
-     * For an agent that drops tools: the tools each server listed last, null when unknown, which
-     * decide what is declared and what goes behind the gateway.
+     * Route all managed servers through Kettu, or keep a size budget for older agents.
      */
-    gateway?: { known(server: MarketServer): readonly unknown[] | null }
+    gateway?: 'all' | { known(server: MarketServer): readonly unknown[] | null }
+    /** Native copies the gateway entry replaces for this session only. */
+    gatewayReplaces?(names: string[]): void
     /** Servers a workflow step names, by name or id, which its session gets while they are on. */
     also?: readonly string[]
     fellBack?(server: MarketServer, why: string): void
@@ -506,6 +508,8 @@ export function libraryServers(
   }
   const router = options.router ?? null
   const gated: string[] = []
+  const aliases = new Map<string, string>()
+  const replaced = new Set<string>()
   let declared = 0
   for (const server of servers) {
     const named = options.also?.includes(server.name) || options.also?.includes(server.id)
@@ -516,6 +520,14 @@ export function libraryServers(
       continue
     }
     const { spec } = server
+    if (
+      server.id.startsWith(LITE_SERVER_PREFIX) &&
+      options.env &&
+      !filled(server, keys.get(server.id), { env: options.env, platform: options.platform })
+    ) {
+      options.skipped?.(server, 'key')
+      continue
+    }
     if (!runnable(server, keys, options.node)) {
       if (filled(server, keys.get(server.id)) === null) options.skipped?.(server, 'key')
       continue
@@ -548,14 +560,32 @@ export function libraryServers(
       continue
     }
     if (options.gateway && router.gate) {
-      const known = options.gateway.known(server)
-      const bytes = known === null ? Infinity : JSON.stringify(known).length
-      if (bytes > GATED_SERVER_BYTES || declared + bytes > DECLARED_LIBRARY_BYTES) {
-        gated.push(server.id)
-        options.handed?.(server, server.name, 'gateway')
-        continue
+      if (options.gateway === 'all') {
+        // A harness without an exclusion list can only shadow its own copy if it receives
+        // an entry under that name. Keep the normal per-server route in that case.
+        const copies = [...own, ...projectOwn].filter((item) => isIt(server, item))
+        if (traits?.leavesOut || traits?.sameName !== 'kettu' || copies.length === 0) {
+          const { name, replaces } = nameOf(server)
+          if (traits?.leavesOut) {
+            for (const alias of replaces ?? []) replaced.add(alias)
+            // The route's alias is no longer a top-level entry, so it cannot shadow its twin.
+            if (copies.some((item) => item.name === name)) replaced.add(name)
+          }
+          gated.push(server.id)
+          aliases.set(server.id, name)
+          options.handed?.(server, name, 'gateway')
+          continue
+        }
+      } else {
+        const known = options.gateway.known(server)
+        const bytes = known === null ? Infinity : JSON.stringify(known).length
+        if (bytes > GATED_SERVER_BYTES || declared + bytes > DECLARED_LIBRARY_BYTES) {
+          gated.push(server.id)
+          options.handed?.(server, server.name, 'gateway')
+          continue
+        }
+        declared += bytes
       }
-      declared += bytes
     }
     if (transports.mcpHttp) {
       const entryName = nameOf(server)
@@ -615,6 +645,10 @@ export function libraryServers(
     allowed.push(server.id)
   }
   if (router && allowed.length > 0) router.allow(allowed)
-  if (router?.gate && gated.length > 0) router.gate(gated)
+  if (router?.gate && gated.length > 0) {
+    if (replaced.size > 0) options.gatewayReplaces?.([...replaced])
+    if (aliases.size > 0) router.gate(gated, aliases)
+    else router.gate(gated)
+  }
   return out
 }

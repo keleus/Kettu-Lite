@@ -17,7 +17,7 @@ import {
 } from '@shared/protocol-bridge'
 import bridgeVersion from '../../../native/bridge/version.json'
 import { locale, t } from '../i18n'
-import { DOWNLOADS_URL, GITHUB_SOURCE, releaseFileUrl } from '../update-sources'
+import { GITHUB_SOURCE, releaseFileUrl } from '../update-sources'
 import type { ClientNativePluginHost, NativePluginDriver } from './host'
 import { NativePluginError } from './manifest'
 
@@ -60,7 +60,6 @@ export function createProtocolBridgeManifestEntry(
     sizeBytes: ESTIMATED_SIZE_BYTES,
     sha256: '0'.repeat(64),
     urls: {
-      mirror: releaseFileUrl({ id: 'kettu', url: DOWNLOADS_URL }, appVersion, asset),
       github: releaseFileUrl(GITHUB_SOURCE, appVersion, asset),
     },
     minProtocolVersion: 1,

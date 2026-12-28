@@ -41,7 +41,6 @@ import { usePluginLines } from '@renderer/features/slots/slot-items'
 import { useThemeComponent, useThemeLayout } from '@renderer/features/theme-components/hooks'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import { artifactListShown, artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
 import {
   beginBoardWidthDrag,
   clearBoardWidthPreview,
@@ -91,7 +90,6 @@ import {
   detectDrawerAutoPeek,
   snapshotPartitions,
   subagentFailed,
-  threadArtifacts,
   threadReferences,
   type BoardArtifact,
   type DrawerPartitionKeys,
@@ -240,10 +238,6 @@ export function BoardContent({
   const summary = useSessionsStore((s) => s.byId[sessionId])
   // 按需细粒度订阅看板所需切片，避免流式文本 delta 触发整块 BoardContent 每帧重渲染。
   const tasks = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.background ?? NO_TASKS)
-  const written = useThreadsStore((s) => {
-    const state = s.replicas[sessionId]?.state
-    return state ? threadArtifacts(state) : NO_ARTIFACTS
-  })
   const liveThreadRefs = useThreadsStore(
     useShallow((s) => {
       const state = s.replicas[sessionId]?.state
@@ -274,9 +268,7 @@ export function BoardContent({
   }, [toolEntries])
   const children = useSessionsStore(useShallow((s) => boardChildren(s.byId, sessionId)))
   const [openLogRunId, setOpenLogRunId] = useState<string | null>(null)
-  const artifacts = useArtifactsStore(
-    useShallow((s) => written.filter((a) => artifactStanding(s, a.artifactId) === 'live')),
-  )
+  const artifacts = NO_ARTIFACTS
   const outputs = useOutputs(summary)
 
   const ownOrder = useBoardStore((s) => s.sectionOrder)
@@ -344,11 +336,6 @@ export function BoardContent({
       void loadProjectRepositories(gitSummaryKey).catch(() => {})
     }
   }, [gitSummaryKey, shouldLoadGitSummaries])
-
-  useEffect(() => {
-    artifactListShown(true)
-    return () => artifactListShown(false)
-  }, [])
 
   const sectionRefs = useRef<Partial<Record<BoardSectionId, HTMLElement | null>>>({})
   const bodyContentRefs = useRef<Partial<Record<BoardSectionId, HTMLDivElement | null>>>({})

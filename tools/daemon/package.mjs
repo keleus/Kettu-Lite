@@ -204,11 +204,10 @@ export async function packageDaemon({
     for (const addon of addons) {
       await copyPackage(addon, datachannel)
     }
-    // The helpers built by tools/install/device-helpers.mjs into out/helpers. The protocol bridge
-    // is not among them: the daemon downloads it when a provider needs it.
+    // Skip the on-demand protocol bridge and stale browser helpers from older builds.
     await cp(path.join(build, 'helpers'), path.join(dir, 'helpers'), {
       recursive: true,
-      filter: (source) => !path.basename(source).startsWith('kettu-protocol-bridge'),
+      filter: (source) => !/^kettu-(?:protocol-bridge|browser-host)/.test(path.basename(source)),
     })
 
     const nodeDir = node ?? (await downloadNode(platform, arch, stage))

@@ -283,6 +283,8 @@ export class TestPort implements PortChannel<FromPort<HostEvent>> {
 }
 
 export interface TestHostOptions {
+  /** Opt in when testing a capability outside Lite's default tool set. */
+  allTools?: boolean
   userDataPath?: string
   agentEnv?: Env
   settings?: HostSettings
@@ -399,7 +401,12 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
     disabledAgents: DEFAULT_SETTINGS.disabledAgents,
     proxy: DEFAULT_SETTINGS.proxy,
     git: DEFAULT_SETTINGS.git,
-    mcp: DEFAULT_SETTINGS.mcp,
+    mcp: options.allTools
+      ? {
+          ...DEFAULT_SETTINGS.mcp,
+          kettu: { ...DEFAULT_SETTINGS.mcp.kettu, disabledGroups: [], disabledTools: [] },
+        }
+      : DEFAULT_SETTINGS.mcp,
     marketplace: DEFAULT_SETTINGS.marketplace,
     startModes: DEFAULT_SETTINGS.startModes,
     idleSessions: DEFAULT_SETTINGS.idleSessions,

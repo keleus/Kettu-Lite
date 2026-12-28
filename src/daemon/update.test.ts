@@ -3,17 +3,15 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { GITHUB_RELEASES_LIST_API_URL } from '@shared/updates'
 import { parseCommand } from './args'
 import {
   checksumForFile,
   CHECKSUMS_ENV,
   daemonPackageFile,
-  DOWNLOADS,
   installedVersions,
   PACKAGE_FILE_ENV,
   RELEASES,
-  resolveReleaseSources,
+  releaseSources,
   update,
   type GitHubBetaCache,
   type UpdateDeps,
@@ -21,6 +19,16 @@ import {
 import { CHECKSUMS, INSTALL_SCRIPT } from './signed-release'
 import { downloadVerifiedPackage, PackageDownloadError } from './package-download'
 import { keyPair, releasesFetch, signedFiles, type TestPlace } from './testing/releases'
+
+const DOWNLOADS = 'https://mirror.example'
+
+const PRERELEASES = 'https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=30'
+const PRERELEASES_BODY = JSON.stringify([
+  { tag_name: 'v0.2.4', prerelease: false, draft: false },
+  { tag_name: 'v0.2.5', prerelease: true, draft: true },
+  { tag_name: 'v0.2.2-beta.12', prerelease: true, draft: false },
+  { tag_name: 'v0.2.2-beta.9', prerelease: true, draft: false },
+])
 
 const release = keyPair()
 const stranger = keyPair()
@@ -61,6 +69,69 @@ function run(
 }
 
 describe('kettu update', () => {
+  it('isolates Lite from upstream defaults and inherited release URLs', () => {
+    for (const pinned of [
+      undefined,
+      'https://download.kettu.sh',
+      'https://github.com/KettuAI/Kettu/releases/',
+      'https://GitHub.COM./KettuAI/Kettu/releases',
+      'https://raw.githubusercontent.com/KettuAI/Kettu/main',
+      'https://download.kettu.sh.evil.example@api.github.com/repos/KettuAI/Kettu/releases',
+    ]) {
+      expect(releaseSources(pinned)).toEqual(['https://github.com/keleus/Kettu-Lite/releases'])
+    }
+  })
+
+  it('treats an empty channel as no update without switching channels', async () => {
+    for (const channel of ['beta', 'stable'] as const) {
+      const urls: string[] = []
+      const t = run({}, [RELEASES], {
+        channel,
+        fetch: async (url) => {
+          urls.push(String(url))
+          return channel === 'stable'
+            ? Response.redirect(RELEASES)
+            : Response.json([{ draft: false, prerelease: false, tag_name: 'v1.2.3' }])
+        },
+      })
+      expect(await t.done).toBe(0)
+      expect(t.installs).toEqual([])
+      expect(urls).toEqual([channel === 'stable' ? RELEASES + '/latest' : PRERELEASES])
+    }
+  })
+
+  it('rejects upstream latest redirects, including those from a private mirror', async () => {
+    for (const origin of [RELEASES, DOWNLOADS]) {
+      const urls: string[] = []
+      const t = run({}, [origin], {
+        fetch: async (url) => {
+          urls.push(String(url))
+          return Response.redirect('https://github.com/KettuAI/Kettu/releases/tag/v9.9.9')
+        },
+      })
+      await expect(t.done).rejects.toThrow(/names no release/)
+      expect(urls).toEqual([`${origin}/latest`])
+      expect(t.installs).toEqual([])
+    }
+  })
+
+  it('checks redirects on mirror assets before following them', async () => {
+    const urls: string[] = []
+    const t = run({}, [DOWNLOADS], {
+      fetch: async (url, init) => {
+        expect(init?.redirect).toBe('manual')
+        urls.push(String(url))
+        if (String(url).endsWith('/latest')) return Response.redirect(`${DOWNLOADS}/tag/v0.2.0`)
+        return Response.redirect(
+          'https://github.com/KettuAI/Kettu/releases/download/v0.2.0/install.sh',
+        )
+      },
+    })
+    await expect(t.done).rejects.toThrow(/redirect/)
+    expect(urls).toEqual([`${DOWNLOADS}/latest`, `${DOWNLOADS}/download/v0.2.0/install.sh`])
+    expect(t.installs).toEqual([])
+  })
+
   it('runs the install script with the checksums it verified, pinned to the version', async () => {
     const t = run({ [DOWNLOADS]: place(signed()) }, [DOWNLOADS, RELEASES])
     await expect(t.done).resolves.toBe(0)
@@ -150,23 +221,10 @@ describe('kettu update', () => {
     expect(seen).toEqual([])
   })
 
-  it('按 KETTU_RELEASES_URL 与 cloud/source 设置解析下载源顺序并校验包名与摘要提取', () => {
-    expect(resolveReleaseSources(undefined, { cloudEnabled: true, source: 'auto' })).toEqual([
-      DOWNLOADS,
-      RELEASES,
+  it('preserves private mirrors, package names and verified digests', () => {
+    expect(releaseSources('https://mirror.example/releases')).toEqual([
+      'https://mirror.example/releases',
     ])
-    expect(resolveReleaseSources(undefined, { cloudEnabled: true, source: 'github' })).toEqual([
-      RELEASES,
-    ])
-    expect(resolveReleaseSources(undefined, { cloudEnabled: false, source: 'auto' })).toEqual([
-      RELEASES,
-    ])
-    expect(
-      resolveReleaseSources('https://mirror.example/releases', {
-        cloudEnabled: false,
-        source: 'github',
-      }),
-    ).toEqual(['https://mirror.example/releases'])
 
     expect(daemonPackageFile('linux', 'x64')).toBe('kettu-daemon-linux-x64.tar.gz')
     expect(daemonPackageFile('linux', 'arm64')).toBe('kettu-daemon-linux-arm64.tar.gz')
@@ -269,26 +327,22 @@ describe('kettu update', () => {
     expect(t.requests.some((url) => url.startsWith(RELEASES))).toBe(false)
   })
 
-  it('discovers beta prereleases via GitHub Releases API in GitHub-only mode with ETag caching and signature verification', async () => {
-    const betaFiles = signed(release.privateKey, '0.2.2')
+  it('verifies only published prereleases on the beta channel and sends the cached ETag', async () => {
+    const betaFiles = signed(release.privateKey, '0.2.2-beta.12')
     const baseFetch = releasesFetch({ [RELEASES]: { latest: '0.1.0', files: betaFiles } })
     const apiHeaders: Array<string | null> = []
     let apiCalls = 0
     const customFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
-      if (url === `${GITHUB_RELEASES_LIST_API_URL}?per_page=10`) {
+      if (url === PRERELEASES) {
         apiCalls++
         const headers = new Headers(init?.headers)
         apiHeaders.push(headers.get('if-none-match'))
         if (apiCalls === 1) {
-          return new Response(
-            JSON.stringify([
-              { tag_name: 'v0.2.9', draft: true, prerelease: true },
-              { tag_name: 'v0.2.2', draft: false, prerelease: true },
-              { tag_name: 'v0.1.5', draft: false, prerelease: false },
-            ]),
-            { status: 200, headers: { etag: '"daemon-beta-1"' } },
-          )
+          return new Response(PRERELEASES_BODY, {
+            status: 200,
+            headers: { etag: '"daemon-beta-1"' },
+          })
         }
         return new Response(null, { status: 304, headers: { etag: '"daemon-beta-1"' } })
       }
@@ -315,14 +369,17 @@ describe('kettu update', () => {
       write: () => {},
     })
     expect(code1).toBe(0)
-    expect(installs[0]).toEqual({ args: ['--version', '0.2.2'], env: { [CHECKSUMS_ENV]: SUMS } })
+    expect(installs[0]).toEqual({
+      args: ['--version', '0.2.2-beta.12'],
+      env: { [CHECKSUMS_ENV]: SUMS },
+    })
     expect(apiHeaders[0]).toBeNull()
-    expect(cache).toEqual({ etag: '"daemon-beta-1"', version: '0.2.2' })
+    expect(cache).toEqual({ etag: '"daemon-beta-1"', version: '0.2.2-beta.12' })
 
     // Second check sends If-None-Match and reuses cached version on 304.
     const code2 = await update({
-      version: '0.2.2',
-      bundleDir: '/home/me/.local/share/kettu/versions/0.2.2/daemon',
+      version: '0.2.2-beta.12',
+      bundleDir: '/home/me/.local/share/kettu/versions/0.2.2-beta.12/daemon',
       releases: [RELEASES],
       channel: 'beta',
       githubBetaCache: cache,
@@ -338,8 +395,8 @@ describe('kettu update', () => {
     expect(apiHeaders[1]).toBe('"daemon-beta-1"')
 
     // Tampered install script is rejected identically in GitHub-only beta mode.
-    const tamperedFiles = signed(release.privateKey, '0.2.2')
-    tamperedFiles[`0.2.2/${INSTALL_SCRIPT}`] = '#!/bin/sh\necho tampered\n'
+    const tamperedFiles = signed(release.privateKey, '0.2.2-beta.12')
+    tamperedFiles[`0.2.2-beta.12/${INSTALL_SCRIPT}`] = '#!/bin/sh\necho tampered\n'
     const tamperedFetch = releasesFetch({ [RELEASES]: { latest: '0.1.0', files: tamperedFiles } })
     await expect(
       update({
@@ -350,11 +407,8 @@ describe('kettu update', () => {
         userAgent: 'test',
         fetch: (async (input: string | URL | Request, init?: RequestInit) => {
           const url = String(input)
-          if (url === `${GITHUB_RELEASES_LIST_API_URL}?per_page=10`) {
-            return new Response(
-              JSON.stringify([{ tag_name: 'v0.2.2', draft: false, prerelease: true }]),
-              { status: 200 },
-            )
+          if (url === PRERELEASES) {
+            return new Response(PRERELEASES_BODY, { status: 200 })
           }
           return tamperedFetch.fetch(input, init)
         }) as typeof fetch,
@@ -503,14 +557,11 @@ describe('kettu update', () => {
     let apiCalls = 0
     const customFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
-      if (url === `${GITHUB_RELEASES_LIST_API_URL}?per_page=10`) {
+      if (url === PRERELEASES) {
         apiCalls++
         apiHeaders.push(new Headers(init?.headers).get('if-none-match'))
         if (apiCalls === 1) {
-          return new Response(
-            JSON.stringify([{ tag_name: 'v0.2.2', draft: false, prerelease: true }]),
-            { status: 200, headers: { etag: '"beta-etag-1"' } },
-          )
+          return new Response(PRERELEASES_BODY, { status: 200, headers: { etag: '"beta-etag-1"' } })
         }
         return new Response(null, { status: 304, headers: { etag: '"beta-etag-1"' } })
       }
@@ -536,6 +587,6 @@ describe('kettu update', () => {
       expect(code).toBe(0)
     }
     expect(apiHeaders).toEqual([null, '"beta-etag-1"'])
-    expect(cache).toEqual({ etag: '"beta-etag-1"', version: '0.2.2' })
+    expect(cache).toEqual({ etag: '"beta-etag-1"', version: '0.2.2-beta.12' })
   })
 })

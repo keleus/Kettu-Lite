@@ -89,7 +89,7 @@ function named(value: string) {
 async function started() {
   // A project of the user's is not in Kettu's own data, where the harness would put it.
   const projectDir = await tempFolder('kettu-plugin-project-')
-  const host = await startTestHost({ pluginHost: true, projectDir })
+  const host = await startTestHost({ allTools: true, pluginHost: true, projectDir })
   hosts.push(host)
   // A window of the app, whose clicks are the user's.
   const window = new TestPort()

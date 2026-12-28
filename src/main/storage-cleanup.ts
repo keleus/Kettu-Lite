@@ -799,7 +799,7 @@ export function createStorageCleanupService(options: StorageCleanupOptions): Adm
     const updateBusy = options.isUpdateBusy?.() ?? false
     const currentNow = now()
 
-    // 1. Desktop electron-updater cache directory (kettu-updater)
+    // 1. Desktop electron-updater cache directory (kettu-lite-updater)
     if (updaterCacheRoot) {
       const canonicalCache = await resolveSafeRootDir(updaterCacheRoot, fsOps, failures)
       if (canonicalCache) {

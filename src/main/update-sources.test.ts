@@ -4,9 +4,11 @@ import {
   betaLatestFileUrl,
   BUILT_IN_SOURCES,
   GITHUB_SOURCE,
-  highestGitHubReleaseVersion,
+  isLiteReleaseRequest,
+  fetchReleaseAsset,
   parseSourceList,
   RELEASE_KEYS,
+  COMPONENT_KEYS,
   resolveChannelTarget,
   rolloutBucket,
   SOURCES_KEYS,
@@ -42,7 +44,7 @@ const LIST = {
   serial: 3,
   sources: [
     { id: 'kettu', url: 'https://download.kettu.sh' },
-    { id: 'github', url: 'https://github.com/KettuAI/Kettu/releases' },
+    { id: 'github', url: 'https://github.com/keleus/Kettu-Lite/releases' },
   ],
   connectTimeoutSeconds: 10,
   stallSeconds: 15,
@@ -58,6 +60,92 @@ function signedList(document: unknown, key: KeyObject = sources.privateKey): str
 
 const read = (document: unknown, minSerial = 0) =>
   parseSourceList(signedList(document), minSerial, [sources.raw])
+
+describe('Lite release origin', () => {
+  it('permits only Lite metadata, release assets and the GitHub asset CDN', () => {
+    for (const url of [
+      'https://github.com/keleus/Kettu-Lite/releases/latest/download/latest.yml',
+      'https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=10',
+      'https://release-assets.githubusercontent.com/github-production-release-asset/1/id',
+      'https://objects.githubusercontent.com/github-production-release-asset/1/id',
+    ])
+      expect(isLiteReleaseRequest(url), url).toBe(true)
+    for (const url of [
+      'https://github.com/KettuAI/Kettu/releases/latest/download/latest.yml',
+      'https://api.github.com/repos/KettuAI/Kettu/releases',
+      'https://api.github.com/repos/KettuAI/Kettu/actions/runs/123/artifacts?per_page=100',
+      'https://api.github.com/repos/keleus/Kettu-Lite/actions/workflows/release.yml/runs?branch=main&event=push&status=success&per_page=1',
+      'https://api.github.com/repos/keleus/Kettu-Lite/actions/runs/123/artifacts?per_page=100',
+      'https://api.github.com/repos/keleus/Kettu-Lite/actions/runs/123/jobs',
+      'https://api.github.com/repos/keleus/Kettu-Lite/actions/workflows/other.yml/runs',
+      'https://github.com/keleus/Kettu-Lite/releases-archive/latest.yml',
+      'https://download.kettu.sh/sources.json',
+      'https://github.com/keleus/Kettu-Lite/releases/../../../KettuAI/Kettu/releases',
+      'https://github.com@evil.example/keleus/Kettu-Lite/releases',
+      'https://objects.githubusercontent.com.example/file',
+      'http://github.com/keleus/Kettu-Lite/releases',
+    ])
+      expect(isLiteReleaseRequest(url), url).toBe(false)
+  })
+
+  it('rejects a direct request to a different repository before fetching', async () => {
+    let called = false
+    await expect(
+      fetchReleaseAsset(
+        async () => {
+          called = true
+          return new Response()
+        },
+        'https://github.com/KettuAI/Kettu/releases/download/v1.0.0/latest.yml',
+        {},
+      ),
+    ).rejects.toThrow()
+    expect(called).toBe(false)
+  })
+
+  it('follows a release redirect to GitHub storage with the original range', async () => {
+    const start = 'https://github.com/keleus/Kettu-Lite/releases/download/v1.0.0/kettu.zip'
+    const asset = 'https://release-assets.githubusercontent.com/asset?signature=example'
+    const urls: string[] = []
+    const result = await fetchReleaseAsset(
+      async (target, init) => {
+        urls.push(target)
+        expect(init.redirect).toBe('manual')
+        expect(init.headers?.Range).toBe('bytes=1024-')
+        return target === start ? Response.redirect(asset) : new Response(null, { status: 206 })
+      },
+      start,
+      { headers: { Range: 'bytes=1024-' } },
+    )
+    expect(result.status).toBe(206)
+    expect(urls).toEqual([start, asset])
+  })
+
+  it('stops an asset redirect before requesting another repository', async () => {
+    const url = 'https://github.com/keleus/Kettu-Lite/releases/download/v1.0.0/latest.yml'
+    const requests: string[] = []
+    await expect(
+      fetchReleaseAsset(
+        async (target, init) => {
+          expect(init.redirect).toBe('manual')
+          requests.push(target)
+          return Response.redirect(
+            'https://github.com/KettuAI/Kettu/releases/download/v1.0.0/latest.yml',
+          )
+        },
+        url,
+        {},
+      ),
+    ).rejects.toThrow(/redirect/)
+    expect(requests).toEqual([url])
+  })
+
+  it('bundles only the fork for checks, retries and package downloads', () => {
+    expect(BUILT_IN_SOURCES.sources).toEqual([
+      { id: 'github', url: 'https://github.com/keleus/Kettu-Lite/releases' },
+    ])
+  })
+})
 
 describe('update file signatures', () => {
   const keys = [release.raw, nextRelease.raw]
@@ -112,7 +200,7 @@ describe('update file signatures', () => {
   it('builds in a current and a next key for releases and for the list, all different', () => {
     expect(RELEASE_KEYS).toHaveLength(2)
     expect(SOURCES_KEYS).toHaveLength(2)
-    expect(new Set([...RELEASE_KEYS, ...SOURCES_KEYS]).size).toBe(4)
+    expect(new Set([...RELEASE_KEYS, ...SOURCES_KEYS, ...COMPONENT_KEYS]).size).toBe(6)
     for (const key of [...RELEASE_KEYS, ...SOURCES_KEYS]) {
       expect(Buffer.from(key, 'base64')).toHaveLength(32)
     }
@@ -169,7 +257,7 @@ describe('the source list', () => {
     const first = read({
       ...LIST,
       sources: [
-        { id: 'gh', url: 'https://github.com/KettuAI/Kettu/releases' },
+        { id: 'gh', url: 'https://github.com/keleus/Kettu-Lite/releases' },
         { id: 'kettu', url: 'https://download.kettu.sh' },
         { id: 'vps', url: 'https://mirror.example.com/kettu' },
       ],
@@ -441,18 +529,5 @@ describe('release channels, local staged rollout and circuit-breaker', () => {
         { channel: 'beta', seed, manual: true },
       ),
     ).toBe('0.1.9')
-  })
-
-  it('picks the highest non-draft X.Y.Z release from GitHub API payload including prereleases', () => {
-    expect(
-      highestGitHubReleaseVersion([
-        { tag_name: 'v0.2.5', draft: true, prerelease: true },
-        { tag_name: 'v0.2.3-beta.1', draft: false, prerelease: true },
-        { tag_name: 'v0.2.1', draft: false, prerelease: false },
-        { tag_name: 'v0.2.2', draft: false, prerelease: true },
-        { tag_name: 'v0.1.9', draft: false, prerelease: false },
-      ]),
-    ).toBe('0.2.2')
-    expect(highestGitHubReleaseVersion([{ tag_name: 'v0.2.5', draft: true }])).toBeNull()
   })
 })

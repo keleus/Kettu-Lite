@@ -168,7 +168,7 @@
     "noPluginsWeb": "Kettu has no plugins yet. Install one from Plugins, or add one from GitHub with Add."
   },
   "kettu": {
-    "note": "Artifacts, sessions and the browser reach every agent through Kettu’s own server.",
+    "note": "Kettu offers session tools and a gateway to the MCP servers enabled for each agent.",
     "builtIn": "Built in",
     "tools_one": "{{count}} tool",
     "tools_other": "{{count}} tools",
@@ -1605,7 +1605,7 @@
       "tools": "Tools",
       "skills": "Built-in skills"
     },
-    "about": "Agents use it to work with Kettu itself: sessions, artifacts, the browser, your computer and devices, the terminal, memory and plans. Turn off capabilities you do not need to trim context overhead.",
+    "about": "Lite starts with session collaboration and progress tools. Choose which additional tools and skills each agent can use.",
     "tools": "Tools",
     "enabledOfTotal": "{{on}} of {{total}} tools on",
     "savedTokens": "~{{tokens}} tokens saved",
@@ -1623,6 +1623,7 @@
     "skillSoloOff": "{{name}} skill off",
     "infraNote": "{{count}} protocol tools ({{tools}}) follow active features automatically and stay managed by Kettu.",
     "presets": {
+      "lite": "Lite defaults",
       "label": "Presets",
       "full": "All on",
       "coding": "Lean coding",
@@ -2623,9 +2624,9 @@
       "readyWithTools_one": "Ready · {{count}} tool",
       "readyWithTools_other": "Ready · {{count}} tools",
       "builtIntoKettu": "Built into Kettu",
-      "builtInSummary": "Artifacts, browser, sessions and workflows · configurable MCP tool groups per agent",
-      "builtInSummaryWithSkills_one": "Artifacts, browser, sessions, workflows and {{count}} built-in skill · configurable per agent",
-      "builtInSummaryWithSkills_other": "Artifacts, browser, sessions, workflows and {{count}} built-in skills · configurable per agent"
+      "builtInSummary": "Session collaboration and progress · configurable MCP tools",
+      "builtInSummaryWithSkills_one": "Session tools and {{count}} built-in skill · configurable per agent",
+      "builtInSummaryWithSkills_other": "Session tools and {{count}} built-in skills · configurable per agent"
     },
     "mcpPage": {
       "alsoInTerminal": "Also in the terminal",
@@ -3413,7 +3414,16 @@
   },
   "builtinPage": {
     "presetLabel": "Preset",
+    "localProfile": "Edit builtins.json, mcp.json, instructions.md and skills here. Allowlists and app switches both apply. Restart the host after editing.",
+    "localSkills": "Additional skills — {{names}}",
+    "localServers": "Servers in mcp.json — {{names}}",
+    "noBuiltins": "This profile has no optional built-in tools.",
+    "gatewayOn": "MCP gateway on. Managed tools load on demand.",
+    "gatewayOff": "MCP gateway off. Each server connects separately.",
+    "profileInvalid": "Could not load {{file}}. Built-ins and file-managed servers are disabled until you fix the file and restart.",
+    "copyPath": "Copy path",
     "presets": {
+      "lite": "Lite defaults",
       "full": "All on",
       "coding": "For coding",
       "minimal": "Minimal",
@@ -3425,7 +3435,7 @@
     "contextHelp": "Agents see a short index first and load a group’s tools when a task needs them.",
     "otherAppsHeading": "Other apps on this computer",
     "letOtherApps": "Let other apps use these tools",
-    "letOtherAppsDesc": "Claude Desktop, Cursor and other MCP clients could then drive your sessions and artifacts.",
+    "letOtherAppsDesc": "Let external MCP clients use the tools available here.",
     "connectionDetails": "Connection details",
     "connectionDetailsTitle": "Other apps on this computer",
     "commandLine": {
@@ -3498,6 +3508,7 @@
       "plugins": "What the plugins you installed add"
     },
     "presetLines": {
+      "lite": "Session lookup, collaboration and progress",
       "full": "Every part, for agents that do everything",
       "coding": "What writing and checking code needs",
       "minimal": "The least context, with only the essentials"
@@ -4662,7 +4673,7 @@
       "import": "Import",
       "importAll": "Import all",
       "others": "Other themes",
-      "builtInLine": "Your agents have these from the start. Turn off what you don’t need to save some context.",
+      "builtInLine": "Enable tools as needed to save context.",
       "builtIn": "Built in",
       "empty": "Nothing here yet",
       "browse": "Browse {{kind}}",

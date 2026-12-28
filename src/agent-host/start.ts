@@ -6,10 +6,7 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { HostEvent } from '@shared/agent-host'
 import { setLogLevel, setVerboseRecords, writeLog } from '@shared/log/process-log'
-import { ARTIFACT_ID } from '@shared/artifacts'
 import type { AttachmentGrant } from '@shared/attachments'
-import { parseSessionBrowserTabs, type SessionBrowserTab } from '@shared/browser'
-import { isControlOutcome } from '@shared/control'
 import { isAgentId } from '@shared/thread'
 import type { HostToMain, MainToHost } from '@shared/host-control'
 import type { AgentToPluginHost } from '@shared/plugin-host'
@@ -48,10 +45,6 @@ function isGrant(value: unknown): value is AttachmentGrant {
     typeof path === 'string' &&
     (kind === 'file' || kind === 'folder')
   )
-}
-
-function isHostDecision(value: unknown): value is 'session' | 'project' | 'deny' | 'timeout' {
-  return value === 'session' || value === 'project' || value === 'deny' || value === 'timeout'
 }
 
 function protocolBridgeAnswerOf(message: { path: unknown; error: unknown }): ProtocolBridgeAnswer {
@@ -204,16 +197,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
         if (message.accountId === null || typeof message.accountId === 'string') {
           const { accountId } = message
           withHost((h) => h.setAccount(accountId))
-        }
-        break
-      case 'host:artifact-claim-owner':
-        if (
-          ARTIFACT_ID.test(String(message.id)) &&
-          typeof message.accountId === 'string' &&
-          message.accountId.length > 0
-        ) {
-          const { id, accountId } = message
-          withHost((h) => h.claimArtifactOwner(id, accountId))
         }
         break
       case 'market-result':
@@ -478,49 +461,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withHost((h) => h.grant(message.requestId, message.grants.filter(isGrant)))
         }
         break
-      case 'host:artifact-content-request':
-        withHost((h) => h.artifactContent(message.requestId, message.id, message.version))
-        break
-      case 'host:artifact-list-request':
-        withHost((h) => h.artifactList(message.requestId))
-        break
-      case 'host:artifact-import-request':
-        withHost((h) => h.artifactImport(message.requestId, message.path, message.project))
-        break
-      case 'host:artifact-runtime':
-        if (
-          Number.isSafeInteger(message.requestId) &&
-          ARTIFACT_ID.test(String(message.artifactId))
-        ) {
-          withHost((h) => h.artifactRuntime(message.requestId, message.artifactId, message.message))
-        }
-        break
-      case 'host:artifact-runtime-cancel':
-        if (Number.isSafeInteger(message.requestId)) {
-          withHost((h) => h.artifactRuntimeCancel(message.requestId))
-        }
-        break
-      case 'host:artifact-export-request':
-        withHost((h) =>
-          h.artifactExport(
-            message.requestId,
-            message.id,
-            message.version,
-            message.format,
-            Number.isSafeInteger(message.sheet) ? message.sheet : undefined,
-            message.results,
-            message.diagrams,
-          ),
-        )
-        break
-      case 'host:artifact-embedded-diagrams-request':
-        withHost((h) => h.artifactEmbeddedDiagrams(message.requestId, message.id, message.version))
-        break
-      case 'browser-result':
-        if (Number.isSafeInteger(message.callId)) {
-          withCreatedHost((h) => h.browserResult(message.callId, message.result, message.error))
-        }
-        break
       case 'device-result':
         if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
           withCreatedHost((h) => h.deviceResult(message.callId, message.answer))
@@ -588,23 +528,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withHost((h) => h.deliverPluginRemoteMessage(pluginId, fromHostId, channel, payload))
         }
         break
-      case 'host:browser-waiting':
-        if (Number.isSafeInteger(message.callId) && typeof message.waiting === 'boolean') {
-          withHost((h) => h.browserWaiting(message.callId, message.waiting))
-        }
-        break
-      case 'host:browser-origin-ask':
-        if (Number.isSafeInteger(message.requestId)) {
-          withHost((h) =>
-            h.browserOriginAsked(message.requestId, message.sessionId, message.origin),
-          )
-        }
-        break
-      case 'host:browser-origin-answer':
-        if (Number.isSafeInteger(message.requestId) && isHostDecision(message.decision)) {
-          withHost((h) => h.browserOriginSettled(message.requestId, message.decision))
-        }
-        break
       case 'host:device-handed-back':
         if (
           typeof message.sessionId === 'string' &&
@@ -623,59 +546,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withHost((h) => h.terminalHandedBack(message.sessionId, message.durationMs))
         }
         break
-      case 'host:browser-handed-back':
-        if (
-          typeof message.sessionId === 'string' &&
-          Number.isSafeInteger(message.durationMs) &&
-          message.durationMs >= 0
-        ) {
-          withHost((h) => h.browserHandedBack(message.sessionId, message.durationMs))
-        }
-        break
-      case 'host:browser-ask-answered':
-        if (typeof message.sessionId === 'string' && isControlOutcome(message.outcome)) {
-          withHost((h) => h.browserAskAnswered(message.sessionId, message.outcome))
-        }
-        break
-      case 'host:browser-tabs': {
-        const tabs = parseSessionBrowserTabs(message.tabs)
-        if (typeof message.sessionId === 'string' && message.sessionId.length > 0 && tabs) {
-          const { sessionId } = message
-          withHost((h) => h.browserTabsChanged(sessionId, tabs))
-        }
-        break
-      }
-      case 'host:browser-tabs-sync': {
-        const raw = message.sessions
-        if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-          const sessions: Record<string, SessionBrowserTab[]> = {}
-          let valid = true
-          for (const [id, value] of Object.entries(raw)) {
-            if (id.length === 0) {
-              valid = false
-              break
-            }
-            const tabs = parseSessionBrowserTabs(value)
-            if (!tabs) {
-              valid = false
-              break
-            }
-            sessions[id] = tabs
-          }
-          if (valid) withHost((h) => h.browserTabsSynced(sessions))
-        }
-        break
-      }
-      case 'host:browser-bound': {
-        if (
-          Array.isArray(message.sessionIds) &&
-          message.sessionIds.every((id): id is string => typeof id === 'string' && id.length > 0)
-        ) {
-          const sessionIds = [...message.sessionIds]
-          withHost((h) => h.browserBound(sessionIds))
-        }
-        break
-      }
       case 'host:power':
         withHost((h) => h.power(message.state))
         break

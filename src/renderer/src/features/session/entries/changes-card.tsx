@@ -1244,7 +1244,7 @@ function ChangeRow({
         <button
           type="button"
           className="ks-page-btn focus-ring"
-          title={t('files:htmlPreview.inKettu')}
+          title={t('files:htmlPreview.inDefault')}
           onClick={onPage}
         >
           <Icon icon={BrowserIcon} size={13} />

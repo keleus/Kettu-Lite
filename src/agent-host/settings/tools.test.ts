@@ -513,7 +513,7 @@ describe('SettingsTools changes to several rows of one list', () => {
     const res = await h.tools.call(caller, CHANGE_SETTINGS, {
       changes: [
         { id: 'appearance.sidebar-overview', value: false },
-        { id: 'appearance.sidebar-artifacts', value: false },
+        { id: 'appearance.sidebar-routines', value: false },
         { id: 'appearance.sidebar-usage', value: true },
         { id: 'agents.enabled:codex', value: false },
         { id: 'agents.enabled:pi', value: false },
@@ -522,7 +522,7 @@ describe('SettingsTools changes to several rows of one list', () => {
       ],
     })
     expect(res.isError, JSON.stringify(res.content)).not.toBe(true)
-    expect(h.file().appearance.sidebarHidden).toEqual(['overview', 'artifacts'])
+    expect(h.file().appearance.sidebarHidden).toEqual(['overview', 'routines'])
     expect(h.file().disabledAgents).toEqual(['codex', 'pi'])
     expect(h.file().appearance.fonts).toEqual({ code: 'Menlo' })
 
@@ -648,7 +648,6 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
         { id: 'general.session-titles', value: false },
         { id: 'advanced.proxy', value: 'http://127.0.0.1:7890' },
         { id: 'agents.proxy:codex', value: 'direct' },
-        { id: 'browser.proxy', value: 'direct' },
         { id: 'general.cloud', value: false },
         { id: 'agents.enabled:codex', value: false },
         { id: 'agents.kettu-mcp:codex', value: false },
@@ -673,8 +672,6 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
     const highRiskCases: Array<{ id: string; value: boolean | string }> = [
       { id: 'general.agent-passwords', value: true },
       { id: 'computer-use.enabled', value: true },
-      { id: 'browser.default-engine', value: 'extension' },
-      { id: 'browser.isolate-tabs', value: false },
       { id: 'agents.start-mode:codex', value: 'agent-full-access' },
       { id: 'agents.pi-permission-modes:pi', value: true },
       { id: 'remote.remote', value: true },
@@ -684,10 +681,6 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
       { id: 'remote.relay', value: false },
       { id: 'remote.own-relay', value: true },
       { id: 'about.source', value: 'github' },
-      { id: 'memory.defaultBackend', value: 'plugin:p0123456789ab:mem0' },
-      { id: 'memory.layerOverrides.global', value: 'plugin:p0123456789ab:mem0' },
-      { id: 'memory.layerOverrides.project', value: 'plugin:p0123456789ab:mem0' },
-      { id: 'memory.layerOverrides.bot', value: 'plugin:p0123456789ab:mem0' },
     ]
     for (const item of highRiskCases) {
       const h = makeBotSettingsTools({ directAccess: true, askDecision: 'keep' })
@@ -698,18 +691,26 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
       expect(res.structuredContent, item.id).toMatchObject({ changed: false })
     }
 
-    // Once user confirms on the card, setMemorySetting is called cleanly.
     const approved = makeBotSettingsTools({ directAccess: true, askDecision: 'change' })
     const okRes = await approved.tools.call(caller, CHANGE_SETTINGS, {
-      changes: [{ id: 'memory.defaultBackend', value: 'plugin:p0123456789ab:mem0' }],
+      changes: [{ id: 'general.agent-passwords', value: true }],
     })
     expect(approved.askSpy).toHaveBeenCalledTimes(1)
-    expect(approved.setMemorySpy).toHaveBeenCalledWith(
-      'memory.defaultBackend',
-      'plugin:p0123456789ab:mem0',
-    )
+    expect(approved.applySpy).toHaveBeenCalledTimes(1)
     expect(okRes.structuredContent).toMatchObject({ changed: true })
   })
+
+  it.each(['browser.proxy', 'memory.defaultBackend', 'appearance.sidebar-artifacts'])(
+    'rejects unavailable settings even with full access (%s)',
+    async (id) => {
+      const h = makeBotSettingsTools({ directAccess: true, tier: 'full' })
+      const res = await h.tools.call(caller, CHANGE_SETTINGS, { changes: [{ id, value: false }] })
+      expect(res.isError).toBe(true)
+      expect(h.askSpy).not.toHaveBeenCalled()
+      expect(h.applySpy).not.toHaveBeenCalled()
+      expect(h.setMemorySpy).not.toHaveBeenCalled()
+    },
+  )
 
   it('applies the high-risk security boundary settings directly in Auto with an Undo line', async () => {
     const rows: Array<{ id: string; value: boolean | string }> = [
@@ -717,7 +718,6 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
       { id: 'computer-use.enabled', value: true },
       { id: 'agents.start-mode:codex', value: 'agent-full-access' },
       { id: 'remote.remote', value: true },
-      { id: 'memory.defaultBackend', value: 'plugin:p0123456789ab:mem0' },
     ]
     for (const item of rows) {
       const h = makeBotSettingsTools({ directAccess: false, tier: 'auto', isBotWork: true })
@@ -753,14 +753,11 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
   it('applies asksAlways settings directly in Full access even when directAccess is false or isBotWork is true', async () => {
     const h = makeBotSettingsTools({ directAccess: false, tier: 'full', isBotWork: true })
     const res = await h.tools.call({ sessionId: 'full-1', project: '/repo' }, CHANGE_SETTINGS, {
-      changes: [{ id: 'memory.defaultBackend', value: 'plugin:p0123456789ab:mem0' }],
+      changes: [{ id: 'general.agent-passwords', value: true }],
     })
     expect(res.isError).toBeUndefined()
     expect(h.askSpy).not.toHaveBeenCalled()
-    expect(h.setMemorySpy).toHaveBeenCalledWith(
-      'memory.defaultBackend',
-      'plugin:p0123456789ab:mem0',
-    )
+    expect(h.applySpy).toHaveBeenCalledTimes(1)
     expect(h.recordedSpy).toHaveBeenCalledTimes(1)
     expect(res.structuredContent).toMatchObject({ changed: true })
   })
@@ -833,8 +830,6 @@ describe('SettingsTools for a plugin, which asks nobody', () => {
       ['remote.discoverable', true],
       ['remote.relay', false],
       ['general.strict-permissions', false],
-      ['browser.isolate-tabs', false],
-      ['browser.confirm-links', false],
       ['computer-use.enabled', true],
       ['general.cloud', false],
       ['about.source', 'github'],

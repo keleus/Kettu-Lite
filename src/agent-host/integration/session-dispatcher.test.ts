@@ -67,6 +67,7 @@ async function callSessionMcpTool(
 /** 搭建用真实 handleHostBridgeCall 互联的双 AgentHost 测试环境。 */
 async function setupTwoHosts() {
   const hostB = await startTestHost({
+    allTools: true,
     fakeAs: ['claude-code', 'codex'],
     agentEnv: { FAKE_AGENT_EXTRA_MODES: 'bypassPermissions' },
   })
@@ -106,6 +107,7 @@ async function setupTwoHosts() {
     })
 
   const hostA = await startTestHost({
+    allTools: true,
     fakeAs: ['claude-code', 'codex'],
     hostBridge: bridge,
   })

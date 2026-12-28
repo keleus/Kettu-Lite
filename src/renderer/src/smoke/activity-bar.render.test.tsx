@@ -107,7 +107,8 @@ describe('ActivityBar Sessions button', () => {
       expect(items[0]).toBe('newSession')
       expect(items[1]).toBe('sessions')
       // Inbox is hidden while there are no messages; seeding one brings `overview` right after Sessions.
-      expect(items[2]).toBe('artifacts')
+      expect(items).not.toContain('artifacts')
+      expect(items[2]).toBe('routines')
       expect(items).not.toContain('overview')
 
       act(() => {
@@ -346,7 +347,7 @@ describe('ActivityBar Sessions button', () => {
       act(() => {
         fireEvent.keyDown(nav, { key: 'ArrowDown' })
       })
-      expect((document.activeElement as HTMLElement | null)?.dataset.abItem).toBe('artifacts')
+      expect((document.activeElement as HTMLElement | null)?.dataset.abItem).toBe('routines')
       act(() => {
         fireEvent.keyDown(nav, { key: 'ArrowUp' })
       })

@@ -68,6 +68,7 @@ describe('a plugin that uses Kettu’s own tools', () => {
     const terminals: TerminalCall[] = []
     const open = new Map<string, string>()
     const host = await startTestHost({
+      allTools: true,
       pluginHost: true,
       ...options,
       onTerminalCall: (call) => {
@@ -141,14 +142,13 @@ describe('a plugin that uses Kettu’s own tools', () => {
 
     const { tools } = (await h.api('tools.list')) as { tools: { name: string }[] }
     const names = tools.map((tool) => tool.name)
-    expect(names).toEqual(expect.arrayContaining(['terminal_run', 'create_artifact', 'remember']))
+    expect(names).toContain('terminal_run')
     expect(names).not.toContain('browser_navigate')
     expect(names).not.toContain('add_mcp_server')
-
-    await done('create_artifact', { title: 'Night report', html: '<p>All quiet.</p>' })
-    const [artifact] = await h.window.request('artifacts.list', {})
-    expect(artifact).toMatchObject({ title: 'Night report' })
-    expect(JSON.stringify(artifact)).toContain(`plugin:${h.id}`)
+    for (const name of ['create_artifact', 'remember', 'list_memories', 'forget_memory']) {
+      expect(names).not.toContain(name)
+      await expect(h.run(name, {}, { project })).rejects.toThrow('is not available')
+    }
 
     await done('create_routine', {
       name: 'Nightly',
@@ -160,18 +160,6 @@ describe('a plugin that uses Kettu’s own tools', () => {
     expect(routines).toEqual([
       expect.objectContaining({ name: 'Nightly', enabled: true, projectPath: project }),
     ])
-
-    await done('remember', { title: 'Quiet hours', description: 'When.', body: 'After ten.' })
-    const { text } = await done('list_memories', {})
-    const memory = /\[([^\]]+)\] Quiet hours/.exec(text)![1]!
-    // No thread can offer Undo for what a plugin removes, so the window is told and offers it.
-    await done('forget_memory', { layer: 'project', id: memory })
-    const forgotten = () => h.window.events.find((event) => event.type === 'memory.forgotten')
-    await vi.waitFor(() => expect(forgotten()).toBeDefined())
-    expect(forgotten()).toMatchObject({ plugin: 'Night shift', title: 'Quiet hours' })
-    const { undo } = forgotten() as { undo: string }
-    expect(await h.window.request('memory.undo', { undo })).toBe('undone')
-    expect((await done('list_memories', {})).text).toContain('Quiet hours')
 
     const started = await done('start_session', { prompt: 'Say hello', agent: 'fake-agent' })
     const { sessions } = h.host.host
@@ -226,7 +214,7 @@ describe('a plugin that uses Kettu’s own tools', () => {
   })
 
   it('is refused what its permissions do not cover, and what no plugin may do', async () => {
-    const h = await installed(['tools', 'artifacts'])
+    const h = await installed(['tools', 'sessions.summary'])
     for (const [name, why] of [
       ['terminal_run', 'needs the permission \\"terminal\\"'],
       ['install_extension', 'needs the permission'],
@@ -236,7 +224,7 @@ describe('a plugin that uses Kettu’s own tools', () => {
     ] as const) {
       await expect(h.run(name, { command: 'ls' }), name).rejects.toThrow(why.replaceAll('\\"', '"'))
     }
-    await expect(h.run('create_artifact', {}, { session: 'some-session' })).rejects.toThrow(
+    await expect(h.run('list_sessions', {}, { session: 'some-session' })).rejects.toThrow(
       'session may name only',
     )
     await expect(h.api('extensions.addCommand', { name: 'x', text: 'y' })).rejects.toThrow(

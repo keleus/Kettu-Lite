@@ -1,137 +1,72 @@
-<div align="center">
+# Kettu Lite
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-horizontal-dark.svg">
-    <img src="./assets/lockup-horizontal.svg" alt="Kettu — The desktop workbench for coding agents" width="230">
-  </picture>
-</p>
+[简体中文](./README.zh-CN.md) · [Upstream Kettu](https://github.com/KettuAI/Kettu) · [Example configuration](./examples/lite/builtins.json)
 
-<h3>Beauty is productivity.</h3>
+This fork keeps multi-agent sessions, collaboration across paired hosts, usage tracking, file previews, Git and terminals. The client and ecosystem information below comes from the upstream project. Download [Kettu Lite](https://github.com/keleus/Kettu-Lite/releases) or build it locally. The installer still uses the Kettu name and application ID. Installing it over Kettu can replace the existing application and reuse its data. Back up your profile first.
 
-<p>
-  One native-feeling workbench for <b>Claude Code</b>, <b>Codex</b>, <b>OpenCode</b>, <b>Pi</b>, and 48 more coding agents — side by side on your desktop, and in your pocket wherever you go.
-</p>
+## Run locally
 
-<p>
-  <a href="#install"><b>Download</b></a> &nbsp;·&nbsp;
-  <a href="https://app.kettu.sh">Web App</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh/docs/">Docs</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh">Website</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh/community/">Community</a> &nbsp;·&nbsp;
-  <a href="./README.zh-CN.md">简体中文</a>
-</p>
-
-<p>
-  <a href="https://github.com/KettuAI/Kettu/releases/latest"><img src="https://img.shields.io/github/v/release/KettuAI/Kettu?include_prereleases&label=release&style=flat-square&labelColor=27272a&color=fa5615" alt="Latest release"></a>
-  <a href="https://github.com/KettuAI/Kettu/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdownload.kettu.sh%2Fbadges%2Fdownloads.json&label=downloads&style=flat-square&labelColor=27272a&color=52525b" alt="Downloads"></a>
-  <a href="#agents"><img src="https://img.shields.io/badge/agents-52-52525b?style=flat-square&labelColor=27272a" alt="52 coding agents"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/KettuAI/Kettu?style=flat-square&labelColor=27272a&color=52525b" alt="License"></a>
-  <a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX-DO-e5a00d?style=flat-square&labelColor=27272a" alt="LINUX DO"></a>
-</p>
-
-<p><sub>Sponsored by · <a href="https://www.kettu.sh/partners/">Become a partner</a></sub></p>
-
-<p>
-  <a href="https://www.kettu.sh/go/packycode/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(max-width: 767px)" srcset="./assets/sponsors/packycode-strip-en-narrow.svg"><img src="./assets/sponsors/packycode-strip-en.svg" alt="PackyCode — Leading models in one place, fast Codex and Claude Code routes, save up to 80%, $1 in free credits" width="818"></picture></a>
-</p>
-
-<p>
-  <a href="https://www.kettu.sh/go/yuyu-api/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/yuyu-api-card-en-dark.svg"><img src="./assets/sponsors/yuyu-api-card-en-light.svg" alt="YUYU.API — Unified Claude, GPT &amp; Gemini API" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/infistar/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/infistar-card-en-dark.svg"><img src="./assets/sponsors/infistar-card-en-light.svg" alt="Infistar.cc — 200+ official Claude, GPT &amp; Gemini APIs" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/hrouter/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/hrouter-card-en-dark.svg"><img src="./assets/sponsors/hrouter-card-en-light.svg" alt="HRouter — One PAYG Key for Claude, GPT &amp; Codex" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/apophiscode/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/apophiscode-card-en-dark.svg"><img src="./assets/sponsors/apophiscode-card-en-light.svg" alt="ApophisCode — Unified access to all major models" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/codecat/readme-en" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/codecat-card-en-dark.svg"><img src="./assets/sponsors/codecat-card-en-light.svg" alt="Codecat — Claude, GPT &amp; Gemini Coding APIs" width="270"></picture></a>
-</p>
-
-</div>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.webp">
-    <img src="./assets/hero-light.webp" width="100%" alt="Kettu running Claude Code and Codex side by side: a syntax-highlighted file diff waiting for one-key approval on the left, and a structured multi-step question card on the right">
-  </picture>
-</p>
-
-<a id="install"></a>
-
-## Download & Install
-
-Kettu is free and open source. Everything on your own computers and local network works **without an account**.
-
-| Platform       | Target & Requirements                                              | Download                                                                                                                                                                                                                |
-| :------------- | :----------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **macOS**      | Apple silicon & Intel · Signed & notarized `.dmg`                  | [**Download**](https://www.kettu.sh/download/) · [Homebrew](https://formulae.brew.sh/cask/kettu) · [Releases](https://github.com/KettuAI/Kettu/releases/latest)                                                         |
-| **Windows**    | x64 & Arm64 · `setup.exe` _(unsigned: **More info → Run anyway**)_ | [**Download**](https://www.kettu.sh/download/) · [Releases](https://github.com/KettuAI/Kettu/releases/latest)                                                                                                           |
-| **Linux**      | x64 & Arm64 · `.AppImage` _(`libfuse2` / `libfuse2t64`)_           | [**x64**](https://download.kettu.sh/latest/download/Kettu-x86_64.AppImage) · [**Arm64**](https://download.kettu.sh/latest/download/Kettu-arm64.AppImage) · [Releases](https://github.com/KettuAI/Kettu/releases/latest) |
-| **iOS & iPad** | Native SwiftUI · iOS 18+ · Public beta (pairs with desktop)        | [**TestFlight**](https://testflight.apple.com/join/zsbFyAPQ) · [Source](https://github.com/KettuAI/ios)                                                                                                                 |
-| **Android**    | Native Kotlin with in-app updates · Android 8.0+                   | [**`Kettu.apk`**](https://download.kettu.sh/android/latest/download/Kettu.apk) · [Releases](https://github.com/KettuAI/android/releases/latest)                                                                         |
-| **HarmonyOS**  | Community-driven native ArkTS & ArkUI · HarmonyOS NEXT (API 23+)   | [**`KettuAI/harmonyos`**](https://github.com/KettuAI/harmonyos)                                                                                                                                                         |
-| **Web**        | Any modern browser · End-to-end encrypted remote access            | [**`app.kettu.sh`**](https://app.kettu.sh)                                                                                                                                                                              |
-
-**Install on macOS via Homebrew:**
+Use Node.js 24 and the pnpm version pinned by the repository. From the repository root, run
 
 ```sh
-brew install --cask kettu
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-<details>
-<summary><b>Headless servers, Docker & self-hosted relay</b></summary>
+Development uses the separate `Kettu Dev` data directory by default. Set `KETTU_USER_DATA` to isolate a development profile. Run `pnpm build` to build the desktop app, daemon, web client and file viewers.
 
-<br>
+For agents that only support stdio, install Rust and Cargo and run `node native/mcp-bridge/build.mjs out/helpers` before starting the app. This builds the local MCP bridge separately from `pnpm build`. HTTP clients can use the gateway directly.
 
-**Daemon on a Linux or macOS dev machine** ([documentation](https://www.kettu.sh/docs/devices/daemon/)):
+## Updates
 
-```sh
-curl -fsSL https://kettu.sh/install | sh
-```
+The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/releases) only. **Beta** checks published GitHub pre-releases. **Stable** checks only regular releases. Neither channel uses Actions downloads, drafts or the upstream update service. An empty channel offers no update. New installations of a beta build default to Beta. An existing channel choice is preserved.
 
-_(You can also add any SSH machine directly from the desktop app under **Settings › Hosts** — Kettu sets itself up there automatically. On Linux, `kettu.service` keeps `KillMode=mixed` to avoid orphan leaks, so `kettu restart` / `kettu update` and remote desktop updates warn and ask for confirmation whenever built-in terminals or `nohup`/`setsid` background processes remain in its cgroup; pass `--force` or `-y` for non-interactive CLI restarts.)_
+The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 
-**Docker** (`amd64` and `arm64`, keeping host identity in the `kettu` volume and projects in `/workspace`):
+Pushes to `main` that change code run [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml) and keep the signed build for 14 days. A push creates no release. To release a specific version, run Package Lite on `main` with `X.Y.Z-beta.N` for a pre-release or `X.Y.Z` for a stable release. Give [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml) the successful run ID. It checks the signature, commit and checksums and creates a draft by default.
 
-```sh
-docker run -d --name kettu -p 4567:4567 -v kettu:/home/node -v ~/code:/workspace ghcr.io/kettuai/kettu
-docker exec kettu kettu direct add <your-server-address>:4567
-docker exec -it kettu kettu pair
-```
+The `lite-signing` environment on `main` holds the Ed25519 release key and fixed macOS signing identity. The app verifies signed update manifests. The macOS app is self-signed and has no Apple notarization, so updates use a DMG. Windows installers have no Authenticode signature. Check the release's signed `SHA256SUMS` before installing.
 
-Direct connections listen on every address by default. To listen only on Tailscale or another network, name its interface or address; Kettu waits while it is away and never opens the others:
+## Defaults
 
-```sh
-kettu direct listen tailscale0   # or 100.x.y.z, eth0/ipv4; `all` goes back to every address
-```
+- New profiles start with session collaboration, progress and essential protocol tools. Stop, archive, rename, inbox and other session management actions start off. Use Marketplace → Installed → Built-in to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
+- No default instructions prescribe reply formatting, reviews, recurring plan updates or suggested next messages. Reply cards are on request. Markdown, charts and file previews still work. Enable GenUI for interactive tools. Trust boundaries for session data, roles and credentials still apply.
+- The desktop and host disable the integrated browser, artifacts, publishing and built-in memory. Web links open in the system browser. Historical data and protocol IDs remain intact. Legacy links cannot reopen these features. Workflows that require an artifact deliverable should use ordinary files and text reports.
+- Add skills and MCP servers through Marketplace or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
 
-`kettu direct` lists the addresses devices try: those of private networks and VPNs. It leaves out loopback, link-local and public addresses, `198.18.0.0/15`, and the bridges of containers and virtual machines, though the port is open on them too while Kettu listens on every address.
+## One MCP gateway
 
-`kettu pair` shows a QR code and a link; what follows `#` in the link is never sent to the website. `kettu pair --code` also makes an 8-character code, which hands the link to the Kettu account service for a while. Paired devices may always use this computer's terminal; to take access away from one, find its id with `kettu devices` and run `kettu devices remove <id>`.
+Enabled by default. Following the [Magpie router design](https://github.com/yetone/magpie/blob/main/docs/subsystems/mcp-router.md), Lite gives each compatible session with Kettu MCP enabled a single `kettu` endpoint for managed servers and approved project servers. Each session keeps its own assignments, even when sessions share a folder. Existing process sharing, secrets, disabled tools and tool-change approvals still apply.
 
-_(On a headless NAS or Docker host, pass `-e KETTU_WEB_REMOTE_ADMIN=1` or run `kettu web-admin on` to let paired web clients manage relays, discovery, and adding devices from **Settings › Remote access**.)_
+| Call                                                                             | Result                                                                   |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `find_tools({"query":""})`                                                       | List server and built-in tool names without starting a downstream server |
+| `find_tools({"server":"docs","query":"search"})`                                 | Search only docs. Omit server to search across servers                   |
+| `call_kettu_tool({"server":"docs","tool":"search"})`                             | Inspect the parameter schema without executing the tool                  |
+| `call_kettu_tool({"server":"docs","tool":"search","arguments":{"q":"example"}})` | Run a tool. Pass `"arguments":{}` for a tool with no arguments           |
 
-**Self-hosted relay** ([`KettuAI/relay`](https://github.com/KettuAI/relay) — run your own end-to-end encrypted relay and web client with no Kettu account):
+The names `docs` and `search` are examples. Discovery is available when the gateway has servers to route. Native copies and commands explicitly run by the agent stay on their own connections. Agents that must shadow a native copy by name keep a separate connection for that server. Disabling Kettu MCP for the agent, an incompatible transport or `"gateway": false` keeps individual connections. Sharing Kettu's own tools with other applications remains opt-in and does not expose third-party session grants.
 
-```sh
-curl -fsSL https://kettu.sh/relay/install | sudo sh -s -- --domain relay.example.com
-```
+## Manage skills and tools with files
 
-</details>
+Copy the host's configuration path from Marketplace → Installed → Built-in. The default is `lite/` inside the app data directory. A missing default folder uses Lite defaults. Alternatively, set `KETTU_LITE_CONFIG_DIR` to an existing absolute directory before starting the host. Configuration is per host. Lite only reads the chosen directory. Restart that host and start a new session after edits.
 
-## Highlights
+- `builtins.json` is optional. See the [minimal example](./examples/lite/builtins.json). `gateway` controls routing for managed services. The `tools` and `skills` allowlists restrict built-in names. Omit either to follow the application switches, or use an empty array to disable that category. An allowlist cannot enable removed or disabled capabilities. Turning off a group disables its linked skill. Use `{"tools":[],"skills":[],"gateway":true}` for external MCP only.
+- Use `descriptions` for per-tool text overrides of up to 2048 characters each. Permissions and parameter schemas stay the same. Optional `instructions.md` contains your own additional instructions. The default adds none.
+- Replace a built-in skill with `skills/<built-in-name>/SKILL.md`. Include a YAML header and body as in the [session example](./examples/lite/skills/kettu-sessions/SKILL.md). Agents supporting skill directories read generated copies. Other agents can read the same body with `read_kettu_guide`. Include `read_kettu_guide`, `list_skills` and `read_skill` in a custom allowlist when needed.
+- Add `"extraSkills": ["project-notes"]` to `builtins.json` to enable the [custom example](./examples/lite/skills/project-notes/SKILL.md). Each entry loads `skills/<name>/SKILL.md` for sessions using Kettu MCP. You can specify up to 128 single-file skills, including with `"skills": []`. Agents reading them via tools need `list_skills` and `read_skill`. A Marketplace skill with the same name takes precedence. Use the Marketplace or native agent directories for multi-file skills, scripts or agent-specific assignment.
+- Use UTF-8. Limits are 64 KiB each for `builtins.json` and each `SKILL.md`, 16 KiB for `instructions.md`, and 256 KiB for `mcp.json`. Invalid configuration, unknown names, symlinks outside the directory or unreadable files disable built-ins, additional skills and file-managed services. The page identifies the failing file. Correct it and restart.
 
-- **52 coding agents, one window**: Reuse your existing CLIs, subscriptions, and custom API providers across up to nine split panes with automatic Git worktrees, context hand-offs, forks, and mid-turn steering.
-- **Approvals & structured decisions**: Inspect syntax-highlighted file diffs and flagged commands before anything runs, and answer multi-step agent questions in structured cards.
+### Manage external MCP servers on the host
 
-### Workbench Beside Every Session
+Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Both examples are disabled. Replace the endpoint or command, remove the corresponding `disabled` flag and restart. The file can run local commands, so only use trusted directories and services. It stays read-only and local to this host, outside Marketplace sync.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/workbench-dark.webp">
-    <img src="./assets/workbench-light.webp" width="100%" alt="A Kettu session alongside the unified side panel showing a live Q4 Retention Deck slide preview, project files, and Git tabs">
-  </picture>
-</p>
+- Put each server under `mcpServers`. Use up to 48 lowercase letters, digits, hyphens and underscores, starting with a letter or digit. The name `kettu` is reserved. Marketplace entries with the same name or endpoint take precedence, including disabled ones.
+- Use `url` and optional `headers` for remote services, with `"type": "sse"` for SSE. Local commands take `command`, `args` and optional `env`. Reference credentials through environment variables, such as `"Authorization": "Bearer ${NOTES_TOKEN}"`. Use the Marketplace for OAuth sign-in.
+- Optional arrays `agents`, `projects` and `toolsOff` restrict agent IDs, limit access to absolute project paths and turn off named tools. Omit them to use normal assignments. A broad search can start multiple servers. Use an empty query to list just their names, or add `server` to target one.
+- Review changed tool definitions for file-managed or project servers in the MCP list in the session’s usage popover. For file-managed servers, you can also review them under Marketplace → Installed → Built-in. Affected tools remain on hold until you accept their changes.
 
-- **Unified side panel**: Files, diffs, Git status, per-session terminals, session board, side chat, and live artifacts share one clean tab bar beside the thread.
-- **Interactive artifacts & built-in tools**: Preview pages, docs, slide decks, PDFs, and Office files; annotate elements, export to Word/PowerPoint, or publish to `kettu.page` — plus a built-in browser, iOS/Android device control, and computer use you can take over any time.
+## Workflows and extensions
 
 ### Workflows & Marketplace
 

@@ -6,7 +6,6 @@ import {
   ComputerTerminal01Icon,
   DashboardSquare02Icon,
   GitBranchIcon,
-  ShapesIcon,
   StackStarIcon,
 } from '@hugeicons/core-free-icons'
 import { useMemo } from 'react'
@@ -14,24 +13,17 @@ import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { botWorkVisibility } from '@shared/bots'
 import { isSummaryBotWorkReadOnly, useBotsStore } from '@renderer/stores/bots'
-import { KIND_ICON } from '@renderer/features/artifacts/kinds'
 import { FILES_ICON } from '@renderer/features/files/files-icon'
 import { languageText } from '@renderer/features/plugin-views/plugin-text'
-import { artifactKind } from '@renderer/features/artifacts/model'
-import { threadArtifacts, type BoardArtifact } from '@renderer/features/board/board-model'
 import { REQUESTS_ICON } from '@renderer/features/requests/icon'
 import { readsModelRequests } from '@renderer/features/requests/support'
-import { effectiveBrowserPanelEngine } from '@shared/browser'
 import { countSwarmActivity } from '@shared/swarm'
 import { SWARM_ICON } from '@renderer/features/swarm/swarm-icon'
 import { useSwarmContext } from '@renderer/features/swarm/use-swarm'
 import { useSwarmApprovals } from '@renderer/features/swarm/use-swarm-approvals'
-import { hintArtifactHost, sessionHost } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
-import { artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
-import { useBrowserStore } from '@renderer/stores/browser'
 import { useDevicesStore } from '@renderer/stores/devices'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { usePluginSurfaces, type PluginSurface } from '@renderer/stores/plugin-surfaces'
@@ -45,7 +37,6 @@ import {
   newSessionPanelHost,
   panelBrowserSession,
   panelSession,
-  openArtifactTab,
   openPluginPane,
   pluginPaneId,
   toggleBoard,
@@ -88,20 +79,14 @@ export const SURFACE_ICON: Record<SurfaceRowId | SingleTab, IconSvgElement> = {
  */
 const ROWS: { id: SurfaceRowId; key: string | null; group: 0 | 1 }[] = [
   { id: 'terminal', key: 'T', group: 0 },
-  { id: 'browser', key: 'P', group: 0 },
   { id: 'devices', key: 'D', group: 0 },
   { id: 'files', key: 'F', group: 1 },
   { id: 'git', key: 'G', group: 1 },
   { id: 'board', key: 'B', group: 1 },
   { id: 'swarm', key: null, group: 1 },
-  { id: 'artifacts', key: 'A', group: 1 },
   { id: 'requests', key: 'R', group: 1 },
   { id: 'computer', key: 'C', group: 1 },
 ]
-
-/** How many of the session's artifacts the list offers; the board lists them all. */
-const LISTED_ARTIFACTS = 6
-const NO_ARTIFACTS: BoardArtifact[] = []
 
 const OFF_TEXT = {
   terminal: 'surfaces.list.off.terminal',
@@ -247,58 +232,6 @@ export function useSurfaceRows(panel: string, projectPath: string | null): Surfa
   }))
 }
 
-/** An artifact the session wrote, as the list offers it. */
-export interface ArtifactChoice {
-  id: string
-  title: string
-  icon: IconSvgElement
-}
-
-/** The session's artifacts for the list: the newest first, the first few. */
-export function useArtifactChoices(panel: string): ArtifactChoice[] {
-  const sessionId = panelSession(panel)
-  const written = useThreadsStore((s) => {
-    const state = sessionId ? s.replicas[sessionId]?.state : undefined
-    return state ? threadArtifacts(state) : NO_ARTIFACTS
-  })
-  const titles = useThreadsStore(
-    useShallow((s) => {
-      const byId = sessionId ? s.replicas[sessionId]?.state?.byId : undefined
-      return written.map(({ entryId }) => {
-        const entry = byId?.[entryId]
-        return entry?.kind === 'artifact' ? entry.title : ''
-      })
-    }),
-  )
-  const sessionSummaryHost = useSessionsStore((s) => {
-    const session = sessionId ? s.byId[sessionId] : undefined
-    return session ? hostOfSession(session) : null
-  })
-  const sessionHostId = sessionId ? (sessionHost(sessionId) ?? sessionSummaryHost) : null
-  if (sessionHostId !== null) {
-    for (const artifact of written) hintArtifactHost(artifact.artifactId, sessionHostId)
-  }
-  const live = useArtifactsStore(
-    useShallow((s) =>
-      written.flatMap((artifact, index) => {
-        if (artifactStanding(s, artifact.artifactId) !== 'live') return []
-        const summary = s.list?.find((other) => other.id === artifact.artifactId)
-        const kind = summary ? artifactKind(summary) : null
-        return [`${index}\n${summary?.title ?? ''}\n${kind ?? ''}`]
-      }),
-    ),
-  )
-  return live.slice(0, LISTED_ARTIFACTS).map((line) => {
-    const [index, title, kind] = line.split('\n')
-    const artifact = written[Number(index)]!
-    return {
-      id: artifact.artifactId,
-      title: title || titles[Number(index)] || '',
-      icon: kind ? KIND_ICON[kind as keyof typeof KIND_ICON] : ShapesIcon,
-    }
-  })
-}
-
 /** A pane a plugin on the panel's host gives the side panel. */
 export interface PluginPaneChoice {
   plugin: PluginSurface
@@ -348,11 +281,6 @@ export function startPluginPane(panel: string, choice: PluginPaneChoice): void {
   openPluginPane(panel, { pluginId: choice.plugin.pluginId, viewId: choice.viewId })
 }
 
-/** Shows one of the session's artifacts in the panel's preview tab. */
-export function startArtifact(panel: string, id: string): void {
-  openArtifactTab(panel, id, { preview: true })
-}
-
 /** Opens the row: a new terminal or page, the devices tab's list, or the kind's one tab. */
 export function startSurface(panel: string, projectPath: string | null, id: SurfaceRowId): void {
   const sessionId = panelSession(panel)
@@ -366,20 +294,8 @@ export function startSurface(panel: string, projectPath: string | null, id: Surf
   } else if (id === 'files' || id === 'git') {
     if (!projectPath) return
     toggleSidePane(panel, id, true)
-  } else if (id === 'browser') {
-    const browserSessionId = panelBrowserSession(panel)
-    if (!browserSessionId || botWork) return
-    const browserStore = useBrowserStore.getState()
-    const external = browserStore.externalBySession[browserSessionId]
-    if (effectiveBrowserPanelEngine(external, botWork) !== 'builtin') {
-      browserStore.setExternalTabOpen(browserSessionId, true)
-      toggleSidePane(panel, 'browser', true)
-      return
-    }
-    toggleSidePane(panel, 'browser', true)
-    void window.kettu.browser
-      .newTab(browserSessionId)
-      .catch((error: unknown) => console.error('Could not open a tab', error))
+  } else if (id === 'browser' || id === 'artifacts') {
+    return
   } else if (id === 'devices' || id === 'requests' || id === 'computer' || id === 'swarm') {
     if (sessionId) toggleSidePane(panel, id, true)
   } else if (id === 'board') {

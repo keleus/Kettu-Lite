@@ -283,7 +283,7 @@ export const WORKFLOW_TOOLS: Tool[] = [
       'A step has `id` (kebab-case), `name`, optional `prefix` (immutable node title prefix, e.g. `01 Research`), ' +
       '`mode` (`auto` default, `input` waits for user text/attachments/choices and triggers downstream, ' +
       '`collab` multi-turn user-agent collaboration with an explicit Complete button, `review` pauses for user approval or send-back), ' +
-      'optional `output` (`note` default or `document`), `prompt`, optional `input` (for `mode: input`: `{ placeholder?, allow_attachments?, required?, choices? }`), ' +
+      'optional `output` (`note`), `prompt`, optional `input` (for `mode: input`: `{ placeholder?, allow_attachments?, required?, choices? }`), ' +
       'and routing via EITHER `next` (step id, `[step1, step2]` parallel list, `done` or `dropped`) OR ' +
       '`branches` (`[{ label, to?, end?, limit? }]`). Optional `options` holds low-frequency engineering settings: ' +
       '`review_of`, `tools` (`mcp`, `skills`), `host`, `project`, `role`, `model_hint`, ' +
@@ -328,19 +328,11 @@ export const WORKFLOW_TOOLS: Tool[] = [
             'stays open until they reply in this session.',
         },
         note: { type: 'string', maxLength: REPORT_NOTE_CHARS },
-        artifact_id: {
-          type: 'string',
-          maxLength: ID_CHARS,
-          description: 'The document artifact the step hands in, when it hands in a document.',
-        },
         deliverables: {
           type: 'array',
           maxItems: MAX_STEP_DELIVERABLES,
           description:
-            'What the step made for the user beyond its document, which the task lists when it ' +
-            'ends: a file, such as an installer, by its path, absolute or from your folder, or a ' +
-            "link to where the work went, such as a store's build page. Leave out pull requests " +
-            'and documents, which Kettu lists by itself.',
+            'Files or links to deliver at the end of the task. Use absolute paths or paths relative to the project folder.',
           items: {
             type: 'object',
             properties: {
@@ -1755,7 +1747,7 @@ export class WorkflowTools {
         'report_step was cancelled before execution started.',
       )
     }
-    const o = objectOf(input ?? {}, ['outcome', 'note', 'artifact_id', 'deliverables', WAIT_FIELD])
+    const o = objectOf(input ?? {}, ['outcome', 'note', 'deliverables', WAIT_FIELD])
     const question = questionOf(text(o, WAIT_FIELD, QUESTION_CHARS, false))
     if (question !== null && Object.keys(o).some((key) => key !== WAIT_FIELD && o[key] != null)) {
       throw new WorkflowToolError(
@@ -1766,7 +1758,7 @@ export class WorkflowTools {
     const report: ReportInput = {
       outcome: text(o, 'outcome', OUTCOME_CHARS, false),
       note: text(o, 'note', REPORT_NOTE_CHARS, false),
-      artifactId: text(o, 'artifact_id', ID_CHARS, false),
+      artifactId: null,
       deliverables: deliverablesOf(o.deliverables),
       ...(question === null ? {} : { question }),
     }

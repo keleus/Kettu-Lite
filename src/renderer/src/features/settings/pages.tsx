@@ -4,7 +4,6 @@ import {
   ComputerPhoneSyncIcon,
   ComputerTerminal01Icon,
   Cursor01Icon,
-  Globe02Icon,
   HardDriveIcon,
   LayoutLeftIcon,
   Shield01Icon,
@@ -17,7 +16,6 @@ import { useCloudOff } from '@renderer/lib/cloud'
 import { useHostContext } from '@renderer/lib/host-features'
 import { useHostPlatform } from '@renderer/lib/host-platform'
 import { isWeb } from '@renderer/lib/platform'
-import { useSettingsStore } from '@renderer/stores/settings'
 import { openSettingsItem, type SettingsSection } from '@renderer/stores/view'
 import { useWebHostStore } from '@renderer/stores/web-host'
 import type { Platform } from '@shared/platform'
@@ -25,7 +23,6 @@ import type { SettingId } from '@shared/settings-catalog'
 import { useAdvancedSection } from './advanced-section'
 import { useComputerUseSection } from './computer-section'
 import { useDevicesSection } from './devices-section'
-import { useMemorySection } from './memory-section'
 import { useMigrationSection } from './migration-section'
 import { HOST_SECTIONS } from './host-sections'
 import { entryText, systemHas, type GroupDef, type RowDef, type SectionDef } from './model'
@@ -40,14 +37,11 @@ import { useAccountSection, useUsageSection } from './account-section-def'
 import { useAgentsSection, useHarnessesSection } from './agents-section-def'
 import { useAppearanceSection } from './appearance-section-def'
 import { useArchivedSection } from './archived-section-def'
-import { useArtifactsSection } from './artifacts-section-def'
-import { useBrowserSection } from './browser-section-def'
 import { useConversationSection } from './conversation-section-def'
 import { useGeneralSection } from './general-section-def'
 import { useGitSection, useTerminalSection } from './terminal-section-def'
 import { useHostsSection } from './hosts-section-def'
 import { useNotificationsSection } from './notifications-section-def'
-import { useSharingSection } from './sharing-section-def'
 import { useShortcutsSection } from './shortcuts-section'
 import { useSshServersSection } from './ssh-servers/ssh-servers-section'
 import { useSyncSection } from './sync-section-def'
@@ -204,7 +198,6 @@ export function useClientParts() {
   const shortcuts = useShortcutsSection()
   const account = useAccountSection()
   const sync = useSyncSection()
-  const browser = useBrowserSection()
   const hosts = useHostsSection()
   const devices = useDevicesSection()
   const updates = useUpdatesSection()
@@ -220,7 +213,6 @@ export function useClientParts() {
       shortcuts,
       account,
       sync,
-      browser,
       hosts,
       devices,
       updates,
@@ -235,7 +227,6 @@ export function useClientParts() {
       shortcuts,
       account,
       sync,
-      browser,
       hosts,
       devices,
       updates,
@@ -281,7 +272,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     shortcuts,
     account,
     sync,
-    browser,
     hosts,
     devices,
     updates,
@@ -293,7 +283,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
   const roles = useRolesSection()
   const harnesses = useHarnessesSection()
   const providers = useProvidersSection()
-  const memory = useMemorySection()
   const migration = useMigrationSection()
   const usage = useUsageSection()
   const git = useGitSection()
@@ -303,13 +292,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
   const systemPermissions = useSystemPermissionsSection()
   const projectConfig = useProjectConfigSection()
   const archived = useArchivedSection()
-  const artifacts = useArtifactsSection()
-  const sharing = useSharingSection()
   const advanced = useAdvancedSection()
-  const rememberedSiteCount = useSettingsStore(
-    (s) => Object.keys(s.settings.thread.alwaysOpenIn).length,
-  )
-
   const hostSystem = useHostPlatform()
   const clusters = useMemo(() => {
     const group = (
@@ -461,14 +444,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
       showSync ? [syncPage] : [],
     )
 
-    const isBrowserSiteRow = (row: RowDef) =>
-      row.id === 'allowed-sites' || row.id.startsWith('site-') || row.id === 'remembered-sites'
-
-    const browserPage: SectionDef = {
-      ...browser,
-      rows: browser.rows.filter((row) => row.id !== 'proxy' && !isBrowserSiteRow(row)),
-    }
-
     // ---- The host's
     const remotePage = joined(
       {
@@ -575,54 +550,12 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
       rows: blockedAppsRows,
     }
 
-    const browserAllowedSiteRows = browser.rows.filter(
-      (row) => row.id === 'allowed-sites' || row.id.startsWith('site-'),
-    )
-    const browserRememberedRows = take(browser, ['remembered-sites'])
-    const allowedSitesCount =
-      (isWeb ? 0 : browserAllowedSiteRows.filter((row) => row.id.startsWith('site-')).length) +
-      rememberedSiteCount
-    const allowedSitesPage: SectionDef = {
-      id: 'always-allow-sites' as SectionDef['id'],
-      title: t('permissions.alwaysAllow.sites.name'),
-      description: t('permissions.alwaysAllow.sites.description'),
-      icon: Globe02Icon,
-      rows: [
-        ...(isWeb ? [] : browserAllowedSiteRows),
-        ...(browserRememberedRows.length > 0
-          ? browserRememberedRows
-          : isWeb
-            ? [
-                {
-                  id: 'remembered-sites',
-                  setting: 'browser.remembered-sites',
-                  group: group('remembered-sites', t('browser.rememberedSites.name')),
-                  layout: 'custom' as const,
-                  render: () => <p className="ui-ss-empty">{t('permissions.alwaysAllow.none')}</p>,
-                } satisfies RowDef,
-              ]
-            : []),
-      ],
-    }
-
     const allowedDevicesCount = devices.rows.filter((row) => row.id.startsWith('device-')).length
     const allowedDevicesPage: SectionDef = {
       ...devices,
       id: 'always-allow-devices' as SectionDef['id'],
       title: t('permissions.alwaysAllow.devices.name'),
       description: t('permissions.alwaysAllow.devices.description'),
-    }
-
-    const artifactConsentRows = without(artifacts, ['document-project-files'])
-    const artifactConsentsCount = artifactConsentRows.filter((row) =>
-      row.id.startsWith('consent-'),
-    ).length
-    const artifactConsentsPage: SectionDef = {
-      ...artifacts,
-      id: 'always-allow-artifacts' as SectionDef['id'],
-      title: t('permissions.alwaysAllow.artifacts.name'),
-      description: t('permissions.alwaysAllow.artifacts.description'),
-      rows: artifactConsentRows,
     }
 
     const projectConfigCount = projectConfig.rows.filter((row) => !row.searchOnly).length
@@ -746,13 +679,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
           },
         ]),
         alwaysAllowRow(
-          'always-allow-sites',
-          'browser.allowed-sites',
-          allowedSitesPage,
-          allowedSitesCount,
-          true,
-        ),
-        alwaysAllowRow(
           'always-allow-devices',
           'devices.allowed-devices',
           allowedDevicesPage,
@@ -766,44 +692,18 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
           allowedAppsCount,
         ),
         alwaysAllowRow(
-          'always-allow-artifacts',
-          'artifacts.page-permissions',
-          artifactConsentsPage,
-          artifactConsentsCount,
-        ),
-        alwaysAllowRow(
           'always-allow-project-config',
           'project-config.permissions',
           projectConfigPage,
           projectConfigCount,
         ),
-        ...here(pageRows('permissions', allowedSitesPage)),
         ...here(pageRows('permissions', allowedDevicesPage)),
         ...pageRows('permissions', allowedAppsPage),
         ...pageRows('permissions', blockedAppsPage),
-        ...pageRows('permissions', artifactConsentsPage),
         ...pageRows('permissions', projectConfigPage),
       ],
-      [systemPermissions, computerUse, projectConfig, devices, artifacts],
-      [
-        allowedSitesPage,
-        allowedDevicesPage,
-        allowedAppsPage,
-        blockedAppsPage,
-        artifactConsentsPage,
-        projectConfigPage,
-      ],
-    )
-
-    const artifactsPage = joined(
-      {
-        id: 'artifacts',
-        title: artifacts.title,
-        description: t('pages.artifactsSection'),
-        icon: artifacts.icon,
-      },
-      [...take(artifacts, ['document-project-files']), ...part(sharing)],
-      [artifacts, sharing],
+      [systemPermissions, computerUse, projectConfig, devices],
+      [allowedDevicesPage, allowedAppsPage, blockedAppsPage, projectConfigPage],
     )
 
     const sessionsGroup = group('sessions', t('storage.groups.sessions'))
@@ -849,13 +749,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
       ...advanced,
       rows: [
         ...take(advanced, ['proxy']),
-        ...here(
-          take(browser, ['proxy']).map((row) => ({
-            ...row,
-            id: 'browser-proxy',
-            group: advanced.rows.find((r) => r.id === 'proxy')?.group,
-          })),
-        ),
         ...without(advanced, [
           'proxy',
           'scratch-root',
@@ -875,7 +768,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         conversationPage,
         notifications,
         shortcuts,
-        browserPage,
         accountPage,
         hosts,
       ],
@@ -884,11 +776,9 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         roles,
         harnesses,
         providers,
-        memory,
         workflowsPage,
         botsPage,
         devtoolsPage,
-        artifactsPage,
         remotePage,
         sshServers,
         permissionsPage,
@@ -909,7 +799,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     shortcuts,
     account,
     sync,
-    browser,
     hosts,
     devices,
     updates,
@@ -919,7 +808,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     roles,
     harnesses,
     providers,
-    memory,
     migration,
     usage,
     git,
@@ -929,10 +817,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     systemPermissions,
     projectConfig,
     archived,
-    artifacts,
-    sharing,
     advanced,
-    rememberedSiteCount,
   ])
   return useMemo(() => onTheirSystems(clusters, hostSystem), [clusters, hostSystem])
 }

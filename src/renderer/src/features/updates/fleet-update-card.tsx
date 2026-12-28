@@ -79,7 +79,7 @@ import {
   useFleetUpdatesStore,
 } from '@renderer/stores/fleet-updates'
 import { useIsLocalBetaBuild } from '@renderer/stores/updates'
-import { BetaChannelPill } from './beta-verification-well'
+import { BetaChannelPill } from './beta-badges'
 import {
   deriveFleetViewModel,
   fleetErrorCause,

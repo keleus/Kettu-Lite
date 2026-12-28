@@ -1654,6 +1654,17 @@ export class MarketSkillsService {
     return dirs
   }
 
+  /** Copies of the host's additional skills, for agents using list_skills and read_skill. */
+  profileSkills(): SessionSkill[] {
+    const flags = this.deps.ownSkills?.()
+    if (!flags?.profile?.extraSkills.size) return []
+    return this.kettuDirs(flags).flatMap(([name, dir]) => {
+      if (!flags.profile?.extraSkills.has(name)) return []
+      const entry = flags.profile.overrides.get(name)
+      return entry ? [{ name, dir, description: entry.description }] : []
+    })
+  }
+
   /** Whether the agent loads skill folders itself, Kettu's own skills among them. */
   loadsSkills(agentId: AgentId): boolean {
     return skillRoute(agentId) === 'folder'

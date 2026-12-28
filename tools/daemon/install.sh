@@ -1,17 +1,16 @@
 #!/bin/sh
 # Installs the Kettu daemon for this user, without root:
 #
-#   curl -fsSL https://kettu.sh/install | sh
+#   curl -fsSL https://github.com/keleus/Kettu-Lite/releases/latest/download/install.sh | sh
 #
-# It downloads the package for this system from Kettu's download service, or from Kettu's GitHub
-# releases when that fails, checks it against the checksums from the same place, unpacks it into
+# It checks the package from Kettu Lite Releases against its checksums and unpacks it into
 # ~/.local/share/kettu/versions/<version> (or ~/.local/share/kettu/versions/current on macOS so
 # LaunchAgent permissions stay stable across upgrades), links ~/.local/bin/kettu to it and sets up
 # the daemon's service. `kettu update` runs it again for a newer release. Pass options after `sh -s --`:
 #
 #   --version <version>       Install that release instead of the latest
-#   --channel <stable|beta>   Release channel to install from (default: stable)
-#   --beta                    Shorthand for --channel beta
+#   --channel <stable|beta>   Stable release or published prerelease (default: stable)
+#   --beta                    Alias for --channel beta
 #   --no-service              Do not set up the service, as in a container; run `kettu run` instead
 #   --local-archive <path>    Install from a local package archive verified against KETTU_CHECKSUMS
 #
@@ -22,8 +21,21 @@
 # install locally without re-downloading; if missing or invalid, it falls back to remote download.
 set -eu
 
-downloads=https://download.kettu.sh
-github=https://github.com/KettuAI/Kettu/releases
+github=https://github.com/keleus/Kettu-Lite/releases
+releases=${KETTU_RELEASES_URL:-$github}
+# Ignore distribution hosts inherited from an upstream installation, including subdomains.
+case "$releases" in
+  *'?'*|*'#'*|*'\'*|*[[:space:]]*) releases=$github ;;
+  https://*|http://*|file:///*) ;;
+  *) releases=$github ;;
+esac
+authority=${releases#*://}
+authority=${authority%%/*}
+case $(printf '%s' "$authority" | tr '[:upper:]' '[:lower:]') in
+  *github.com*|*githubusercontent.com*|*kettu.sh*|*cnb.cool*|*'@'*|*'%'*) releases=$github ;;
+  '') case "$releases" in file:///*) ;; *) releases=$github ;; esac ;;
+esac
+releases=${releases%/}
 wanted=''
 channel='stable'
 service=1
@@ -73,20 +85,23 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,/^set -eu$/s/^# \{0,1\}//p' "$0" 2>/dev/null || say 'See https://kettu.sh/install'
+      sed -n '2,/^set -eu$/s/^# \{0,1\}//p' "$0" 2>/dev/null || say 'See https://github.com/keleus/Kettu-Lite/releases/latest/download/install.sh'
       exit 0
       ;;
     *) fail "Unknown option $1" ;;
   esac
 done
 wanted=${wanted#v}
-case $wanted in
-  '' | [0-9]*.[0-9]*.[0-9]*) ;;
-  *) fail "'$wanted' is not a version, such as 0.1.0" ;;
-esac
+valid_version() {
+  case "$1" in *[!0-9A-Za-z.-]*) return 1 ;; esac
+  printf '%s\n' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+}
+if [ -n "$wanted" ]; then
+  valid_version "$wanted" || fail "'$wanted' is not a version, such as 0.1.0"
+fi
 case $channel in
   stable | beta) ;;
-  *) fail "'$channel' is not a channel; use stable or beta" ;;
+  *) fail "Unknown channel '$channel', use stable or beta" ;;
 esac
 [ -n "${HOME:-}" ] || fail 'HOME is not set'
 
@@ -114,28 +129,54 @@ if [ "$os" = linux ]; then
   esac
 fi
 
-# 不可达或持续低速的源尽快让位给下一候选源；最后一个源放宽低速门槛但限制重试次数防卡死。
-# 仅在实际发起远端下载时要求存在 curl 或 wget，离线机器经 --local-archive / KETTU_PACKAGE_FILE 安装不依赖二者。
+# A downloaded installer must not follow a repository move or switch to an upstream mirror.
+# Inspect each Location before the next request, including GitHub's signed asset redirects.
 download_tool=''
 if command -v curl > /dev/null 2>&1; then
   download_tool=curl
-  download() {
-    if [ "${3:-0}" = 1 ]; then
-      curl -fsSL --retry 1 --connect-timeout 10 --speed-limit 16384 --speed-time 15 -o "$2" "$1"
-    else
-      curl -fsSL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 20 -o "$2" "$1"
-    fi
-  }
 elif command -v wget > /dev/null 2>&1; then
   download_tool=wget
-  download() {
-    if [ "${3:-0}" = 1 ]; then
-      wget -q -T 15 --tries=1 -O "$2" "$1"
-    else
-      wget -q -T 20 --tries=2 -O "$2" "$1"
-    fi
-  }
 fi
+
+download() (
+  target=$1
+  hops=0
+  while [ "$hops" -le 5 ]; do
+    if [ "$download_tool" = curl ]; then
+      next=$(curl -q -fsS --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 20 \
+        -w '%{redirect_url}' -o "$2" "$target") || return 1
+    else
+      if LC_ALL=C wget --max-redirect=0 --server-response -T 20 --tries=2 \
+          -O "$2" "$target" 2>"$work/wget.log"; then
+        return 0
+      fi
+      next=$(awk '
+        $1 ~ /^HTTP\// { redirect = ($2 ~ /^(301|302|303|307|308)$/); location = "" }
+        redirect && tolower($1) == "location:" { location = $2 }
+        END { sub(/\r$/, "", location); print location }
+      ' "$work/wget.log")
+      [ -n "$next" ] || return 1
+    fi
+    [ -n "$next" ] || return 0
+    case "$next" in
+      //*|*'\'*|*[[:space:]]*) return 1 ;;
+      /*) host=${target#*://}; next=${target%%:*}://${host%%/*}$next ;;
+    esac
+    if [ "$releases" = "$github" ]; then
+      case "$next" in
+        "$github"/download/*)
+          case "${next%%\?*}" in */../*|*/..|*%*) return 1 ;; esac ;;
+        https://release-assets.githubusercontent.com/*|https://objects.githubusercontent.com/*|https://github-releases.githubusercontent.com/*) ;;
+        *) return 1 ;;
+      esac
+    else
+      case "$next" in "${releases%%:*}://$authority/"*) ;; *) return 1 ;; esac
+    fi
+    target=$next
+    hops=$((hops + 1))
+  done
+  return 1
+)
 if command -v sha256sum > /dev/null 2>&1; then
   sha256() { sha256sum "$1" | awk '{ print $1 }'; }
 elif command -v shasum > /dev/null 2>&1; then
@@ -448,7 +489,6 @@ use_local_package() {
 # Downloads the package from one place, and the checksums too unless the caller gave them, and
 # checks the package, or sets why not.
 fetch() {
-  has_fallback=${2:-0}
   if [ -n "$wanted" ]; then
     from=$1/download/v$wanted
   elif [ "$channel" = beta ]; then
@@ -458,12 +498,12 @@ fetch() {
   fi
   rm -f "$work/$file"
   say "Downloading $file from $1"
-  if ! download "$from/$file" "$work/$file" "$has_fallback"; then
+  if ! download "$from/$file" "$work/$file"; then
     rm -f "$work/$file"
     why="Could not download $from/$file"
     return 1
   fi
-  if [ "$given" = 0 ] && ! download "$from/kettu-daemon-sha256sums.txt" "$work/sums" "$has_fallback"; then
+  if [ "$given" = 0 ] && ! download "$from/kettu-daemon-sha256sums.txt" "$work/sums"; then
     rm -f "$work/$file"
     why="Could not download $from/kettu-daemon-sha256sums.txt"
     return 1
@@ -488,14 +528,34 @@ fetch() {
 why=''
 if ! use_local_package; then
   [ -n "$download_tool" ] || fail 'Downloading needs curl or wget'
-  if [ -n "${KETTU_RELEASES_URL:-}" ]; then
-    fetch "$KETTU_RELEASES_URL" 0 || fail "$why; nothing was installed"
-  elif [ "$channel" = beta ] && [ -z "$wanted" ]; then
-    fetch "$downloads" 0 || fail "$why; nothing was installed"
-  elif ! fetch "$downloads" 1; then
-    say "$why; trying GitHub" >&2
-    fetch "$github" 0 || fail "$why; nothing was installed"
+  if [ "$channel" = beta ] && [ -z "$wanted" ] && [ "$releases" = "$github" ]; then
+    # Use published prereleases only. Never follow links supplied by the response.
+    api='https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=30'
+    page=1
+    while [ "$page" -le 5 ]; do
+      download "$api&page=$page" "$work/releases.json" || fail 'Could not read Kettu Lite releases'
+      if command -v jq >/dev/null 2>&1; then
+        jq -r '.[] | select(.draft == false and .prerelease == true) | .tag_name' "$work/releases.json" > "$work/tags"
+        count=$(jq 'length' "$work/releases.json")
+      elif command -v node >/dev/null 2>&1; then
+        count=$(node -e '
+          const fs = require("fs")
+          const files = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
+          fs.writeFileSync(process.argv[2], files.filter(r => r.draft === false && r.prerelease === true)
+            .map(r => r.tag_name).join("\n") + "\n")
+          console.log(files.length)
+        ' "$work/releases.json" "$work/tags")
+      else
+        fail 'For --beta, install jq or Node.js, or use --version'
+      fi
+      wanted=$(sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$/\1/p' "$work/tags" |
+        sort -t. -k1,1nr -k2,2nr -k3,3nr -k4,4nr | head -n 1)
+      if [ -n "$wanted" ] || [ "$count" -lt 30 ]; then break; fi
+      page=$((page + 1))
+    done
+    valid_version "$wanted" || fail 'No published Kettu Lite prerelease was found'
   fi
+  fetch "$releases" || fail "$why; nothing was installed"
 fi
 
 # -o leaves the owner recorded in the package alone, which root may not set in a container; GNU, BSD
@@ -509,10 +569,7 @@ if ! version=$("$package/bin/kettu" --version 2>&1); then
   if [ "$os" = linux ]; then say 'The Kettu daemon needs glibc 2.28 or later.' >&2; fi
   fail 'This computer cannot run the Kettu daemon; nothing was installed'
 fi
-case $version in
-  [0-9]*.[0-9]*.[0-9]*) ;;
-  *) fail "The package reports '$version' as its version; nothing was installed" ;;
-esac
+valid_version "$version" || fail "Invalid package version: $version"
 if [ -n "$wanted" ] && [ "$version" != "$wanted" ]; then
   fail "The package for $wanted reports $version; nothing was installed"
 fi

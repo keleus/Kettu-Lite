@@ -85,8 +85,8 @@ afterEach(() => {
   usePluginSurfacesStore.setState(initialSurfaces, true)
 })
 
-describe('built-in shortcuts and Mod+T browser scoping (#12334)', () => {
-  it('shows Find file in workspace, New browser tab, and Toggle browser DevTools in Settings and ShortcutsDialog', () => {
+describe('desktop keyboard shortcuts', () => {
+  it('shows file search and omits browser actions in both shortcut lists', () => {
     const sheet = render(
       <TooltipProvider>
         <ShortcutsCheatSheet
@@ -98,8 +98,8 @@ describe('built-in shortcuts and Mod+T browser scoping (#12334)', () => {
       </TooltipProvider>,
     )
     expect(sheet.container.textContent).toContain('Find file in workspace')
-    expect(sheet.container.textContent).toContain('New browser tab')
-    expect(sheet.container.textContent).toContain('Toggle browser DevTools')
+    expect(sheet.container.textContent).not.toContain('New browser tab')
+    expect(sheet.container.textContent).not.toContain('Toggle browser DevTools')
     cleanup()
 
     useViewStore.setState({ shortcutsOpen: true })
@@ -109,11 +109,11 @@ describe('built-in shortcuts and Mod+T browser scoping (#12334)', () => {
       </TooltipProvider>,
     )
     expect(document.body.textContent).toContain('Find file in workspace')
-    expect(document.body.textContent).toContain('New browser tab')
-    expect(document.body.textContent).toContain('Toggle browser DevTools')
+    expect(document.body.textContent).not.toContain('New browser tab')
+    expect(document.body.textContent).not.toContain('Toggle browser DevTools')
   })
 
-  it('dispatches Mod+T to a custom main-session shortcut outside the browser pane and to new-browser-tab inside it', () => {
+  it('keeps Mod+T available for custom bindings even on a legacy panel', () => {
     function Harness() {
       useKeyboardShortcuts()
       return (
@@ -150,12 +150,12 @@ describe('built-in shortcuts and Mod+T browser scoping (#12334)', () => {
       expect(useViewStore.getState().sidebarCollapsed).toBe(true)
       expect(events).not.toContain('new-browser-tab')
 
-      // Inside browser pane: Mod+T stays scoped to new-browser-tab and does not toggle sidebar back.
+      // A legacy panel cannot take the user-defined shortcut.
       fireEvent.pointerDown(browserPane)
       fireEvent.focusIn(browserPane)
       fireEvent.keyDown(browserPane, { key: 't', code: 'KeyT', ...modKey })
-      expect(events).toContain('new-browser-tab')
-      expect(useViewStore.getState().sidebarCollapsed).toBe(true)
+      expect(events).not.toContain('new-browser-tab')
+      expect(useViewStore.getState().sidebarCollapsed).toBe(false)
     } finally {
       off()
     }

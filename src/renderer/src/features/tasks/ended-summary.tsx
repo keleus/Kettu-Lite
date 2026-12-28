@@ -16,7 +16,7 @@ import { runningFor } from '@renderer/lib/format'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import { openSession, taskPanel } from '@renderer/stores/view'
+import { openSession } from '@renderer/stores/view'
 import { DeliverableRows } from './deliverables'
 import { latestRound, pickLine, stepTitle, useModelText } from './model'
 
@@ -30,7 +30,6 @@ export function Delivered({ view }: { view: TaskView }) {
       <div className="rounded-xl bg-(--thread-card) px-3.5 py-3 shadow-(--thread-card-shadow)">
         <DeliverableRows
           deliverables={deliverables}
-          panel={taskPanel(view.id)}
           projectPath={null}
           local={hostOfPath(view.projectPath) === null}
         />

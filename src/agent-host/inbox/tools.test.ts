@@ -25,18 +25,12 @@ afterEach(async () => {
 })
 
 describe('InboxTools (post_inbox)', () => {
-  it('immediately returns { id, status: "open" } and resolves image, html, and artifact previews', async () => {
+  it('immediately returns { id, status: "open" } and resolves image and HTML previews', async () => {
     const dir = await makeTempDir()
     await writeFile(path.join(dir, 'option-a.png'), PNG_1X1)
     const posted: PostInboxRequest[] = []
 
     const tools = new InboxTools({
-      resolveArtifactFrame: async (_sid, _proj, artifactId, frame) =>
-        artifactId === 'art_canvas' && frame === 'f1'
-          ? { version: 3, width: 800, height: 600 }
-          : { error: `Unknown frame ${frame}` },
-      resolveArtifactInfo: async (_proj, id) =>
-        id === 'art_report' ? { title: 'Audit Report', version: 2 } : null,
       renderPreviewPng: async () => ({ bytes: new Uint8Array(PNG_1X1), width: 720, height: 480 }),
       post: (_sessionId, req) => {
         posted.push(req)
@@ -61,14 +55,8 @@ describe('InboxTools (post_inbox)', () => {
           title: 'Cozy',
           preview: { html: '<div style="padding:12px">Cozy</div>' },
         },
-        {
-          id: 'canvas',
-          title: 'Canvas mock',
-          preview: { artifact: 'art_canvas', frame: 'f1' },
-        },
       ],
       facts: [{ label: 'Changed', value: '3 files', mono: true }],
-      artifacts: [{ id: 'art_report' }],
     })
 
     expect(result.isError).toBeUndefined()
@@ -80,7 +68,6 @@ describe('InboxTools (post_inbox)', () => {
     expect(posted).toHaveLength(1)
     const req = posted[0]!
     expect(req.renderKind).toBe('pick')
-    expect(req.artifacts).toEqual([{ id: 'art_report', title: 'Audit Report', version: 2 }])
     expect(req.options?.[0]?.preview).toMatchObject({
       kind: 'image',
       mimeType: 'image/png',
@@ -94,13 +81,30 @@ describe('InboxTools (post_inbox)', () => {
     })
     expect(req.options?.[1]?.preview?.htmlBlob).toMatch(/^[0-9a-f]{64}$/)
     expect(req.options?.[1]?.preview?.pngBlob).toMatch(/^[0-9a-f]{64}$/)
-    expect(req.options?.[2]?.preview).toMatchObject({
-      kind: 'artifact',
-      artifactId: 'art_canvas',
-      artifactVersion: 3,
-      frame: 'f1',
-    })
     expect(req.blobs.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('refuses new Inbox artifact links and previews before posting', async () => {
+    const posted: PostInboxRequest[] = []
+    const tools = new InboxTools({
+      post: (_sessionId, request) => {
+        posted.push(request)
+        return { id: 'ibx-test', title: request.title, status: 'open' }
+      },
+    })
+    const caller: Caller = { sessionId: 'sess-1', project: '/repo' }
+    for (const extra of [
+      { artifacts: [{ id: 'art_1' }] },
+      { options: [{ id: 'a', title: 'A', preview: { artifact: 'art_1', frame: 'frame_1' } }] },
+    ]) {
+      const response = await tools.call(caller, POST_INBOX_TOOL, {
+        kind: 'report',
+        title: 'Review',
+        ...extra,
+      })
+      expect(response.isError).toBe(true)
+    }
+    expect(posted).toHaveLength(0)
   })
 
   it('refuses invalid inputs, unsafe link schemes, and path traversal in image previews', async () => {
@@ -109,7 +113,6 @@ describe('InboxTools (post_inbox)', () => {
     await writeFile(path.join(outside, 'secret.png'), PNG_1X1)
 
     const tools = new InboxTools({
-      resolveArtifactFrame: async () => ({ error: 'not found' }),
       post: () => ({ id: 'ibx-nope', title: 'Nope', status: 'open' }),
     })
     const caller: Caller = { sessionId: 'sess-1', project: dir, folder: dir }
@@ -158,7 +161,6 @@ describe('InboxTools (post_inbox)', () => {
     const dir = await makeTempDir()
     const posted: PostInboxRequest[] = []
     const tools = new InboxTools({
-      resolveArtifactFrame: async () => ({ error: 'not found' }),
       post: (_sessionId, req) => {
         posted.push(req)
         return { id: `ibx-${posted.length}`, title: req.title, status: 'open' }
@@ -198,8 +200,7 @@ describe('InboxTools (post_inbox)', () => {
     expect(tool).toBeDefined()
     expect(tool?.title).toContain('Inbox')
     expect(tool?.description).toContain('Inbox')
-    expect(tool?.description).toContain('File Inbox')
-    expect(tool?.description).toContain('NEVER')
+    expect(tool?.description).toContain('Skip routine progress')
     expect(tool?.description).not.toMatch(/already post to Inbox automatically/i)
 
     const guideFlags = {
@@ -224,7 +225,6 @@ describe('InboxTools (post_inbox)', () => {
     const dir = await makeTempDir()
     const posted: PostInboxRequest[] = []
     const tools = new InboxTools({
-      resolveArtifactFrame: async () => ({ error: 'not found' }),
       post: (_sessionId, req) => {
         posted.push(req)
         return { id: `ibx-${posted.length}`, title: req.title, status: 'open' }

@@ -24,7 +24,7 @@ import {
   useMigrationStore,
   type MigrationAvailability,
 } from '@renderer/stores/migration'
-import { closeSettings, openMarketplace, openSettings } from '@renderer/stores/view'
+import { closeSettings, openMarketplace } from '@renderer/stores/view'
 import { SetButton } from './controls'
 import { RowText } from './rows'
 
@@ -215,14 +215,6 @@ export function OtherSettingsNavRow({ hostId }: { hostId: string | null }) {
             closeSettings()
             openMarketplace({ tab: 'installed', subtab: 'mcp', hostId })
           },
-        },
-        {
-          label: t('migration.otherSettings.claudeMemories'),
-          onSelect: () => openSettings('memory'),
-        },
-        {
-          label: t('migration.otherSettings.browserProfiles'),
-          onSelect: () => openSettings('browser'),
         },
       ]}
       trigger={({ open, toggle }) => (

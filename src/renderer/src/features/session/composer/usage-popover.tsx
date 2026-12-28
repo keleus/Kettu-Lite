@@ -224,9 +224,9 @@ export function ContextPopoverBody({
 
 const NO_NAMES: string[] = []
 
-/** Project server tool changes that are held back until reviewed in this popover. */
+/** Servers without a Marketplace page are reviewed here. */
 function heldChanges(server: SessionMcpServer) {
-  return server.project && server.changes?.guard === 'hold' && changedCount(server.changes) > 0
+  return server.changes?.guard === 'hold' && changedCount(server.changes) > 0
     ? server.changes
     : null
 }
@@ -428,7 +428,7 @@ function McpServerRow({
   const { t } = useTranslation('composer')
   const tokenUnit = useTokenUnit()
   const { state } = server
-  // A server of the folder has no server page, so its held changes are reviewed from here.
+  const hasPage = !server.project && !server.fileManaged
   const held = heldChanges(server)
   const facts = server.off
     ? t('usage.mcp.offHere')
@@ -465,8 +465,10 @@ function McpServerRow({
       <span className="kettu-ctx__mcp-name">
         <span className="kettu-ctx__mcp-title" title={server.title}>
           <span className="kettu-ctx__mcp-title-text">{server.name}</span>
-          {server.project && (
-            <span className="kettu-ctx__mcp-project">{t('usage.mcp.project')}</span>
+          {!hasPage && (
+            <span className="kettu-ctx__mcp-project">
+              {t(server.fileManaged ? 'usage.mcp.fileManaged' : 'usage.mcp.project')}
+            </span>
           )}
         </span>
         {held ? (
@@ -484,7 +486,7 @@ function McpServerRow({
           </span>
         )}
       </span>
-      {!server.off && server.tokens !== null && (
+      {!server.off && !held && server.tokens !== null && (
         <span
           className="kettu-ctx__mcp-tokens"
           data-heavy={heavyTokens ? '' : undefined}
@@ -501,7 +503,7 @@ function McpServerRow({
         <button type="button" className="kettu-ctx__mcp-act" data-tone="warn" onClick={review}>
           {t('usage.mcp.review')}
         </button>
-      ) : state.state === 'needs-sign-in' && !server.project ? (
+      ) : state.state === 'needs-sign-in' && hasPage ? (
         <button type="button" className="kettu-ctx__mcp-act" onClick={open}>
           {t('usage.mcp.signIn')}
         </button>
@@ -525,7 +527,7 @@ function McpServerRow({
             <DropdownMenuItem disabled={!server.routed} onClick={() => act('off')}>
               {t('usage.mcp.turnOff')}
             </DropdownMenuItem>
-            {!server.project && (
+            {hasPage && (
               <DropdownMenuItem onClick={open}>{t('usage.mcp.openPage')}</DropdownMenuItem>
             )}
           </DropdownMenuContent>

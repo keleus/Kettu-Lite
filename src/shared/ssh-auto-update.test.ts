@@ -61,6 +61,20 @@ function makeInput(
 }
 
 describe('evaluateSshAutoUpdate channel isolation (#6490)', () => {
+  it('only offers a beta desktop version to hosts that opted into prereleases', () => {
+    const desktopVersion = '0.1.78-beta.42'
+    expect(
+      evaluateSshAutoUpdate(
+        makeInput({ desktopVersion, remoteStatus: makeStatus({ channel: 'stable' }) }),
+      ),
+    ).toEqual({ action: 'skip', reason: 'channel_mismatch' })
+    expect(
+      evaluateSshAutoUpdate(
+        makeInput({ desktopVersion, remoteStatus: makeStatus({ channel: 'beta' }) }),
+      ),
+    ).toMatchObject({ action: 'trigger', targetVersion: desktopVersion })
+  })
+
   it('skips stable remote-admin SSH hosts when desktop runs on the beta channel', () => {
     expect(
       evaluateSshAutoUpdate(

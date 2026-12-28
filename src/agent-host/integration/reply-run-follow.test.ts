@@ -18,7 +18,10 @@ const SETTINGS: HostSettings = {
   disabledAgents: DEFAULT_SETTINGS.disabledAgents,
   proxy: DEFAULT_SETTINGS.proxy,
   git: DEFAULT_SETTINGS.git,
-  mcp: DEFAULT_SETTINGS.mcp,
+  mcp: {
+    ...DEFAULT_SETTINGS.mcp,
+    kettu: { ...DEFAULT_SETTINGS.mcp.kettu, disabledGroups: [], disabledTools: [] },
+  },
   marketplace: DEFAULT_SETTINGS.marketplace,
   startModes: DEFAULT_SETTINGS.startModes,
   idleSessions: DEFAULT_SETTINGS.idleSessions,

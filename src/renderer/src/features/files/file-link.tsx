@@ -52,7 +52,7 @@ import { FileHoverPreview } from './file-hover-preview'
 import { fileLinkActions, fileLinkClickTarget } from './file-link-actions'
 import { FileTypeIcon } from './file-type-icon'
 import type { AgentFileRef, FileRef, OutsideFile } from './file-refs'
-import { isHtmlFile, openHtmlInBrowser, previewHtml, useHtmlPreview } from './html-preview'
+import { isHtmlFile, previewHtml, useHtmlPreview } from './html-preview'
 import {
   copyFilePathText,
   hostFilePath,
@@ -66,7 +66,6 @@ import { useLocalWslDistroForPath } from './wsl-local'
 
 /** An HTML file's page, in a tab of the session's browser or in the default one. */
 interface PagePreview {
-  inKettu: () => void
   inBrowser: () => void
 }
 
@@ -250,15 +249,15 @@ function FileChip({
               <button
                 type="button"
                 className="ks-page-btn focus-ring"
-                aria-label={t('htmlPreview.inKettu')}
-                onClick={page.inKettu}
+                aria-label={t('htmlPreview.inDefault')}
+                onClick={page.inBrowser}
               />
             }
           >
             <HugeiconsIcon icon={BrowserIcon} size={13} strokeWidth={1.9} aria-hidden />
             {t('htmlPreview.preview')}
           </TooltipTrigger>
-          <TooltipContent>{t('htmlPreview.inKettu')}</TooltipContent>
+          <TooltipContent>{t('htmlPreview.inDefault')}</TooltipContent>
         </Tooltip>
       </span>
     </span>
@@ -272,10 +271,6 @@ function PageItems({ page, onOpen }: { page: PagePreview; onOpen: () => void }) 
   useEffect(loadSiteIcons, [])
   return (
     <>
-      <ContextMenuItem onClick={page.inKettu}>
-        <HugeiconsIcon icon={BrowserIcon} strokeWidth={1.9} aria-hidden />
-        {t('htmlPreview.inKettu')}
-      </ContextMenuItem>
       <ContextMenuItem onClick={page.inBrowser}>
         <DefaultBrowserIcon browser={browser} className="size-3.75" />
         {t('htmlPreview.inDefault')}
@@ -369,8 +364,7 @@ export function FileLink({
       page={
         previewable && sessionId
           ? {
-              inKettu: () => void previewHtml(sessionId, file.path),
-              inBrowser: () => void openHtmlInBrowser(sessionId, file.path),
+              inBrowser: () => void previewHtml(sessionId, file.path),
             }
           : null
       }

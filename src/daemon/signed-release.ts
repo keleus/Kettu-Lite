@@ -5,7 +5,7 @@
 // run a script of its own or take a package of its own.
 
 import { failureWords } from '../agent-host/download-failure'
-import { RELEASE_KEYS, verifyUpdateFile } from '../main/update-sources'
+import { fetchReleaseAsset, RELEASE_KEYS, verifyUpdateFile } from '../main/update-sources'
 
 export const INSTALL_SCRIPT = 'install.sh'
 export const CHECKSUMS = 'kettu-daemon-sha256sums.txt'
@@ -38,11 +38,38 @@ export class SignedReleaseError extends Error {
   }
 }
 
+/** Explicit mirrors may use a local file, HTTP or HTTPS, outside the built-in distribution hosts. */
+export function isPrivateReleaseUrl(url: URL | null): url is URL {
+  return (
+    !!url &&
+    ['https:', 'http:', 'file:'].includes(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    !/(^|\.)(github\.com|githubusercontent\.com|kettu\.sh|cnb\.cool)$/.test(
+      url.hostname.replace(/\.+$/, ''),
+    )
+  )
+}
+
+/** Keep a private mirror on its own origin. Only Lite's GitHub feed uses GitHub asset redirects. */
+export function fetchDaemonAsset(
+  fetcher: typeof fetch,
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal },
+): Promise<Response> {
+  const mirror = URL.parse(url)
+  if (!isPrivateReleaseUrl(mirror)) return fetchReleaseAsset(fetcher, url, init)
+  return fetchReleaseAsset(fetcher, url, init, (target) => {
+    const next = URL.parse(target)
+    return isPrivateReleaseUrl(next) && next.origin === mirror.origin && next.host === mirror.host
+  })
+}
+
 async function download(deps: SignedRequests, url: string, notFound = ''): Promise<Buffer> {
   let answer: Response | undefined
   try {
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    const response = await deps.fetch(url, {
+    const response = await fetchDaemonAsset(deps.fetch, url, {
       headers: { 'User-Agent': deps.userAgent },
       signal: deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout,
     })

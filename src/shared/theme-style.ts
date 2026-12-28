@@ -108,8 +108,7 @@ const GRADIENT_TARGET_ENTRIES: Readonly<
   ],
   'bg-code-inline': [
     {
-      selector:
-        "[data-streamdown='inline-code'], .ks-run-chip__text code, .ui-ss-badge.k-beta-points-pill, .bg-code-inline",
+      selector: "[data-streamdown='inline-code'], .ks-run-chip__text code, .bg-code-inline",
     },
   ],
   'bg-code-block': [{ selector: "[data-kettu-slot='code-block'], .bg-code-block" }],

@@ -166,7 +166,7 @@
     "noPluginsWeb": "Kettu 还没有插件。可以从“插件”安装，或用“添加”从 GitHub 加入。"
   },
   "kettu": {
-    "note": "产物、会话和浏览器都通过 Kettu 自带的服务器提供给每个智能体。",
+    "note": "Kettu 提供会话工具，并可通过统一网关调用为各智能体启用的 MCP 服务。",
     "builtIn": "内置",
     "tools_other": "{{count}} 个工具",
     "running": "运行中",
@@ -1550,7 +1550,7 @@
       "tools": "工具",
       "skills": "内置技能"
     },
-    "about": "智能体用它和 Kettu 本身打交道：会话、产物、浏览器、你的电脑和设备、终端、记忆和计划。关掉不需要的能力组或工具，可减少发送给模型的上下文体积。",
+    "about": "Lite 默认启用会话协作与进度工具。你可以按需开启其他工具和技能。",
     "tools": "工具",
     "enabledOfTotal": "已启用 {{on}} / {{total}} 个工具",
     "savedTokens": "已省 ~{{tokens}} tokens",
@@ -1568,6 +1568,7 @@
     "skillSoloOff": "技能 {{name}} 已单独关闭",
     "infraNote": "另有 {{count}} 个基础协议工具（{{tools}}）随功能开启状态自动显隐，不计入可裁剪清单。",
     "presets": {
+      "lite": "Lite 默认",
       "label": "快捷预设",
       "full": "全部开启",
       "coding": "精简编码",
@@ -2525,8 +2526,8 @@
       "noAgents": "未启用智能体",
       "readyWithTools_other": "就绪 · {{count}} 个工具",
       "builtIntoKettu": "Kettu 内置能力",
-      "builtInSummary": "制品、浏览器、会话与工作流 · 内置 MCP 工具组与智能体可按需开关",
-      "builtInSummaryWithSkills_other": "制品、浏览器、会话、工作流与 {{count}} 项内置技能 · 工具组、技能与智能体可按需开关"
+      "builtInSummary": "会话协作与进度工具 · 可按需管理 MCP 工具组",
+      "builtInSummaryWithSkills_other": "会话工具与 {{count}} 项内置技能 · 可按需开关"
     },
     "mcpPage": {
       "alsoInTerminal": "同时在终端中使用",
@@ -3292,7 +3293,16 @@
   },
   "builtinPage": {
     "presetLabel": "预设",
+    "localProfile": "在此目录管理 builtins.json、mcp.json、instructions.md 和 skills。外部白名单与应用开关同时生效，修改后请重启主机。",
+    "localSkills": "附加技能为 {{names}}",
+    "localServers": "mcp.json 中的服务为 {{names}}",
+    "noBuiltins": "当前配置没有可调整的内置工具。",
+    "gatewayOn": "MCP 网关已开启，按需加载托管工具。",
+    "gatewayOff": "MCP 网关已关闭，各服务独立连接。",
+    "profileInvalid": "无法读取 {{file}}，已关闭内置工具、技能和文件配置的服务。请修正配置后重启。",
+    "copyPath": "复制路径",
     "presets": {
+      "lite": "Lite 默认",
       "full": "全部开启",
       "coding": "编码常用",
       "minimal": "极简模式",
@@ -3304,7 +3314,7 @@
     "contextHelp": "智能体先看到一份简短目录，需要某组能力时再加载具体工具。",
     "otherAppsHeading": "本机其他应用",
     "letOtherApps": "允许其他应用使用这些工具",
-    "letOtherAppsDesc": "开启后，Claude Desktop、Cursor 等本机 MCP 客户端即可驱动你的会话与产物。",
+    "letOtherAppsDesc": "允许外部 MCP 客户端使用此处开放的工具。",
     "connectionDetails": "连接详情",
     "connectionDetailsTitle": "本机其他应用接入",
     "commandLine": {
@@ -3377,6 +3387,7 @@
       "plugins": "你装的插件带来的能力"
     },
     "presetLines": {
+      "lite": "会话查询、协作与进度计划",
       "full": "每一项都开，什么活都能干",
       "coding": "只留写代码和检查要用的",
       "minimal": "占用最少，只留最基本的"
@@ -4479,7 +4490,7 @@
       "import": "导入",
       "importAll": "全部导入",
       "others": "其他主题",
-      "builtInLine": "这些能力不用装，智能体直接就能用。用不到的可以关掉，省一点上下文。",
+      "builtInLine": "可按需启用工具，减少上下文占用。",
       "builtIn": "内置",
       "empty": "这里还没有东西",
       "browse": "去看看{{kind}}",

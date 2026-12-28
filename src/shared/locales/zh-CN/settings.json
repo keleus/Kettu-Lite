@@ -2885,8 +2885,7 @@
       "moving": "正在把 Kettu 移到“应用程序”…",
       "failed": "无法检查更新",
       "githubUnreachable": "连不上 GitHub",
-      "githubUnreachableDetail": "现在只从 GitHub 检查更新。把下载来源改回「自动」，就能同时使用 Kettu 的下载服务。",
-      "githubUnreachableLocal": "本地模式下只从 GitHub 检查更新。",
+      "githubUnreachableDetail": "Kettu Lite 只从 GitHub 上的 keleus/Kettu-Lite 检查更新。请检查网络或代理后重试。",
       "moveFailed": "无法把 Kettu 移到“应用程序”",
       "offDevelopment": "开发版本中不提供更新",
       "offPackageManager": "更新由你的包管理器安装",
@@ -2915,17 +2914,14 @@
       "discardedInstalls": "系统已准备好 {{version}}，无法撤销，退出 Kettu 时仍会安装"
     },
     "channel": {
-      "name": "更新模式",
-      "description": "稳定：每天检查正式版；尝鲜：含测试版并即时推送（仅本机）。",
-      "keywords": "更新模式 更新通道 更新频率 稳定 尝鲜 每天 正式更新 测试更新 测试版 beta stable early access daily channel preview prerelease 积分",
-      "stable": "稳定",
-      "beta": "尝鲜",
-      "pointsTag": "参与测试可获积分",
-      "calloutLead": "参与测试贡献可获得积分奖励（按结果延迟结算）：",
-      "calloutBody": "体验「尝鲜」满 {{minutes}} 分钟后提交反馈，版本定案后判断准确可获 {{points}} 积分；有效问题报告另享积分。",
-      "nonDowngradeNote": "已切回「稳定」：保留 {{version}} 不降级，待更新正式版到达后跟进。",
-      "switchedToBetaToast": "已切换为「尝鲜」，正在后台检查最新版本",
-      "switchedToStableToast": "已切回「稳定」：将保留 {{version}}，不会自动降级"
+      "name": "更新渠道",
+      "description": "稳定版只检查 Kettu Lite 正式发布的版本，内测版只检查标为 Pre-release 的版本。设置仅对本机生效。",
+      "keywords": "更新模式 更新通道 更新渠道 稳定版 内测版 测试版 正式版 预发布 beta stable channel preview prerelease",
+      "stable": "稳定版",
+      "beta": "内测版",
+      "nonDowngradeNote": "保留当前版本 {{version}}，等有更新的稳定版时再升级。",
+      "switchedToBetaToast": "已切换到内测版，正在检查预发布版本",
+      "switchedToStableToast": "已切回稳定版，保留当前版本 {{version}}"
     },
     "automatic": {
       "name": "自动更新",
@@ -2938,13 +2934,13 @@
       "linkOff": "关闭"
     },
     "source": {
-      "name": "下载来源",
+      "name": "组件下载来源",
       "keywords": "下载 来源 线路 镜像 下载服务 download source mirror github service update",
       "auto": "自动",
       "github": "仅 GitHub",
-      "autoDetail": "优先走最快线路，失败回退 GitHub；下载服务记录版本、系统、地区和 IP 用于统计。",
-      "githubDetail": "只从 GitHub 检查和下载，不连 Kettu 的下载服务。连不上 GitHub 时收不到更新。",
-      "local": "本地模式下只从 GitHub 检查和下载更新，不连 Kettu 的服务。"
+      "autoDetail": "组件可使用 Kettu 镜像，服务会记录版本、系统、地区和 IP。应用更新始终来自 GitHub 上的 keleus/Kettu-Lite。",
+      "githubDetail": "组件从 GitHub 下载，不连接 Kettu 下载服务。应用更新始终来自 GitHub 上的 keleus/Kettu-Lite。",
+      "local": "本地模式不连接 Kettu 下载服务。应用更新来自 GitHub 上的 keleus/Kettu-Lite。"
     },
     "autoUpdateSafeExtensions": {
       "name": "自动更新安全扩展",
@@ -5476,7 +5472,7 @@
       "proxy": "智能体、npx 和更新都会经过这个代理。",
       "agentProxy": "这个智能体的网络请求会按此代理策略路由。",
       "browserProxy": "Kettu 内置浏览器的网络请求会按此代理策略路由。",
-      "source": "会改变 Kettu 下载更新的来源。",
+      "source": "会改变组件的下载来源。应用更新始终来自 keleus/Kettu-Lite。",
       "startedLimits": "智能体将能开更多会话，也会多用你的套餐。",
       "idleCompact": "Kettu 会自动压缩空闲的会话，会用掉一些额度，早期细节会变成摘要。"
     }

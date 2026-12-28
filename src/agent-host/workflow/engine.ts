@@ -343,6 +343,8 @@ export type WrittenDocument =
   | { ok: false; why: 'not_found' | 'not_document' | 'not_written' }
 
 export interface TaskDocuments {
+  /** False for a host without the document store, even when loading an older workflow. */
+  enabled?: boolean
   /** The document artifact, when `sessionId` wrote a version of it at or after `since`. */
   written(artifactId: string, sessionId: string, since: number): Promise<WrittenDocument>
   /** The open comments on it, for a review sent back. */
@@ -1504,6 +1506,12 @@ export class TaskEngine implements TaskSessionHooks {
     given?: ResolvedWorkflow,
   ): Promise<TaskView> {
     const approved = given ?? (await this.deps.library.resolve(params.workflowId))
+    if (
+      this.deps.documents.enabled === false &&
+      approved.workflow.steps.some((step) => step.handIn === 'document')
+    ) {
+      throw new HostError('unavailable', t('tasks.documentUnavailable'))
+    }
     const resolved: ResolvedWorkflow = {
       ...approved,
       workflow: withStepRoles(approved.workflow, params.stepRoles),
@@ -2850,6 +2858,17 @@ export class TaskEngine implements TaskSessionHooks {
       const { task, round } = found
       if (!this.isStartingRound(taskId, roundId, task, round)) {
         this.pauseStartingRoundOnBreaker(task, round)
+        return null
+      }
+      // A saved task can predate the host's current capabilities.
+      if (
+        this.deps.documents.enabled === false &&
+        stepOf(task.workflow, round.stepId)?.handIn === 'document'
+      ) {
+        round.startedAt = null
+        this.stick(round, 'start_failed', t('tasks.documentUnavailable'))
+        this.save(task)
+        this.pump()
         return null
       }
       return { task, round, isRemote: Boolean(round.hostId) }

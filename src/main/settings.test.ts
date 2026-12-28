@@ -5373,20 +5373,30 @@ describe('Kettu 内置 MCP 能力组与单工具裁剪配置校验与合并', ()
       disabledTools: ['browser_evaluate'],
     })
 
-    // 传入空数组时清理可选字段，保持 settings.json 干净且不破坏 external 等其他字段
+    // An explicit opt-in to every available tool must survive a restart.
     const cleared = mergeSettings(
       afterOff,
       validateSettingsPatch({ mcp: { kettu: { disabledGroups: [], disabledTools: [] } } }),
     )
     expect(cleared.mcp.kettu.off).toEqual([])
-    expect('disabledGroups' in cleared.mcp.kettu).toBe(false)
-    expect('disabledTools' in cleared.mcp.kettu).toBe(false)
+    expect(cleared.mcp.kettu.disabledGroups).toEqual([])
+    expect(cleared.mcp.kettu.disabledTools).toEqual([])
     expect(cleared.mcp.kettu.external).toBeDefined()
   })
 
-  it('内置 MCP 默认保持全部开启且 promptSuggestions 默认保持开启', () => {
-    expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).toBeUndefined()
-    expect(DEFAULT_SETTINGS.general.promptSuggestions).toBe(true)
+  it('starts quiet and distinguishes an explicit empty filter from a missing filter', async () => {
+    expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).toContain('genui')
+    expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).not.toContain('sessions')
+    expect(DEFAULT_SETTINGS.mcp.kettu.disabledTools).toContain('post_inbox')
+    expect(DEFAULT_SETTINGS.general.promptSuggestions).toBe(false)
+    expect(DEFAULT_SETTINGS.general.replyCards).toBe('ask')
+    await save({ version: 1, mcp: { kettu: { off: [] } } })
+    expect((await SettingsStore.load(dir)).get().mcp.kettu).toEqual(DEFAULT_SETTINGS.mcp.kettu)
+    await save({ version: 1, mcp: { kettu: { disabledGroups: [], disabledTools: [] } } })
+    expect((await SettingsStore.load(dir)).get().mcp.kettu).toMatchObject({
+      disabledGroups: [],
+      disabledTools: [],
+    })
   })
 
   it('拒绝未知内置分组、空对象与非法工具名，并在读取磁盘时宽容过滤非法项', async () => {

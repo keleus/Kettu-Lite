@@ -509,13 +509,13 @@ function isBackgroundWork(value: unknown): value is BackgroundWork {
 /** Tells what this process stores by a project's folder that projects got another one. */
 export function followProjectMoves(
   settings: Pick<SettingsStore, 'followMoves'>,
-  browserOrigins: Pick<BrowserOriginStore, 'projectsMoved'>,
+  browserOrigins: Pick<BrowserOriginStore, 'projectsMoved'> | null,
   terminalHost: Pick<TerminalHost, 'projectsMoved'>,
 ): (moves: ProjectFolderMove[]) => void {
   const platform = process.platform as Platform
   return (moves) => {
     settings.followMoves(moves, platform)
-    browserOrigins.projectsMoved(moves, platform)
+    browserOrigins?.projectsMoved(moves, platform)
     terminalHost.projectsMoved(moves)
   }
 }
@@ -637,7 +637,7 @@ export class AgentHost {
         userAgent: updaterUserAgent(app.getVersion(), process.platform, process.arch),
         accountId: deps.accountId?.() ?? null,
         canResolveSystemProxy: deps.resolveSystemProxy !== undefined,
-        hasMainBrowser: true,
+        hasMainBrowser: false,
         isDesktopApp: true,
         liveActivityEnabled: this.liveActivityEnabled,
         holdTasks: failedStarts >= HOLD_TASKS_AFTER,

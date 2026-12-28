@@ -8,6 +8,9 @@ import { AccountNetworkError, type AccountFetch } from './account-api'
 import { HANDLE, LISTING_ID, VERSION } from './market-publish'
 import { marketplaceAddress } from './marketplace-links'
 
+/** The component catalog is independent of the application's signed release feed. */
+export const COMPONENT_DOWNLOADS_URL = 'https://download.kettu.sh'
+
 const KETTU_DOMAINS = ['kettu.sh', 'kettu.page']
 const PUBLIC_MARKET_HOSTS = new Set(['kettu.sh', 'www.kettu.sh'])
 const MARKET_API_PREFIX = '/api/v1/marketplace'

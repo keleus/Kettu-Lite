@@ -161,7 +161,7 @@ process.stdout.write(JSON.stringify(plan));
     expect(preview.summary.projectsTotal).toBe(1)
     expect(preview.summary.sessionsTotal).toBe(1)
     expect(preview.summary.botsTotal).toBe(1)
-    expect(preview.summary.botMemoriesCount).toBe(1) // secret memory already sanitized
+    expect(preview.summary.botMemoriesCount).toBe(0)
     expect(preview.summary.skippedCount).toBeGreaterThanOrEqual(2)
     expect(
       port.events.filter((ev) => ev.type === 'migration.progress').length,
@@ -187,7 +187,7 @@ process.stdout.write(JSON.stringify(plan));
     expect(receipt.projectsAdded).toBe(1)
     expect(receipt.sessionsImported).toBe(1)
     expect(receipt.botsCreated).toBe(1)
-    expect(receipt.botMemoriesImported).toBe(1)
+    expect(receipt.botMemoriesImported).toBe(0)
     expect(receipt.botRoutinesCreatedPaused).toBe(1)
     expect(receipt.repoInitScriptsSaved).toBe(1)
     expect(receipt.cacheCleared).toBe(true)

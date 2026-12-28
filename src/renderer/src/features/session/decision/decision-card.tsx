@@ -30,7 +30,6 @@ import {
   useStoredDecisionSelection,
 } from '@renderer/stores/decision-selection'
 import { useThreadsStore } from '@renderer/stores/threads'
-import { openArtifact } from '@renderer/stores/view'
 import { openInboxRequest } from '@renderer/features/inbox/inbox-store'
 import { clearCardDraft, flushDraft, readCardDraft, writeCardDraft } from '../composer/drafts'
 import { useAnswering } from '../entries/use-answering'
@@ -289,10 +288,6 @@ export function DecisionFullCard({
     viewingOld,
   ])
 
-  const handleOpenArtifact = useCallback((artifactId: string, frame: string) => {
-    openArtifact(artifactId, { page: frame })
-  }, [])
-
   const showOptionsList = !(enlarged && mode === 'side')
   const modKey = isMac ? '⌘↵' : 'Ctrl+Enter'
 
@@ -444,7 +439,6 @@ export function DecisionFullCard({
               onSelect={setSelectedId}
               enlarged={enlarged}
               onEnlarge={enlarged ? onCloseEnlarge : onEnlarge}
-              onOpenArtifact={handleOpenArtifact}
               readOnly={!interactive}
             />
 

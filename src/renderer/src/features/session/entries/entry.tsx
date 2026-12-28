@@ -13,20 +13,13 @@ import {
   UserEntry,
 } from './basic'
 import { FileAccessEntry } from './file-access-entry'
-import { MemoryEntry } from './memory-entry'
 import { SubagentCard } from './subagent-card'
 import { ToolCard } from './tool-card'
 import { SessionStartedEntry } from './session-started-entry'
 
 // Rare and cross-feature entry cards load on demand when a thread contains that entry kind.
-const ArtifactEntry = lazyPart(() =>
-  import('./artifact-entry').then((m) => ({ default: m.ArtifactEntry })),
-)
 const TakeoverEntry = lazyPart(() =>
   import('./takeover-entry').then((m) => ({ default: m.TakeoverEntry })),
-)
-const BrowserOriginEntry = lazyPart(() =>
-  import('./browser-origin-entry').then((m) => ({ default: m.BrowserOriginEntry })),
 )
 const ControlAskEntry = lazyPart(() =>
   import('./control-ask-entry').then((m) => ({ default: m.ControlAskEntry })),
@@ -176,7 +169,9 @@ export const Entry = memo(function Entry({
     case 'file_access':
       return <FileAccessEntry {...props} agentName={agentName} />
     case 'memory':
-      return <MemoryEntry {...props} agentName={agentName} />
+    case 'artifact':
+    case 'browser_origin':
+      return null
     default:
       break
   }
@@ -185,12 +180,6 @@ export const Entry = memo(function Entry({
   switch (kind) {
     case 'takeover':
       lazyEntry = <TakeoverEntry {...props} />
-      break
-    case 'artifact':
-      lazyEntry = <ArtifactEntry {...props} />
-      break
-    case 'browser_origin':
-      lazyEntry = <BrowserOriginEntry {...props} agentName={agentName} />
       break
     case 'device_access':
       lazyEntry = <DeviceAccessEntry {...props} agentName={agentName} />

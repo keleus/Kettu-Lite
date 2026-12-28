@@ -1246,7 +1246,9 @@ describe('AgentHostSyncBridge', () => {
       })
 
       const snap = await brokenBridge.readSnapshot()
-      expect(snap.unavailableScopes).toEqual(['plugins'])
+      expect(new Set(snap.unavailableScopes)).toEqual(
+        new Set(['memory.global', 'memory.project', 'memory.bot', 'plugins']),
+      )
       expect(snap.warnings.some((w) => w.includes('plugins store crashed'))).toBe(true)
 
       const applyRes = await brokenBridge.applyChanges({

@@ -85,7 +85,7 @@ async function startHost(answer: string | null = RESULT) {
     }, 20)
     return { turn: turn(turnId) }
   })
-  const host = await startTestHost({ fakeAppServer: server })
+  const host = await startTestHost({ allTools: true, fakeAppServer: server })
   hosts.push(host)
   const inside = host.host as unknown as Inside
   const sent: Sent[] = []
@@ -372,7 +372,7 @@ describe('nothing but the owner’s own call sets or changes that chat', () => {
 
   /** A host with a Routine whose chat is picked, and what its Routines send to by name. */
   async function picked(options: Parameters<typeof startTestHost>[0] = {}) {
-    const host = await startTestHost(options)
+    const host = await startTestHost({ ...options, allTools: true })
     hosts.push(host)
     const inside = host.host as unknown as Inside
     const window = host.connect()

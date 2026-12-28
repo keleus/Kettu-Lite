@@ -540,7 +540,7 @@
     "stepPrefixPlaceholder": "Auto: {{fallback}}",
     "outputLabel": "Output",
     "outputNote": "Summary & commits (note)",
-    "outputDocument": "Document artifact",
+    "outputDocument": "Document (unavailable in Lite)",
     "inputConfigTitle": "User input options",
     "inputPlaceholderLabel": "Placeholder",
     "inputPlaceholderHint": "Describe what you want to provide…",

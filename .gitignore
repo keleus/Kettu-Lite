@@ -9,6 +9,12 @@ dist
 .worktrees
 *.tsbuildinfo
 
+# Local signing material stays outside the source tree.
+*.p12
+*.p12.password
+*.pem
+*.keychain-db
+
 # The programs for computer use and Remote Desktop, fetched by tools/install/
 resources/cua-driver/
 resources/remote-desktop/

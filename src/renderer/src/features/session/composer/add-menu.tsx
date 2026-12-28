@@ -2,12 +2,10 @@ import {
   ArrowMoveDownRightIcon,
   AtIcon,
   Attachment01Icon,
-  Camera01Icon,
   CommandLineIcon,
   ComputerIcon,
   FileUploadIcon,
   FolderAddIcon,
-  StackStarIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
@@ -17,9 +15,7 @@ import {
 import type { SlashCommand } from '@shared/thread'
 import type { ComposerAddSection } from '@renderer/components/affect/chat-composer'
 import { formatShortcut, isWeb } from '@renderer/lib/platform'
-import { useBrowserStore } from '@renderer/stores/browser'
 import { isHostOnline, useOtherHost } from '@renderer/stores/hosts'
-import { shownSidePane, useViewStore } from '@renderer/stores/view'
 import { useWebHostStore } from '@renderer/stores/web-host'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { usePhoneWindow } from '@renderer/features/shell/narrow'
@@ -28,8 +24,8 @@ import { insertSign } from './mentions'
 import type { PromptBoxState } from './use-prompt-box'
 
 /**
- * **+**: adds files, photos or a folder through the system dialog, a screenshot of the session's
- * browser, or starts a mention or a slash command, as the Chat Composer's plus menu. A row that
+ * **+**: adds files, photos or a folder through the system dialog,
+ * or starts a mention or a slash command, as the Chat Composer's plus menu. A row that
  * cannot be used says why beside its name.
  */
 export function useAddMenu({
@@ -56,8 +52,7 @@ export function useAddMenu({
 }): { sections: ComposerAddSection[]; onAttach: (id: string) => void; disabled?: string } {
   const { t } = useTranslation('composer')
   const phone = usePhoneWindow()
-  const { disabled, attachmentsDisabled, full, hostId, remote, source, editor, update, sidePanel } =
-    box
+  const { disabled, attachmentsDisabled, full, hostId, remote, source, editor, update } = box
   const isRemoteTarget = isWeb || remote
   const otherHost = useOtherHost(hostId)
   const webHost = useWebHostStore((s) => s.host)
@@ -72,30 +67,6 @@ export function useAddMenu({
   const onHome = isWeb && hostId === null
   const webFolderSupported = !onHome || webFolderAttachments !== false
   const webFileSupported = !onHome || webFileAttachments !== false
-  const browserPanel = sidePanel
-  const browserPage = useBrowserStore((s) => {
-    const page = browserPanel ? s.bySession[browserPanel] : undefined
-    // A released tab keeps its address for the pane, with no live page behind it.
-    if (!page?.url || page.tabs.find((tab) => tab.id === page.selected)?.released) {
-      return 'none' as const
-    }
-    if (page.loading) return 'loading' as const
-    if (page.notice?.kind === 'unresponsive') return 'unresponsive' as const
-    if (
-      page.notice?.kind === 'crashed' ||
-      page.notice?.kind === 'load-failed' ||
-      page.notice?.kind === 'media-range-unsupported' ||
-      page.notice?.kind === 'cert-error'
-    ) {
-      return 'unavailable' as const
-    }
-    if (page.pageReady === false) return 'none' as const
-    return 'ready' as const
-  })
-  // Only a page in front draws a frame to capture; verify this session's browser is displayed.
-  const pageShown = useViewStore(
-    (s) => browserPanel !== null && shownSidePane(s, browserPanel) === 'browser',
-  )
   const atMost = full ? t('attachments.atMost') : undefined
   const offlineReason =
     isRemoteTarget && !targetOnline
@@ -129,19 +100,6 @@ export function useAddMenu({
         : atMost
     : atMost
   const folderDisabled = isRemoteTarget ? !targetOnline || !webFolderSupported || full : full
-  const shot = full
-    ? t('attachments.atMost')
-    : browserPage === 'none'
-      ? t('attachments.noPage')
-      : !pageShown
-        ? t('attachments.openBrowser')
-        : browserPage === 'loading'
-          ? t('attachments.pageLoading')
-          : browserPage === 'unresponsive'
-            ? t('attachments.pageUnresponsive')
-            : browserPage === 'unavailable'
-              ? t('attachments.pageUnavailable')
-              : undefined
   const added = useComposerItems(box)
   const rawSections: ComposerAddSection[] = [
     {
@@ -181,23 +139,6 @@ export function useAddMenu({
           description: folderReason,
           disabled: folderDisabled,
         },
-        {
-          id: 'artifact',
-          label: t('attachments.attachArtifact'),
-          icon: <Glyph icon={StackStarIcon} />,
-        },
-        // The session's (or New session draft's) own browser tab; the web client has none.
-        ...(!isWeb && browserPanel
-          ? [
-              {
-                id: 'screenshot',
-                label: t('attachments.screenshot'),
-                icon: <Glyph icon={Camera01Icon} />,
-                description: shot,
-                disabled: !!shot,
-              },
-            ]
-          : []),
       ],
     },
     {
@@ -264,8 +205,6 @@ export function useAddMenu({
     if (added.pick(id) || (attachmentsDisabled && isAttachmentAddAction(id))) return
     if (id === 'files' || id === 'folder') box.pick(id)
     else if (id === 'remote-files') box.openRemoteFilePicker()
-    else if (id === 'artifact') box.openArtifactPicker()
-    else if (id === 'screenshot') box.screenshot()
     else if (id === 'mention') startWord('@')
     else if (id === 'commands') startWord('/')
     else if (id === 'delegate') onDelegate?.()

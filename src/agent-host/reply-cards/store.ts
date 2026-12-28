@@ -310,8 +310,8 @@ export class ReplyCardStore {
   }
 
   /** What a new session's agent is told: how freely it draws cards, and the installed ones. */
-  told(mode: ReplyCardMode = 'auto'): { mode: ReplyCardMode; offers: ReplyCardOffer[] } {
-    return { mode, offers: this.offers() }
+  told(mode: ReplyCardMode = 'ask'): { mode: ReplyCardMode; offers: ReplyCardOffer[] } {
+    return { mode, offers: mode === 'auto' ? this.offers() : [] }
   }
 
   /**

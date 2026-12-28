@@ -1,137 +1,72 @@
-<div align="center">
+# Kettu Lite
 
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-horizontal-dark.svg">
-    <img src="./assets/lockup-horizontal.svg" alt="Kettu — 编码 Agent 的桌面工作台" width="230">
-  </picture>
-</p>
+[English](./README.md) · [上游 Kettu](https://github.com/KettuAI/Kettu) · [配置示例](./examples/lite/builtins.json)
 
-<h3>颜值也是生产力。</h3>
+这是 Kettu 的精简分支。保留多 Agent 会话、本地与远程主机协作、用量统计、文件预览、Git 和终端。下方的客户端及生态介绍来自上游项目，可从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 下载安装包，也可在本地构建。安装包沿用 Kettu 的应用名与标识，安装时可能覆盖已有的 Kettu 并复用其数据，请先备份。
 
-<p>
-  并排运行 <b>Claude Code</b>、<b>Codex</b>、<b>OpenCode</b>、<b>Pi</b> 等 52 款编码 Agent，桌面专注协作，手机与网页随时接力。
-</p>
+## 本地运行
 
-<p>
-  <a href="#安装"><b>立即下载</b></a> &nbsp;·&nbsp;
-  <a href="https://app.kettu.sh">网页版</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh/zh-CN/docs/">文档</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh/zh-CN/">官网</a> &nbsp;·&nbsp;
-  <a href="https://www.kettu.sh/zh-CN/community/">交流群</a> &nbsp;·&nbsp;
-  <a href="./README.md">English</a>
-</p>
-
-<p>
-  <a href="https://github.com/KettuAI/Kettu/releases/latest"><img src="https://img.shields.io/github/v/release/KettuAI/Kettu?include_prereleases&label=%E7%89%88%E6%9C%AC&style=flat-square&labelColor=27272a&color=fa5615" alt="最新版本"></a>
-  <a href="https://github.com/KettuAI/Kettu/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdownload.kettu.sh%2Fbadges%2Fdownloads.json&label=%E4%B8%8B%E8%BD%BD%E9%87%8F&style=flat-square&labelColor=27272a&color=52525b" alt="总下载量"></a>
-  <a href="#支持的-agent"><img src="https://img.shields.io/badge/Agent-52-52525b?style=flat-square&labelColor=27272a" alt="支持 52 款 Agent"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/KettuAI/Kettu?label=%E8%AE%B8%E5%8F%AF%E8%AF%81&style=flat-square&labelColor=27272a&color=52525b" alt="开源许可证"></a>
-  <a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX-DO-e5a00d?style=flat-square&labelColor=27272a" alt="LINUX DO"></a>
-</p>
-
-<p><sub>赞助商 · <a href="https://www.kettu.sh/zh-CN/partners/">成为合作伙伴</a></sub></p>
-
-<p>
-  <a href="https://www.kettu.sh/go/packycode/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(max-width: 767px)" srcset="./assets/sponsors/packycode-strip-zh-narrow.svg"><img src="./assets/sponsors/packycode-strip-zh.svg" alt="PackyCode — 一站接入主流大模型，Codex、Claude Code 专属高速通道，最高省 80%，新用户送 $1 体验额度" width="818"></picture></a>
-</p>
-
-<p>
-  <a href="https://www.kettu.sh/go/yuyu-api/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/yuyu-api-card-zh-dark.svg"><img src="./assets/sponsors/yuyu-api-card-zh-light.svg" alt="鱼鱼API — Claude / GPT / Gemini 全协议统一 API" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/infistar/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/infistar-card-zh-dark.svg"><img src="./assets/sponsors/infistar-card-zh-light.svg" alt="无限星河AI — Claude / GPT / Gemini 等 200+ 官方模型" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/hrouter/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/hrouter-card-zh-dark.svg"><img src="./assets/sponsors/hrouter-card-zh-light.svg" alt="HRouter — Claude / GPT / Codex 等主力模型按量直连" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/apophiscode/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/apophiscode-card-zh-dark.svg"><img src="./assets/sponsors/apophiscode-card-zh-light.svg" alt="ApophisCode — 多模型统一接入，开源项目可申请免费订阅" width="270"></picture></a>
-  <a href="https://www.kettu.sh/go/codecat/readme-zh" rel="sponsored nofollow noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/sponsors/codecat-card-zh-dark.svg"><img src="./assets/sponsors/codecat-card-zh-light.svg" alt="Codecat — 满血 Claude / GPT / Gemini，高效少返工" width="270"></picture></a>
-</p>
-
-</div>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.webp">
-    <img src="./assets/hero-light.webp" width="100%" alt="Kettu 并排运行 Claude Code 与 Codex：左侧展示语法高亮的文件修改 Diff 并等待一键审批，右侧展示结构化多步提问卡片">
-  </picture>
-</p>
-
-<a id="安装"></a>
-
-## 下载与安装
-
-Kettu 开源免费。本机与局域网内的全部功能**无需注册账号**即可直接使用。
-
-| 平台           | 架构与环境要求                                                          | 获取方式                                                                                                                                                                                                                |
-| :------------- | :---------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **macOS**      | Apple 芯片 & Intel · 已签名并公证的 `.dmg`                              | [**官网下载**](https://www.kettu.sh/zh-CN/download/) · [Homebrew](https://formulae.brew.sh/cask/kettu) · [Releases](https://github.com/KettuAI/Kettu/releases/latest)                                                   |
-| **Windows**    | x64 & Arm64 · `setup.exe` _（未签名，提示时点「更多信息 → 仍要运行」）_ | [**官网下载**](https://www.kettu.sh/zh-CN/download/) · [Releases](https://github.com/KettuAI/Kettu/releases/latest)                                                                                                     |
-| **Linux**      | x64 & Arm64 · `.AppImage` _（需 `libfuse2` / `libfuse2t64`）_           | [**x64**](https://download.kettu.sh/latest/download/Kettu-x86_64.AppImage) · [**Arm64**](https://download.kettu.sh/latest/download/Kettu-arm64.AppImage) · [Releases](https://github.com/KettuAI/Kettu/releases/latest) |
-| **iOS & iPad** | 原生 SwiftUI · iOS 18+ · 公开测试（需配对电脑端）                       | [**TestFlight**](https://testflight.apple.com/join/zsbFyAPQ) · [源码](https://github.com/KettuAI/ios)                                                                                                                   |
-| **Android**    | 原生 Kotlin，支持应用内更新 · Android 8.0+                              | [**`Kettu.apk`**](https://download.kettu.sh/android/latest/download/Kettu.apk) · [Releases](https://github.com/KettuAI/android/releases/latest)                                                                         |
-| **HarmonyOS**  | 社区共建原生 ArkTS / ArkUI · HarmonyOS NEXT（API 23+）                  | [**`KettuAI/harmonyos`**](https://github.com/KettuAI/harmonyos)                                                                                                                                                         |
-| **Web 客户端** | 任意现代浏览器 · 跨网络端到端加密连回电脑                               | [**`app.kettu.sh`**](https://app.kettu.sh)                                                                                                                                                                              |
-
-**macOS 通过 Homebrew 安装：**
+使用 Node.js 24 和仓库指定的 pnpm 版本。在仓库根目录执行以下命令。
 
 ```sh
-brew install --cask kettu
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-<details>
-<summary><b>远程开发机 Daemon、Docker 与开源自建中继部署</b></summary>
+开发版默认使用独立的 `Kettu Dev` 数据目录。可以用 `KETTU_USER_DATA` 指定单独的开发目录。执行 `pnpm build` 可构建桌面应用、Daemon、Web 客户端及文件查看器。
 
-<br>
+如果 Agent 只支持 stdio，请安装 Rust 和 Cargo，并在启动应用前运行 `node native/mcp-bridge/build.mjs out/helpers`。这一步单独构建本地 MCP 桥接程序，`pnpm build` 不包含它。支持 HTTP 的 Agent 可以直接使用网关。
 
-**Linux / macOS 服务器或无头开发机**（[查看文档](https://www.kettu.sh/zh-CN/docs/devices/daemon/)）：
+## 更新
 
-```sh
-curl -fsSL https://kettu.sh/install | sh
-```
+桌面端仅从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 检查版本、下载更新和读取说明。**内测版**只看公开的 Pre-release，**稳定版**只看正式 Release。两个渠道都不读取 Actions 构建产物、草稿或上游更新服务。对应渠道尚未发布版本时，不会提示更新。首次安装内测包默认使用内测渠道，已有的渠道选择会保留。
 
-_（你也可以直接在桌面端「设置 › 主机」中填入 SSH 地址，Kettu 会自动在远端完成部署并接入。Linux 上 `kettu.service` 保持 `KillMode=mixed` 以防孤儿进程泄漏，`kettu restart` / `kettu update` 与桌面端远端更新前会检测活跃内置终端及残留于服务 cgroup 内的 `nohup`/`setsid` 后台进程并提示确认；非交互 CLI 场景可使用 `--force` 或 `-y` 跳过确认。）_
+Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEASES_URL` 指定私有 HTTP 或 HTTPS 镜像，下载时只允许同源跳转。Lite 会忽略继承的 GitHub 和 Kettu 下载服务地址。离线安装可用 `install.sh --local-archive`，同时提供已验签的 `KETTU_CHECKSUMS`。
 
-**Docker 部署**（支持 `amd64` 与 `arm64`，主机配对身份保存在 `kettu` 卷，代码挂载于 `/workspace`）：
+向 `main` 推送代码会自动运行 [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml)，签名包在 CI 中保留 14 天，不会自动发布。需要指定版本时，在 `main` 上手动运行 Package Lite，内测用 `X.Y.Z-beta.N`，正式版用 `X.Y.Z`。把成功的运行 ID 填入 [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml)，工作流会核对签名、提交和校验值，默认先创建草稿。
 
-```sh
-docker run -d --name kettu -p 4567:4567 -v kettu:/home/node -v ~/code:/workspace ghcr.io/kettuai/kettu
-docker exec kettu kettu direct add <服务器地址>:4567
-docker exec -it kettu kettu pair
-```
+只有 `main` 分支可以使用 `lite-signing` 环境中的 Ed25519 发布密钥和固定的 macOS 签名证书。客户端会验证更新清单的签名。macOS 应用使用自签证书，未经 Apple 公证，通过 DMG 更新。Windows 安装包没有 Authenticode 签名。安装前可核对发布页的 `SHA256SUMS` 及其签名。
 
-直连默认监听全部地址。只想通过 Tailscale 或某个网络连接时，写上它的网卡名或地址；它不在时 Kettu 会等它恢复，不会改成监听其他地址：
+## 默认行为
 
-```sh
-kettu direct listen tailscale0   # 也可以写 100.x.y.z、eth0/ipv4；写 all 恢复监听全部
-```
+- 新配置只启用会话协作和进度计划组，保留必要的协议工具。会话管理中的停止、归档、重命名、收件箱等操作默认关闭。到「市场 → 已安装 → 内置」调整开关或选择「Lite 默认」恢复。已有明确设置会保留。
+- 默认不追加汇报格式、自动审查、定期更新计划或下一条消息建议。卡片按需展示，Markdown、图表及普通文件预览仍可用。需要交互工具可单独开启 GenUI。会话来源、角色及凭据的安全边界仍然有效。
+- 桌面和主机停用内置浏览器、产物、发布和内置记忆。网页链接交给系统浏览器。历史数据与协议标识保留，旧记录中的相关入口不会打开原有功能。依赖产物作为输出的旧工作流需要改用普通文件和文本报告。
+- 可在市场添加自己的技能和 MCP 服务，或直接使用 Agent 的原生配置。需要跨会话记忆时，给对应 Agent 启用外部记忆技能或服务。
 
-`kettu direct` 只列出设备会尝试的地址，也就是私有网络和 VPN 的地址；不列出回环、链路本地和公网地址、`198.18.0.0/15`，以及容器和虚拟机的网桥。监听全部地址时，这些没有列出的地址上端口同样是开着的。
+## 统一 MCP 网关
 
-`kettu pair` 显示二维码和链接，链接里 `#` 后面的内容不会发给网站。`kettu pair --code` 还会生成 8 位配对码，这时会把链接临时交给 Kettu 账号服务。已配对的设备始终可以使用这台电脑的终端；要收回某台设备的权限，先用 `kettu devices` 查到它的 ID，再运行 `kettu devices remove <id>`。
+默认开启。参考 [Magpie 的路由设计](https://github.com/yetone/magpie/blob/main/docs/subsystems/mcp-router.md)，Lite 在每个支持并启用 Kettu MCP 的会话中使用一个 `kettu` 入口。已授权的项目服务和由 Kettu 托管的服务通过这个入口调用。使用同一个目录的会话也分别检查授权。服务原有的进程复用、密钥、工具禁用与变更审批规则继续生效。
 
-_（在无头 NAS 或 Docker 主机上，可通过 `-e KETTU_WEB_REMOTE_ADMIN=1` 或运行 `kettu web-admin on` 显式授权已认证网页客户端在「设置 › 远程访问」管理中继、设备发现开关与添加设备。）_
+| 调用                                                                             | 作用                                            |
+| -------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `find_tools({"query":""})`                                                       | 只列服务名和可用的内置工具名，不启动下游服务    |
+| `find_tools({"server":"docs","query":"search"})`                                 | 只在 docs 中查找工具。省略 server 可跨服务搜索  |
+| `call_kettu_tool({"server":"docs","tool":"search"})`                             | 读取参数定义，不执行                            |
+| `call_kettu_tool({"server":"docs","tool":"search","arguments":{"q":"example"}})` | 调用指定工具。无参数的工具传入 `"arguments":{}` |
 
-**私有化自建中继**（[`KettuAI/relay`](https://github.com/KettuAI/relay) —— 在你自己的服务器上运行端到端加密中继与网页版，无需 Kettu 账号）：
+表中 `docs` 和 `search` 是示例。网关有可路由的服务时会提供查找入口。Agent 自行管理的副本和明确指定由 Agent 运行的命令保留原连接方式。对于只能通过同名覆盖限制原生副本的 Agent，Lite 保留对应服务的独立连接。关闭该 Agent 的 Kettu MCP、缺少兼容的连接方式或设置 `"gateway": false` 时，按原有方式分别连接。将 Kettu 工具开放给其他应用仍需单独开启，也不会自动对外共享会话获准的第三方服务。
 
-```sh
-curl -fsSL https://kettu.sh/relay/install | sudo sh -s -- --domain relay.example.com
-```
+## 用文件管理技能和工具
 
-</details>
+在「市场 → 已安装 → 内置」复制当前主机的配置路径。默认是应用数据目录下的 `lite/`，目录不存在时使用 Lite 默认值。也可在启动主机前将 `KETTU_LITE_CONFIG_DIR` 设为已存在目录的绝对路径。每台主机单独配置，只从指定目录读取。修改后重启对应主机，并创建新会话。
 
-## 核心体验
+- `builtins.json` 可选。参考[最小示例](./examples/lite/builtins.json)。`gateway` 控制托管服务的路由。`tools`、`skills` 是内置名称白名单，省略该字段时沿用应用开关，空数组关闭该类。白名单只收窄权限，无法恢复已移除功能。关闭整组时对应技能也停用。要仅保留外部 MCP，可以使用 `{"tools":[],"skills":[],"gateway":true}`。
+- `descriptions` 可按工具名覆盖说明，每条最多 2048 个字符，参数格式和权限不变。`instructions.md` 可选，存放自行编写的全局补充说明。默认不添加。
+- `skills/<内置技能名>/SKILL.md` 可替换同名内置技能。文件包含 YAML 头部和正文，参见[会话技能示例](./examples/lite/skills/kettu-sessions/SKILL.md)。支持技能目录的 Agent 读取生成的副本，其他 Agent 可通过 `read_kettu_guide` 获取相同正文。自定义白名单时记得保留所需的 `read_kettu_guide`、`list_skills` 和 `read_skill`。
+- 在 `builtins.json` 中加入 `"extraSkills": ["project-notes"]` 可加载[自定义技能](./examples/lite/skills/project-notes/SKILL.md)。每个名称对应 `skills/<名称>/SKILL.md`，支持最多 128 个单文件技能。即使 `"skills": []` 也可单独启用。它们对启用 Kettu MCP 的会话可用，使用工具读取技能时还需允许 `list_skills` 和 `read_skill`。市场中的同名技能优先。多文件技能、脚本和按 Agent 分配的技能可通过市场或 Agent 自己的技能目录管理。
+- 所有文件使用 UTF-8。`builtins.json` 和每个 `SKILL.md` 的上限各为 64 KiB，`instructions.md` 为 16 KiB，`mcp.json` 为 256 KiB。配置格式错误、名称无效、软链接越界或文件不可读时，主机会停用内置工具、技能及通过这些文件管理的服务，在管理页标出问题文件。修正后重启即可。
 
-- **52 款 Agent 同窗协作**：直接复用本机 CLI、订阅与自定义模型服务商；支持最多九分屏、自动 Git Worktree 隔离、跨 Agent 交接、分叉（Fork）与运行中插话。
-- **透明审批与结构化决策**：改动前先看语法高亮 Diff 与风险命令标记，一键放行或拒绝；多步提问收纳于选项卡片作答。
+### 在主机上管理外部 MCP
 
-### 就在会话旁的一体化工作台
+将 [mcp.json 示例](./examples/lite/mcp.json) 放到同一配置目录。示例默认停用。替换服务地址或命令并移除对应的 `disabled` 后重启。配置可以执行本机命令，只使用受信任的目录和服务。该文件由主机只读加载，不会写入市场或同步给其他主机。
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/workbench-dark.webp">
-    <img src="./assets/workbench-light.webp" width="100%" alt="Kettu 会话旁侧的统一侧边面板，实时预览 Q4 Retention Deck 幻灯片，并与文件树、Git 标签页共享顶栏">
-  </picture>
-</p>
+- 在 `mcpServers` 下给每个服务取名，可用小写字母、数字、连字符和下划线，首字符为字母或数字，最长 48 个字符。`kettu` 为保留名称。市场中同名或同一端点的规则优先，包括已关闭的条目。
+- 远程服务使用 `url` 和可选的 `headers`，SSE 可设置 `"type": "sse"`。本地服务使用 `command`、`args` 和可选的 `env`。凭据请使用环境变量引用，例如 `"Authorization": "Bearer ${NOTES_TOKEN}"`。需要 OAuth 登录时在市场连接。
+- 可用 `agents` 限定 Agent ID、`projects` 限定项目绝对路径、`toolsOff` 禁用指定工具。三个字段都是数组，省略时沿用正常分配且不额外限制。跨服务搜索可能启动多个服务。只想查看服务目录时用空查询，查具体工具时带上 `server`。
+- 文件配置和项目服务的工具定义发生变化时，先在会话输入框的用量面板中打开 MCP 列表，查看变更并确认后才能调用受影响的工具。文件配置的服务也可在「市场 → 已安装 → 内置」审核。
 
-- **统一单行侧边面板**：文件树、Diff、Git 状态、每会话终端、任务面板、旁路问答与 Artifacts 全部收纳于右侧一排清爽标签页。
-- **实时 Artifacts 与内置工具**：预览网页、文档、幻灯片、PDF 与 Office 文件，支持圈选批注、导出 Word / PowerPoint 或一键发布到 `kettu.page`；内置浏览器、iOS / Android 设备与桌面操控随时可一键接管。
+## 工作流与扩展
 
 ### 工作流与插件市场
 

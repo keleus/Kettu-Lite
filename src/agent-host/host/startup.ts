@@ -9,7 +9,6 @@ import type { HostToMain } from '@shared/host-control'
 import type { Platform } from '@shared/platform'
 import type { ProjectFolderChangeResult, ProjectFolderMove } from '@shared/project-move'
 import type { UpdateResumeFile } from '@shared/update-resume'
-import { readLegacyKettuOwners } from '../artifacts/legacy-owners'
 import { clearFlagSettings, flagSettingsFolder } from '../claude/flag-settings'
 import { consumeFileAccessReopen } from '../file-access/reopen'
 import type {
@@ -527,7 +526,6 @@ export interface PostReadyBackfillsParams {
   reconcileRoutines(): Promise<void>
   startRoutines(): void
   loadAutofix(): Promise<void>
-  claimArtifactOwners(owners: readonly { id: string; accountId: string }[]): Promise<number>
   probeFileAccess(): Promise<FileAccessStatus>
   reconcileFileAccessReopen(pending: FileAccessReopenFile): Promise<unknown>
 }
@@ -545,14 +543,6 @@ export function startPostReadyBackfills(params: PostReadyBackfillsParams): PostR
   void params.loadAutofix().catch((error: unknown) => {
     params.log('warn', `Could not load auto-fix watches: ${(error as Error).message}`)
   })
-  void readLegacyKettuOwners(params.userDataPath)
-    .then((owners) => (owners.length > 0 ? params.claimArtifactOwners(owners) : 0))
-    .catch((error: unknown) => {
-      params.log(
-        'warn',
-        `Could not backfill legacy artifact ownership: ${(error as Error).message}`,
-      )
-    })
   if (params.pendingFileAccessReopen && params.platform === 'darwin') {
     const pending = params.pendingFileAccessReopen
     setTimeout(() => {
@@ -596,7 +586,6 @@ export interface StartupStoresLoaders {
   attachments(): Promise<void>
   artifactService(): Promise<void>
   routines(): Promise<void>
-  memory(): Promise<void>
   workflowLibrary(): Promise<void>
   plugins(): Promise<unknown>
   workflowSuggestions(): Promise<void>
@@ -662,7 +651,6 @@ export function loadStartupStores(
       loaders.attachments(),
       startup.subStep('store.artifact-service', loaders.artifactService),
       startup.subStep('store.routines', loaders.routines),
-      loaders.memory(),
       loaders.workflowLibrary(),
       startup.subStep('store.plugins', loaders.plugins),
       loaders.workflowSuggestions(),

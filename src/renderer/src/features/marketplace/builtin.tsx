@@ -35,18 +35,20 @@ import {
   matchBuiltinPreset,
   type BuiltinMcpPresetId,
   type KettuBuiltinGroup,
+  REMOVED_GROUPS,
 } from '@shared/kettu-builtin'
 import {
   BUILTIN_GROUP_DISPLAY_ORDER,
   BUILTIN_GROUPS_FIRST,
   summarizeBuiltinContext,
 } from '@shared/marketplace-installed'
-import { tokensOf } from '@shared/mcp-insight'
+import { LITE_SERVER_PREFIX } from '@shared/lite'
+import { changedCount, tokensOf } from '@shared/mcp-insight'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { SettingSwitch } from '@renderer/features/settings/controls'
 import { useTokenUnit } from '@renderer/hooks/use-token-unit'
-import { copyOrTell } from '@renderer/lib/clipboard'
+import { copyOrTell, copyWithToast } from '@renderer/lib/clipboard'
 import { tokens } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { isWeb } from '@renderer/lib/platform'
@@ -75,6 +77,7 @@ import {
 } from './market-ui'
 import { sentenceGap } from './market-numbers'
 import { opens } from './market-rows'
+import { McpToolChangesDialog, McpToolChangesTag } from './mcp-tool-changes'
 import { builtinSkillItemKey } from './model'
 
 const GROUP_ICONS: Record<McpToolGroup, IconSvgElement> = {
@@ -131,7 +134,7 @@ function useParts() {
     const filter = { disabledGroups, disabledTools }
     const byId = new Map<McpToolGroup, ToolState[]>()
     for (const tool of listed ?? []) {
-      if (tool.locked) continue
+      if (tool.locked || REMOVED_GROUPS.has(tool.group)) continue
       const off = tool.group !== 'plugins' && isBuiltinToolDisabled(filter, tool.group, tool.name)
       const own = byId.get(tool.group) ?? []
       own.push({ tool, off, bytes: toolBytes(tool) })
@@ -149,6 +152,7 @@ function useParts() {
       { disabledGroups, disabledTools },
       new Set(parts.flatMap(({ id }) => (id === 'plugins' ? [] : [id]))),
     ),
+    lite: status?.lite,
     external: status?.external,
     cli: status?.cli,
   }
@@ -180,45 +184,90 @@ export function BuiltInShelf() {
 export function BuiltInPage() {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
-  const { parts, running, preset, external, cli } = useParts()
+  const { parts, running, preset, external, cli, lite } = useParts()
   if (!parts) return <RowBones rows={BUILTIN_GROUPS_FIRST} />
   const groups = new Set<KettuBuiltinGroup>(
     parts.flatMap(({ id }) => (id === 'plugins' ? [] : [id])),
   )
   return (
     <>
-      <div className="mkt-built-head">
-        <p className="mkt-note">
-          {t('market.installed.builtInLine')}
-          {sentenceGap()}
-          <ContextWords parts={parts} />
-        </p>
-        <MarketPick
-          label={t(`builtinPage.presets.${preset ?? 'custom'}`)}
-          menuLabel={t('builtinPage.presetLabel')}
-        >
-          {(close) =>
-            (['full', 'coding', 'minimal'] as BuiltinMcpPresetId[]).map((id) => (
-              <MarketChoice
-                key={id}
-                on={preset === id}
-                label={t(`builtinPage.presets.${id}`)}
-                line={t(`builtinPage.presetLines.${id}`)}
-                onSelect={() => {
-                  close()
-                  void applyBuiltinMcpPreset(scope, id, groups)
-                }}
-              />
-            ))
-          }
-        </MarketPick>
-      </div>
+      {parts.length > 0 && (
+        <div className="mkt-built-head">
+          <p className="mkt-note">
+            {t('market.installed.builtInLine')}
+            {sentenceGap()}
+            <ContextWords parts={parts} />
+          </p>
+          <MarketPick
+            label={t(`builtinPage.presets.${preset ?? 'custom'}`)}
+            menuLabel={t('builtinPage.presetLabel')}
+          >
+            {(close) =>
+              (['lite', 'full', 'coding', 'minimal'] as BuiltinMcpPresetId[]).map((id) => (
+                <MarketChoice
+                  key={id}
+                  on={preset === id}
+                  label={t(`builtinPage.presets.${id}`)}
+                  line={t(`builtinPage.presetLines.${id}`)}
+                  onSelect={() => {
+                    close()
+                    void applyBuiltinMcpPreset(scope, id, groups)
+                  }}
+                />
+              ))
+            }
+          </MarketPick>
+        </div>
+      )}
       {!running && (
         <p className="mkt-note" role="status">
           <MarketStatus tone="warn">{t('kettu.notRunning')}</MarketStatus>
         </p>
       )}
-      <Parts parts={parts} />
+      {lite && (
+        <div className="mkt-built-head">
+          <div className="min-w-0">
+            <p className="mkt-note">
+              {t(lite.gateway ? 'builtinPage.gatewayOn' : 'builtinPage.gatewayOff')}
+              {sentenceGap()}
+              {t('builtinPage.localProfile')}
+            </p>
+            <p className="mkt-note break-all" data-selectable="">
+              {lite.directory}
+            </p>
+            {lite.configuredSkills?.length ? (
+              <p className="mkt-note break-all">
+                {t('builtinPage.localSkills', { names: lite.configuredSkills.join(', ') })}
+              </p>
+            ) : null}
+            {lite.configuredServers?.length ? (
+              <p className="mkt-note break-all">
+                {t('builtinPage.localServers', { names: lite.configuredServers.join(', ') })}
+              </p>
+            ) : null}
+            {parts.length === 0 && !lite.invalidFile && (
+              <p className="mkt-note">{t('builtinPage.noBuiltins')}</p>
+            )}
+            {lite.invalidFile && (
+              <p role="status" className="mkt-note">
+                <MarketStatus tone="warn">
+                  {t('builtinPage.profileInvalid', { file: lite.invalidFile })}
+                </MarketStatus>
+              </p>
+            )}
+          </div>
+          <MarketButton
+            look="quiet"
+            onClick={() => copyWithToast(lite.directory, t('builtin.external.copied'))}
+          >
+            {t('builtinPage.copyPath')}
+          </MarketButton>
+        </div>
+      )}
+      {lite?.configuredServers?.length ? (
+        <FileServerChanges names={lite.configuredServers} />
+      ) : null}
+      {parts.length > 0 && <Parts parts={parts} />}
       <AgentsShelf />
       <OtherAppsShelf external={external} cli={cli} />
     </>
@@ -260,6 +309,46 @@ function ContextWords({ parts }: { parts: readonly Part[] }) {
         later: tokens(summary.whenUsedTokens, unit),
       })}
     </span>
+  )
+}
+
+// A session may lack a usage meter. Keep file-managed tools reviewable on their host as well.
+function FileServerChanges({ names }: { names: string[] }) {
+  const { t } = useTranslation('marketplace')
+  const { useMarketplaceStore } = useHostScope()
+  const changes = useMarketplaceStore((s) => s.mcpToolChanges)
+  const [reviewing, setReviewing] = useState<string | null>(null)
+  const pending = names.flatMap((name) => {
+    const change = changes[LITE_SERVER_PREFIX + name]
+    return change?.guard === 'hold' && changedCount(change) > 0 ? [{ name, change }] : []
+  })
+  return (
+    <>
+      {pending.length > 0 && (
+        <Tray>
+          {pending.map(({ name, change }) => (
+            <TrayLine
+              key={name}
+              icon={PlugSocketIcon}
+              title={name}
+              line={<McpToolChangesTag changes={change} />}
+            >
+              <MarketButton onClick={() => setReviewing(name)}>
+                {t('mcp.page.reviewChanges')}
+              </MarketButton>
+            </TrayLine>
+          ))}
+        </Tray>
+      )}
+      {reviewing && (
+        <McpToolChangesDialog
+          server={{ id: LITE_SERVER_PREFIX + reviewing, title: reviewing }}
+          changes={changes[LITE_SERVER_PREFIX + reviewing] ?? null}
+          open
+          onOpenChange={(open) => !open && setReviewing(null)}
+        />
+      )}
+    </>
   )
 }
 

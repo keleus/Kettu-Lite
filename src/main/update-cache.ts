@@ -12,7 +12,7 @@ import {
 } from './update-range-resume'
 import { compareVersions } from './update-state'
 
-const UPDATER_CACHE_DIR_NAME = 'kettu-updater'
+const UPDATER_CACHE_DIR_NAME = 'kettu-lite-updater'
 // Matches versioned desktop installer filenames such as Kettu-0.1.49-x64-setup.exe,
 // Kettu-0.1.49-beta.1-x64-setup.exe, Kettu-0.1.49-arm64-mac.zip, and Kettu-0.1.49-arm64.dmg.
 const VERSION_BEFORE_ARTIFACT_SUFFIX =
@@ -61,7 +61,7 @@ export async function readPendingUpdateVersion(cacheDir: string): Promise<string
  *   （保留版本号 > currentVersion 的待安装更新，避免误删已下载未重启的更新）。
  * - Windows：因已禁用增量下载（disableDifferentialDownload = true），额外删除根目录冗余的 installer.exe。
  * - macOS：保留根目录 update.zip 和 current.blockmap 以维持增量下载；
- *   同时清理 Link 模式 <userData>/updates/ 下版本号 <= currentVersion 的 .dmg 及残留 .part。
+ *   同时清理 Link 模式 <userData>/lite-updates/ 下版本号 <= currentVersion 的 .dmg 及残留 .part。
  */
 export async function cleanupStaleUpdateCache(options: {
   platform: Platform
@@ -118,7 +118,7 @@ export async function cleanupStaleUpdateCache(options: {
     }
   }
 
-  // 4. Clean expired or already-installed resumable `.part` files in `kettu-updater/resume`.
+  // 4. Clean expired or already-installed resumable `.part` files in `kettu-lite-updater/resume`.
   await cleanupStaleParts(join(cacheDir, DESKTOP_RESUME_DIR_NAME), {
     now: Date.now(),
     ttlMs: DEFAULT_PART_TTL_MS,

@@ -67,7 +67,7 @@ function inboxEvents(port: TestPort): Extract<HostEvent, { type: 'agentInbox.cha
 async function readySession(
   options: { userDataPath?: string; projectDir?: string } = {},
 ): Promise<{ host: TestHost; window: TestPort; id: string }> {
-  const host = await startTestHost(options)
+  const host = await startTestHost({ ...options, allTools: true })
   hosts.push(host)
   const window = host.connect()
   const { id } = await window.request('sessions.create', {
@@ -180,7 +180,7 @@ it('posts non-blocking inbox items via post_inbox, stores preview blobs, never i
   await host.stop()
   hosts.pop()
 
-  const restarted = await startTestHost({ userDataPath, projectDir })
+  const restarted = await startTestHost({ allTools: true, userDataPath, projectDir })
   hosts.push(restarted)
   const nextWindow = restarted.connect()
 
@@ -537,7 +537,7 @@ it('reconciles persisted open auto-failed inbox cards for superseded turns and m
     ),
   )
 
-  const restarted = await startTestHost({ userDataPath, projectDir })
+  const restarted = await startTestHost({ allTools: true, userDataPath, projectDir })
   hosts.push(restarted)
   const nextWindow = restarted.connect()
 
@@ -593,7 +593,7 @@ it('keeps a thousand open items over a restart, in pages and for a client that r
     JSON.stringify({ version: 1, legacyAutoReportsArchivedAt: baseAt, items: [...done, ...open] }),
   )
 
-  const restarted = await startTestHost({ userDataPath, projectDir })
+  const restarted = await startTestHost({ allTools: true, userDataPath, projectDir })
   hosts.push(restarted)
   const client = restarted.connect()
   const all = [...open.reverse(), ...done.reverse()].map((entry) => entry.id)

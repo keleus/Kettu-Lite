@@ -26,6 +26,7 @@ import {
   writePartMeta,
   type PartResumeMeta,
 } from '../main/update-range-resume'
+import { fetchDaemonAsset } from './signed-release'
 
 /** Prefix for exclusive staging directories holding verified packages (shared with cleanup). */
 export const STAGE_DIR_PREFIX = 'kettu-daemon-stage-'
@@ -533,7 +534,7 @@ async function downloadFromSingleSource(
       }, connectTimeoutMs)
       connectTimer.unref?.()
 
-      const response = await doFetch(url, {
+      const response = await fetchDaemonAsset(doFetch, url, {
         headers,
         signal: attemptAbort.signal,
       })

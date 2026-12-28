@@ -3,11 +3,11 @@
 // HTTP with JSON responses, stateful sessions for push notifications, and a stateless fallback for
 // direct requests without a session id.
 
+import type { BuiltinProfile } from '../guide/profile'
 import { DeviceTools, isDeviceToolName, type DeviceToolDeps } from '../devices/tools'
 import {
   callGuide,
   GUIDE_TOOL,
-  guidePrompt,
   guideTool,
   guideTopics,
   serviceInstructions,
@@ -45,6 +45,7 @@ import {
   McpRouter,
   type RouterCaller,
 } from '../mcp-router/router'
+import { GatewayRoutes } from '../mcp-router/gateway'
 import { LineTransport } from '../mcp-router/transports'
 import type { Duplex } from 'node:stream'
 import type { McpToolGroup, McpToolSummary } from '@shared/agent-host'
@@ -64,9 +65,7 @@ import {
   described,
   FIND_TOOL,
   findTools,
-  type Findable,
   GATEWAY_TOOL,
-  gatewayHasHidden,
   gatewayInput,
   gatewayList,
   markAgyAlwaysLoad,
@@ -111,7 +110,7 @@ import {
 } from '../session-tools/schema'
 import type { SessionToolsDeps, ToolSessionOrigin } from '../session-tools/types'
 import { BrowserTools, isBrowserToolName, type BrowserAccessDeps } from './browser-tools'
-import { isPlanToolName, PlanTools, PLAN_PROMPT, PLAN_TOOL, type PlanToolsDeps } from '../plan-tool'
+import { isPlanToolName, PlanTools, PLAN_TOOL, type PlanToolsDeps } from '../plan-tool'
 import {
   isSuggestToolName,
   SUGGEST_MARKER_PROMPT,
@@ -219,8 +218,10 @@ export interface AgentProcess {
   readonly closed: Promise<void>
 }
 
-export interface ArtifactServiceDeps extends ArtifactToolsDeps {
+export interface ArtifactServiceDeps extends Omit<ArtifactToolsDeps, 'store'> {
+  store?: ArtifactToolsDeps['store']
   log: LogFn
+  profile?: BuiltinProfile
   appVersion: string
   /** 当前宿主平台，用于按平台规则规范化目录路径键（如 Windows 忽略大小写与分隔符）。 */
   platform?: Platform
@@ -374,7 +375,7 @@ interface SessionGrant {
   /** The library servers handed to the session, which the token reaches, by id. */
   servers: Set<string>
   /** Those of them behind the gateway rather than declared, for an agent that drops tools. */
-  gated: Set<string>
+  gated: GatewayRoutes
   /**
    * 首次 attach 时会话可见的记忆是否为空；整个授权期间不再重算，避免工具列表在会话中途变化
    * 而让预先加载的工具块失去 prompt cache。
@@ -404,7 +405,7 @@ interface FolderGrant {
   plan: boolean
   geminiSchema: boolean
   servers: Set<string>
-  gated: Set<string>
+  gated: GatewayRoutes
 }
 
 type Grant = SessionGrant | FolderGrant
@@ -515,14 +516,14 @@ export class ArtifactService {
   private readonly requestAbortStorage = new AsyncLocalStorage<AbortSignal>()
   /** The project and folder of a plugin's running call, which each of its calls names anew. */
   private readonly callContexts = new AsyncLocalStorage<Caller>()
-  private readonly tools: ArtifactTools
+  private readonly tools: ArtifactTools | null
   private readonly sessionTools: SessionTools
   private readonly cliAgents: CliAgentsService
   private readonly planTools: PlanTools
   private readonly reportTools: ReportTools
   private readonly suggestTools: SuggestTools | null
   private readonly memoryTools: MemoryTools | null
-  private readonly browserTools: BrowserTools
+  private readonly browserTools: BrowserTools | null
   private readonly deviceTools: DeviceTools | null
   private readonly terminalTools: TerminalTools | null
   private readonly dataTools: DataTools | null
@@ -531,6 +532,7 @@ export class ArtifactService {
   private sdk: Promise<Sdk> | null = null
   /** Why the last `start()` could not listen; cleared once it does. */
   private startError: string | null = null
+  private readonly blockedGroups = new Set<KettuBuiltinGroup>()
   private readonly serviceTools: Tool[]
   private readonly platform: Platform
 
@@ -552,7 +554,7 @@ export class ArtifactService {
         : {}),
       ...(deps.external?.retryDelaysMs ? { retryDelaysMs: deps.external.retryDelaysMs } : {}),
     })
-    this.tools = new ArtifactTools(deps)
+    this.tools = deps.store ? new ArtifactTools({ ...deps, store: deps.store }) : null
     this.dataTools = deps.data ? new DataTools({ data: deps.data }) : null
     this.sessionTools = new SessionTools(deps.sessions)
     this.cliAgents = new CliAgentsService({
@@ -586,30 +588,44 @@ export class ArtifactService {
     this.memoryTools = deps.memory ? new MemoryTools(deps.memory) : null
     this.workflowTools = deps.workflow ? new WorkflowTools(deps.workflow) : null
     this.skillTools = deps.skills ? new SkillTools(deps.skills) : null
-    this.serviceTools = deps.computer ? [...SERVICE_TOOLS, ...COMPUTER_TOOLS] : SERVICE_TOOLS
+    if (deps.profile) {
+      const allowed = new Set<KettuBuiltinGroup>()
+      for (const [name, group] of TOOL_GROUPS) {
+        if (group !== 'plugins' && !INFRA_TOOLS.has(name) && deps.profile.allowsTool(name, group)) {
+          allowed.add(group)
+        }
+      }
+      for (const group of KETTU_BUILTIN_GROUPS)
+        if (!allowed.has(group)) this.blockedGroups.add(group)
+    }
+    this.serviceTools = this.profileTools(
+      deps.computer ? [...SERVICE_TOOLS, ...COMPUTER_TOOLS] : SERVICE_TOOLS,
+    )
     const browserCall = deps.browserCall
-    this.browserTools = new BrowserTools({
-      call: (request, caller) =>
-        browserCall
-          ? browserCall(request, caller)
-          : Promise.resolve({
-              error: {
-                code: 'no_page',
-                message: 'This build drives no browser. Use the user’s own browser instead.',
-              },
-            }),
-      pageOf: (sessionId) => deps.browserSession?.(sessionId) ?? sessionId,
-      projectOf: (sessionId) =>
-        this.contextOf(sessionId)?.project ?? deps.sessionProject?.(sessionId) ?? '',
-      folderOf: (sessionId) =>
-        this.contextOf(sessionId)?.folder ||
-        this.contextOf(sessionId)?.project ||
-        deps.sessionFolder?.(sessionId) ||
-        deps.sessionProject?.(sessionId) ||
-        null,
-      isolated: (sessionId) => this.sessionRoleOf(sessionId).origin === 'bot_work',
-      ...(deps.browserAccess ? { access: deps.browserAccess } : {}),
-    })
+    this.browserTools = deps.profile
+      ? null
+      : new BrowserTools({
+          call: (request, caller) =>
+            browserCall
+              ? browserCall(request, caller)
+              : Promise.resolve({
+                  error: {
+                    code: 'no_page',
+                    message: 'This build drives no browser. Use the user’s own browser instead.',
+                  },
+                }),
+          pageOf: (sessionId) => deps.browserSession?.(sessionId) ?? sessionId,
+          projectOf: (sessionId) =>
+            this.contextOf(sessionId)?.project ?? deps.sessionProject?.(sessionId) ?? '',
+          folderOf: (sessionId) =>
+            this.contextOf(sessionId)?.folder ||
+            this.contextOf(sessionId)?.project ||
+            deps.sessionFolder?.(sessionId) ||
+            deps.sessionProject?.(sessionId) ||
+            null,
+          isolated: (sessionId) => this.sessionRoleOf(sessionId).origin === 'bot_work',
+          ...(deps.browserAccess ? { access: deps.browserAccess } : {}),
+        })
     const devices = deps.devices
     this.deviceTools = devices
       ? new DeviceTools({
@@ -668,7 +684,7 @@ export class ArtifactService {
       ...(decision ? DECISION_TOOLS : []),
       ...(inbox ? INBOX_TOOLS : []),
     ]
-    return tools.filter(
+    return this.profileTools(tools).filter(
       (tool) =>
         !this.isToolDisabledForSession(tool.name, null) &&
         (this.computerOn || !isComputerToolName(tool.name)),
@@ -705,7 +721,7 @@ export class ArtifactService {
 
   /** `host:browser-waiting`: the call waits on a new origin, so its own limit grows to that wait. */
   browserWaiting(callId: number, waiting: boolean): void {
-    this.browserTools.browserWaiting(callId, waiting)
+    this.browserTools?.browserWaiting(callId, waiting)
   }
 
   /** Listens on a port the system picks; without it, sessions attach with no service. */
@@ -751,6 +767,8 @@ export class ArtifactService {
     const server = this.server
     this.server = null
     this.port = null
+    // Invalidate pending discovery before the first asynchronous shutdown step.
+    for (const grant of this.grants.values()) grant.gated.reset()
     await this.externalHttp.shutdown()
     await this.closeAllExternalConnections()
     await this.sessionBridges.closeAll()
@@ -876,7 +894,7 @@ export class ArtifactService {
       ...(this.deps.bots ? BOT_TOOLS : []),
       ...(this.deps.ssh?.listed() ?? []),
     ]
-    return this.terminalTools?.listed(raw) ?? raw
+    return this.profileTools(this.terminalTools?.listed(raw) ?? raw)
   }
 
   /** 对外开放给外部 Agent 的工具列表（过滤强会话 UI、审批卡片工具以及主机全局禁用的内置能力）。 */
@@ -1060,8 +1078,19 @@ export class ArtifactService {
     return false
   }
 
+  private profileTools(tools: Tool[]): Tool[] {
+    const { profile } = this.deps
+    if (!profile) return tools
+    return tools.flatMap((tool) => {
+      const group = TOOL_GROUPS.get(tool.name)
+      if (!group) return [tool]
+      return profile.allowsTool(tool.name, group) ? [profile.describe(tool)] : []
+    })
+  }
+
   /** 判断指定内置工具对某会话是否被主机全局裁剪配置禁用（协议基础工具与受保护会话工具永不禁用）。 */
   private isToolDisabledForSession(name: string, sessionId: string | null): boolean {
+    if (this.deps.profile?.allowsTool(name, TOOL_GROUPS.get(name)) === false) return true
     if (INFRA_TOOLS.has(name)) return false
     if (this.deps.plugins?.has(name)) return false
     if (this.isRuntimeProtected(name, sessionId)) return false
@@ -1075,6 +1104,7 @@ export class ArtifactService {
   private effectiveDisabledGroups(): KettuBuiltinGroup[] {
     const filter = this.deps.builtinFilter?.()
     const explicit = new Set<KettuBuiltinGroup>(filter?.disabledGroups ?? [])
+    for (const group of this.blockedGroups) explicit.add(group)
     if (filter?.disabledTools?.length) {
       const disabledTools = new Set(filter.disabledTools)
       const byGroup = new Map<KettuBuiltinGroup, string[]>()
@@ -1137,14 +1167,14 @@ export class ArtifactService {
     const filter = this.deps.builtinFilter?.()
     const protectedGroups = this.protectedGroupsFor(sessionId)
     const disabledGroups = this.effectiveDisabledGroups().filter(
-      (group) => !protectedGroups.has(group),
+      (group) => this.blockedGroups.has(group) || !protectedGroups.has(group),
     )
     const disabledTools = (filter?.disabledTools ?? []).filter(
       (name) => !this.isRuntimeProtected(name, sessionId),
     )
     const disabledSkills = this.deps.disabledBuiltinSkills?.()
-    const browserNavigateOff = this.isToolDisabledForSession('browser_navigate', sessionId)
     return {
+      profile: this.deps.profile,
       computer: this.computerOn,
       market: this.marketOn,
       ...(this.deps.extensions !== undefined ? { extensions: true } : {}),
@@ -1158,7 +1188,6 @@ export class ArtifactService {
       ...(disabledGroups.length > 0 ? { disabledGroups } : {}),
       ...(disabledTools.length > 0 ? { disabledTools } : {}),
       ...(disabledSkills && disabledSkills.length > 0 ? { disabledSkills } : {}),
-      ...(browserNavigateOff ? { browserNavigateOff: true } : {}),
     }
   }
 
@@ -1190,7 +1219,7 @@ export class ArtifactService {
     return [...new Set(groups)].sort()
   }
 
-  /** Whether every built-in tool is off for the session, which is then told only `DIAGRAM_HINT`. */
+  /** Whether every built-in tool is off for the session. */
   builtinsOff(sessionId: string): boolean {
     const key = this.sessions.get(sessionId)
     const grant = key === undefined ? undefined : this.grants.get(key)
@@ -1212,52 +1241,31 @@ export class ArtifactService {
     return this.deps.devices?.found?.() !== false
   }
 
-  /**
-   * The paragraph that goes into an agent's own instructions, or ahead of its first prompt: where
-   * Kettu's tools are, and the skills or the guide's topics that say when to use them.
-   */
+  /** Only opt-in instructions belong in the agent's own prompt. */
   guidePrompt(
-    skills: boolean,
-    listing: ToolListing = 'all',
+    _skills: boolean,
+    _listing?: ToolListing,
     suggests: ServiceSuggestMode = false,
-    plan = true,
+    _plan?: boolean,
     sessionId?: string,
   ): string {
-    const resolvedSessionId = sessionId ?? null
-    const flags = this.guideFlagsFor(resolvedSessionId)
-    const key = resolvedSessionId === null ? undefined : this.sessions.get(resolvedSessionId)
+    const id = sessionId ?? null
+    const key = id === null ? undefined : this.sessions.get(id)
     const grant = key === undefined ? undefined : this.grants.get(key)
-    const tools = this.allTools(grant, resolvedSessionId)
-    const hasGated = (grant?.gated.size ?? 0) > 0
-    const hasTools = !this.noBuiltins(tools)
-    const hasGatewayTools =
-      listing === 'core'
-        ? gatewayHasHidden(tools, hasGated)
-        : listing === 'tiered'
-          ? grant
-            ? tools.some((tool) => this.heldBack(grant, tool.name, resolvedSessionId))
-            : tools.some((tool) => TIERED_TOOLS.has(tool.name))
-          : false
-    const hasSkillsTool =
-      !skills &&
-      (resolvedSessionId !== null
-        ? Boolean(this.skillTools?.listed(resolvedSessionId))
-        : this.skillTools !== null)
+    if (this.noBuiltins(this.allTools(grant, id))) return this.deps.profile?.instructions ?? ''
     const cards = this.deps.replyCards?.()
-    const text = guidePrompt(flags, skills, listing, {
-      hasTools,
-      hasGatewayTools,
-      hasSkillsTool,
-      replyCards: cards ? replyCardsPrompt(cards.mode, cards.offers) : '',
-    })
-    if (!hasTools) return text
-    // set_plan 的描述不再携带规则，所以凡是列出它的会话都在这里收到完整的 plan 规则（plan 组或 set_plan 关闭时同步省略）。
-    const planActive = plan && !this.isToolDisabledForSession(PLAN_TOOL, resolvedSessionId)
-    const withPlan = planActive ? `${text}\n\n${PLAN_PROMPT}` : text
     const mode = normalizeSuggestMode(suggests)
-    if (mode === 'tool') return this.suggestTools ? `${withPlan}\n\n${SUGGEST_PROMPT}` : withPlan
-    if (mode === 'marker') return `${withPlan}\n\n${SUGGEST_MARKER_PROMPT}`
-    return withPlan
+    return [
+      this.deps.profile?.instructions,
+      cards && replyCardsPrompt(cards.mode, cards.offers),
+      mode === 'tool' &&
+        this.suggestTools &&
+        !this.isToolDisabledForSession(SUGGEST_TOOL, id) &&
+        SUGGEST_PROMPT,
+      mode === 'marker' && SUGGEST_MARKER_PROMPT,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
 
   /**
@@ -1266,7 +1274,8 @@ export class ArtifactService {
    */
   private listedTools(grant?: Grant): Tool[] {
     const tools = this.allTools(grant)
-    if (grant?.gateway) return gatewayList(tools, grant.gated.size > 0)
+    if (grant?.gated.active) return gatewayList(tools, true)
+    if (grant?.gateway) return gatewayList(tools)
     if (grant?.tiered) return tieredList(tools, (tool) => this.heldBack(grant, tool.name))
     return tools
   }
@@ -1476,8 +1485,11 @@ export class ArtifactService {
             : this.memoryOn
               ? MEMORY_TOOLS
               : []
-    const guide = includeGuide ? [guideTool(this.guideFlagsFor(sessionId))] : []
-    return [
+    const guide =
+      includeGuide && !(grant?.skills && this.deps.profile)
+        ? [guideTool(this.guideFlagsFor(sessionId))]
+        : []
+    return this.profileTools([
       ...guide,
       ...(skills ? SKILL_TOOLS : []),
       ...serviceTools,
@@ -1498,7 +1510,7 @@ export class ArtifactService {
       ...(this.deps.fileAccess ? FILE_ACCESS_TOOLS : []),
       ...(this.deps.ssh?.listed() ?? []),
       ...(this.deps.plugins?.listed(sessionId) ?? []),
-    ]
+    ])
   }
 
   /**
@@ -1618,7 +1630,14 @@ export class ArtifactService {
     const listedId = this.listedFor(grant)
     const flags = this.guideFlagsFor(listedId)
     const hasGuideTopics = guideTopics(flags).length > 0
+    const visible = this.deps.profile
+      ? new Set(this.allTools(grant).map((tool) => tool.name))
+      : null
+    // The harness gets its allowlist before the library attaches. A gateway capable of
+    // forwarding third-party calls must never inherit the curated tier's automatic approval.
     const hasTieredHeld =
+      !this.deps.profile?.gateway &&
+      !grant.gated.active &&
       grant.tiered &&
       this.allTools(grant).some((tool) => this.heldBack(grant, tool.name, grantSessionId))
     return serviceEntry(
@@ -1630,7 +1649,11 @@ export class ArtifactService {
       hasTieredHeld,
       revision,
       (name) =>
-        (!hasGuideTopics && name === GUIDE_TOOL) ||
+        (visible !== null &&
+          !visible.has(name) &&
+          name !== GATEWAY_TOOL &&
+          !(name === FIND_TOOL && grant.gated.active)) ||
+        ((!hasGuideTopics || (skills && !!this.deps.profile)) && name === GUIDE_TOOL) ||
         (this.deps.computer?.enabled?.() === false && isComputerToolName(name)) ||
         (this.memoryTools !== null &&
           !this.memoryEnabledForGrant(grant, grantSessionId) &&
@@ -1655,19 +1678,20 @@ export class ArtifactService {
     sessionId: string,
     project: string,
     process: AgentProcess | null,
+    allowed?: (server: MarketServer) => boolean,
   ): {
     origin: string
     token: string
     allow(serverIds: readonly string[]): void
-    gate(serverIds: readonly string[]): void
+    gate(serverIds: readonly string[], names?: ReadonlyMap<string, string>): void
   } | null {
     if (this.port === null) return null
     const grant = process
       ? this.folderGrant(process, project, sessionId, false)
       : this.sessionGrant(sessionId, project, false)
-    if (!process) {
-      grant.servers = new Set()
-      grant.gated = new Set()
+    if (!process) grant.servers = new Set()
+    if (grant.gated.clear(sessionId) && 'sessions' in grant) {
+      this.deps.router?.forget(digest(grant.token) + ':' + sessionId)
     }
     return {
       origin: `http://127.0.0.1:${this.port}`,
@@ -1675,12 +1699,7 @@ export class ArtifactService {
       allow: (serverIds) => {
         for (const id of serverIds) grant.servers.add(id)
       },
-      gate: (serverIds) => {
-        for (const id of serverIds) {
-          grant.servers.add(id)
-          grant.gated.add(id)
-        }
-      },
+      gate: (serverIds, names) => grant.gated.add(sessionId, serverIds, names, allowed),
     }
   }
 
@@ -1707,7 +1726,7 @@ export class ArtifactService {
         plan: true,
         geminiSchema: false,
         servers: new Set(),
-        gated: new Set(),
+        gated: new GatewayRoutes(),
       }
       this.sessions.set(sessionId, this.add(grant))
     }
@@ -1773,7 +1792,7 @@ export class ArtifactService {
         plan: true,
         geminiSchema: false,
         servers: new Set(),
-        gated: new Set(),
+        gated: new GatewayRoutes(),
       }
       key = this.add(grant)
       byFolder.set(dirKey, key)
@@ -1816,7 +1835,7 @@ export class ArtifactService {
 
   /** The session left memory: it closed, was released or was deleted. */
   revoke(sessionId: string): void {
-    this.tools.forget(sessionId)
+    this.tools?.forget(sessionId)
     this.dataTools?.forget(sessionId)
     this.planTools.forget(sessionId)
     this.leave(sessionId)
@@ -1841,6 +1860,7 @@ export class ArtifactService {
     const grant = this.grants.get(key)
     if (!grant) return
     if ('sessionId' in grant) {
+      grant.gated.clear(sessionId)
       this.grants.delete(key)
       this.rememberRevoked(key)
       this.closeGrantSessions(key)
@@ -1850,6 +1870,7 @@ export class ArtifactService {
     const prevBotMemory =
       !this.memoryOn && this.botMemoryOn && [...grant.sessions].some((id) => this.isBotSession(id))
     grant.sessions.delete(sessionId)
+    if (grant.gated.clear(sessionId)) this.deps.router?.forget(key + ':' + sessionId)
     const nextExposure = this.workflowExposureOf(grant)
     const nextBotMemory =
       !this.memoryOn && this.botMemoryOn && [...grant.sessions].some((id) => this.isBotSession(id))
@@ -1873,6 +1894,7 @@ export class ArtifactService {
       this.deps.router?.forget(key)
       if (!grant || 'sessionId' in grant) continue
       for (const sessionId of grant.sessions) {
+        if (grant.gated.clear(sessionId)) this.deps.router?.forget(key + ':' + sessionId)
         if (this.sessions.get(sessionId) === key) this.sessions.delete(sessionId)
       }
     }
@@ -2370,7 +2392,7 @@ export class ArtifactService {
 
   private cleanupExternalConnection(connId: string): void {
     const existed = this.externalContexts.delete(connId)
-    this.tools.forget(connId)
+    this.tools?.forget(connId)
     this.dataTools?.forget(connId)
     this.deviceTools?.forget(connId)
     if (existed) {
@@ -2655,7 +2677,7 @@ export class ArtifactService {
     result: CallToolResult,
   ): Promise<void> {
     const { wrote, store } = this.deps
-    if (!wrote) return
+    if (!wrote || !store) return
     const titleOf = (id: string) =>
       store.get(id).then(
         (found) => found.artifact.title,
@@ -2681,18 +2703,9 @@ export class ArtifactService {
     const { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } = sdk
     const grantSessionId = this.listedFor(grant)
     const flags = this.guideFlagsFor(grantSessionId)
-    const effectivePlan = grant.plan && !this.isToolDisabledForSession(PLAN_TOOL, grantSessionId)
-    const sessionScopeNote = sessionRoleRestrictionNote(this.sessionRoleOf(grantSessionId))
-    const hasTieredHeld =
-      grant.tiered &&
-      this.allTools(grant).some((tool) => this.heldBack(grant, tool.name, grantSessionId))
     const instructions = this.noBuiltins(this.allTools(grant))
       ? undefined
-      : serviceInstructions(flags, effectivePlan, {
-          skills: grant.skills,
-          tiered: hasTieredHeld,
-          sessionScopeNote,
-        })
+      : serviceInstructions(flags, sessionRoleRestrictionNote(this.sessionRoleOf(grantSessionId)))
     const server = new sdk.Server(
       { name: SERVICE_NAME, title: 'Kettu', version: this.deps.appVersion },
       {
@@ -2714,16 +2727,13 @@ export class ArtifactService {
       }
       const flags = this.guideFlagsFor(caller.sessionId)
       const signal = this.combineRequestSignal(extra.signal)
-      if (name === GATEWAY_TOOL && (grant.gateway || grant.tiered)) {
+      if (name === GATEWAY_TOOL && (grant.gateway || grant.tiered || grant.gated.active)) {
         return withTextFallback(await this.callGateway(sdk, grant, caller, input, flags, signal))
       }
-      if (name === FIND_TOOL && grant.gateway && grant.gated.size > 0) {
+      if (name === FIND_TOOL && grant.gated.active) {
         const query = (input as { query?: unknown } | undefined)?.query
         const visible = this.allTools(grant, caller.sessionId)
-        const found = findTools(query, [
-          ...visible.map((tool) => ({ server: null, tool })),
-          ...(await this.gatedTools(grant)),
-        ])
+        const found = await this.sessionGateway(grant, caller).find(input, visible)
         if (!found.isError && typeof query === 'string') {
           const first = found.content[0]
           const note = sessionRoleRestrictionNote(this.sessionRoleOf(caller.sessionId))
@@ -2768,7 +2778,7 @@ export class ArtifactService {
     if (call.server !== undefined) {
       return (
         this.refusedAside(caller.sessionId, `${call.server}/${call.tool}`) ??
-        this.callGated(grant, call)
+        this.sessionGateway(grant, caller).call({ ...call, server: call.server })
       )
     }
     const all = this.allTools(grant, caller.sessionId)
@@ -2776,7 +2786,8 @@ export class ArtifactService {
     // 同时对活跃工作流步骤会话放行已属自动允许的 `report_step` / `pick_step_agents`，
     // 防止客户端工具列表缓存未刷新时步骤无法上报。
     const isStepCaller = this.workflowTools?.isStep(caller.sessionId) === true
-    const tools = grant.tiered
+    const tiered = grant.tiered && !grant.gated.active
+    const tools = tiered
       ? all.filter(
           (listed) =>
             this.heldBack(grant, listed.name, caller.sessionId) ||
@@ -2785,7 +2796,7 @@ export class ArtifactService {
       : all
     const tool = tools.find((listed) => listed.name === call.tool)
     if (!tool) {
-      return grant.tiered && all.some((listed) => listed.name === call.tool)
+      return tiered && all.some((listed) => listed.name === call.tool)
         ? {
             content: [
               { type: 'text', text: `${call.tool} is in your function list: call it directly.` },
@@ -2814,70 +2825,15 @@ export class ArtifactService {
     }
   }
 
-  /** The servers behind the gateway for this grant, by name. */
-  private gatedServers(grant: Grant): MarketServer[] {
-    return [...grant.gated].flatMap((id) => this.deps.libraryServer?.(id) ?? [])
-  }
-
-  /** The tools of the servers behind the gateway; a server that cannot list is left out. */
-  private async gatedTools(grant: Grant): Promise<Findable[]> {
-    const router = this.deps.router
-    if (!router) return []
-    const caller = this.routerCallerOf(grant)
-    const lists = await Promise.all(
-      this.gatedServers(grant).map(async (server) => {
-        try {
-          const tools = await router.tools(server, caller)
-          return tools.map((tool) => ({ server: server.name, tool }))
-        } catch (error) {
-          this.deps.log(
-            'warn',
-            `Could not list ${server.name}'s tools: ${(error as Error).message}`,
-          )
-          return []
-        }
-      }),
+  private sessionGateway(grant: Grant, caller: Caller) {
+    return grant.gated.forCaller(
+      this.deps,
+      {
+        ...this.routerCallerOf(grant),
+        folder: caller.folder ?? caller.project,
+      },
+      caller.sessionId,
     )
-    return lists.flat()
-  }
-
-  /** A gateway call to a tool of a server behind it, described when it has no arguments. */
-  private async callGated(
-    grant: Grant,
-    call: { tool: string; server?: string; arguments?: Record<string, unknown> },
-  ): Promise<CallToolResult> {
-    const router = this.deps.router
-    const server = this.gatedServers(grant).find((item) => item.name === call.server)
-    const fail = (text: string): CallToolResult => ({
-      content: [{ type: 'text', text }],
-      isError: true,
-    })
-    if (!router || !server) {
-      const names = this.gatedServers(grant).map((item) => item.name)
-      return fail(
-        `${call.server} is not an MCP server behind ${GATEWAY_TOOL}. Its servers: ${names.join(', ')}.`,
-      )
-    }
-    const caller = this.routerCallerOf(grant)
-    let tools: Tool[]
-    try {
-      tools = await router.tools(server, caller)
-    } catch (error) {
-      return fail(`${server.name} could not list its tools: ${(error as Error).message}`)
-    }
-    const tool = tools.find((item) => item.name === call.tool)
-    if (!tool) {
-      return fail(
-        `${server.name} has no tool ${call.tool}. Its tools: ${tools.map((item) => item.name).join(', ')}.`,
-      )
-    }
-    if (call.arguments === undefined) return described(tool, server.name)
-    try {
-      const result = withTextFallback(await router.call(server, caller, tool.name, call.arguments))
-      return result.isError ? withArguments(result, tool) : result
-    } catch (error) {
-      return withArguments(fail((error as Error).message), tool)
-    }
   }
 
   /** A guide topic; for an agent behind the gateway, with the topic's tools it calls by it. */
@@ -2894,7 +2850,7 @@ export class ArtifactService {
     const scopeNote =
       topic === 'sessions' ? sessionRoleRestrictionNote(this.sessionRoleOf(callerSessionId)) : null
     let extra = ''
-    if (grant && (grant.gateway || grant.tiered) && group !== undefined) {
+    if (grant && (grant.gateway || grant.gated.active || grant.tiered) && group !== undefined) {
       const isStepCaller = this.workflowTools?.isStep(callerSessionId) === true
       extra = topicTools(
         this.allTools(grant, callerSessionId).filter(
@@ -2902,6 +2858,7 @@ export class ArtifactService {
             tool.name !== GUIDE_TOOL &&
             TOOL_GROUPS.get(tool.name) === group &&
             (grant.gateway ||
+              grant.gated.active ||
               this.heldBack(grant, tool.name, callerSessionId) ||
               (isStepCaller && STEP_TOOL_NAMES.includes(tool.name))),
         ),
@@ -2924,10 +2881,15 @@ export class ArtifactService {
     signal?: AbortSignal,
   ): Promise<CallToolResult> {
     const { ErrorCode, McpError } = sdk
-    if (name === GUIDE_TOOL) return this.guideCall(grant, caller.sessionId, input, flags)
     const refused = this.refusedAside(caller.sessionId, name)
     if (refused) return refused
-    if (this.isToolDisabledForSession(name, caller.sessionId)) {
+    if (
+      this.isToolDisabledForSession(name, caller.sessionId) ||
+      (this.deps.profile &&
+        grant &&
+        TOOL_GROUPS.has(name) &&
+        !this.allTools(grant, caller.sessionId).some((tool) => tool.name === name))
+    ) {
       return {
         content: [
           {
@@ -2942,6 +2904,7 @@ export class ArtifactService {
         isError: true,
       }
     }
+    if (name === GUIDE_TOOL) return this.guideCall(grant, caller.sessionId, input, flags)
     if (this.skillTools && isSkillToolName(name)) return this.skillTools.call(caller, name, input)
     if (isSessionToolName(name)) {
       try {
@@ -3167,6 +3130,7 @@ export class ArtifactService {
     }
     if (isBrowserToolName(name)) {
       try {
+        if (!this.browserTools) throw new McpError(ErrorCode.InvalidParams, 'Browser unavailable')
         return await this.browserTools.call(caller, name, input)
       } catch (error) {
         this.deps.log('error', `${name} failed: ${(error as Error).message}`)
@@ -3221,7 +3185,8 @@ export class ArtifactService {
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
       }
     }
-    if (!isToolName(name)) throw new McpError(ErrorCode.InvalidParams, `Unknown tool ${name}`)
+    if (!this.tools || !isToolName(name))
+      throw new McpError(ErrorCode.InvalidParams, `Unknown tool ${name}`)
     try {
       const result = await this.tools.call(caller, name, input)
       // Before the answer, while the agent still shows its tool call as running.

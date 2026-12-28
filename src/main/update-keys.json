@@ -1,7 +1,7 @@
 {
   "release": {
-    "current": "mbjyfCLJHNberjr8TWr/k/YbSXQTTchNtEYaGqfS21I=",
-    "next": "KQ/ndn+tsvHi6WILWZFVuhMpM96vLjLXmvXmV1ehydc="
+    "current": "iRXP0pMLj0rDNML2INDbZYUzVp7cmCqGpZXuXA6Hdm4=",
+    "next": "yCwQyyxTTnH8ULuIn0OIE6L0mBySyvAYTtplyifdfIU="
   },
   "sources": {
     "current": "Jutv7q78TIU724QaBcg0aRixSF3E3zdLsOWEL7wnqYo=",
@@ -14,5 +14,9 @@
   "migrate": {
     "current": "MJoYcpOxmAXVVPk02V2PoX1MEwnomzKiPsH4s/M0thE=",
     "next": "GmWrmNpiASq/PPyBnD1aheDlyS7vXB6XXQehjb/faAI="
+  },
+  "components": {
+    "current": "mbjyfCLJHNberjr8TWr/k/YbSXQTTchNtEYaGqfS21I=",
+    "next": "KQ/ndn+tsvHi6WILWZFVuhMpM96vLjLXmvXmV1ehydc="
   }
 }

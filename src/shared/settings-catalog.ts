@@ -1,3 +1,4 @@
+import { isRemovedSetting } from './lite'
 // Every row of the Settings page as data: where it is, the catalog keys of its words, how its value
 // reads and changes, and what agents may do with it. The page draws its rows' words from here, and
 // Kettu's settings tools read the same entries, so a row added to the page is one agents see.
@@ -4393,6 +4394,7 @@ export function parseToolId(value: string): { id: SettingId; item: string | null
 
 /** Whether the host has the row: its part applies there, and it is on for its system and item. */
 export function present(entry: CatalogEntry, ctx: CatalogContext, item: string | null): boolean {
+  if (isRemovedSetting(entry)) return false
   if (entry.part === 'desktop' && !ctx.desktop) return false
   if (!onSystem(entry, ctx.platform)) return false
   return entry.on?.(ctx, item) ?? true

@@ -36,8 +36,6 @@ import {
 } from '@shared/plugins'
 import { slotIcon } from '@renderer/features/slots/plugin-icon'
 import { languageText } from '@renderer/features/plugin-views/plugin-text'
-import { MEMORY_GLYPH } from '@renderer/features/session/entries/tool-call-model'
-import { formatMemoryLayerNames } from '@renderer/features/settings/memory-providers'
 import { currentLocale } from '@renderer/lib/i18n'
 import {
   inSentence,
@@ -311,7 +309,7 @@ export function contentsCan(
       line: `${names(contents.actions.map((action) => text(action.title)))} · ${t('plugin.holds.actionsNote')}`,
     })
   }
-  const { syncBackend, quotaSource, memoryBackend } = contents
+  const { syncBackend, quotaSource } = contents
   if (syncBackend) {
     add({
       key: 'syncBackend',
@@ -326,22 +324,6 @@ export function contentsCan(
       icon: DashboardSpeed02Icon,
       title: t('plugin.holds.quotaSource', { title: text(quotaSource.title) || quotaSource.id }),
       line: t('plugin.holds.quotaSourceNote'),
-    })
-  }
-  if (memoryBackend) {
-    add({
-      key: 'memoryBackend',
-      icon: MEMORY_GLYPH,
-      title: t('plugin.holds.memoryBackend', {
-        title: text(memoryBackend.title) || memoryBackend.id,
-      }),
-      line: t('plugin.holds.memoryBackendNote', {
-        layers: formatMemoryLayerNames(
-          memoryBackend.layers,
-          (layer) => t(`plugin.memoryLayer.${layer}`),
-          locale,
-        ),
-      }),
     })
   }
   const secrets = secretsOf(contents)
@@ -375,7 +357,6 @@ const HAS_OWN_PLACE = new Set<string>([
   'actions',
   'syncBackend',
   'quotaSource',
-  'memoryBackend',
   'settings',
 ])
 

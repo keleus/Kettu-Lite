@@ -127,7 +127,7 @@ async function callTool(
 async function start(servers: TestServer[]) {
   const codex = new FakeAppServer()
   codex.on('turn/start', (_params, self) => ({ turn: turn(self.nextTurnId()) }))
-  const host = await startTestHost({ fakeAppServer: codex })
+  const host = await startTestHost({ allTools: true, fakeAppServer: codex })
   cleanups.push(() => host.stop())
   host.host.setSshSecrets({ byId: { cred: { password: 'x' } }, plainText: false })
   host.host.setSshVault({

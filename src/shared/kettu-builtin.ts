@@ -24,6 +24,25 @@ export const KETTU_BUILTIN_GROUPS = [
 
 export type KettuBuiltinGroup = (typeof KETTU_BUILTIN_GROUPS)[number]
 
+// These IDs remain part of the wire format when pairing with a full Kettu host.
+export const REMOVED_GROUPS: ReadonlySet<string> = new Set(['browser', 'artifacts', 'memory'])
+
+/** New profiles start with session lookup, dispatch and optional progress. */
+export const LITE_DEFAULT_GROUPS_OFF = KETTU_BUILTIN_GROUPS.filter(
+  (group) => group !== 'sessions' && group !== 'plan' && !REMOVED_GROUPS.has(group),
+)
+export const LITE_DEFAULT_TOOLS_OFF = [
+  'archive_completed_subsessions',
+  'archive_session',
+  'mark_session_read',
+  'post_inbox',
+  'rename_session',
+  'request_decision',
+  'stop_session',
+  'switch_session_agent',
+  'unarchive_session',
+]
+
 const BUILTIN_GROUP_SET: ReadonlySet<string> = new Set(KETTU_BUILTIN_GROUPS)
 
 /** 校验给定字符串是否为有效的内置 MCP 能力组标识。 */
@@ -61,13 +80,14 @@ export const BUILTIN_SKILL_GROUP: Readonly<Record<string, KettuBuiltinGroup>> = 
   'kettu-plugins': 'marketplace',
 }
 
-/** 快捷预设键名：全部开启 / 精简编码 / 极简上下文。 */
-export type BuiltinMcpPresetId = 'full' | 'coding' | 'minimal'
+/** The available presets for built-in tools. */
+export type BuiltinMcpPresetId = 'lite' | 'full' | 'coding' | 'minimal'
 
-/** 快捷预设对应的关闭分组列表（点击预设时会清空散落的单工具关闭项）。 */
+/** Groups each preset disables. Lite also disables individual tools. */
 export const BUILTIN_MCP_PRESETS: Readonly<
   Record<BuiltinMcpPresetId, readonly KettuBuiltinGroup[]>
 > = {
+  lite: LITE_DEFAULT_GROUPS_OFF,
   full: [],
   coding: [
     'artifacts',
@@ -203,11 +223,18 @@ export function toggleBuiltinTool(
   }
 }
 
-/** 应用指定快捷预设，返回干净的分组禁用列表与空单工具禁用列表。 */
+/** Apply a preset, replacing previous overrides. */
 export function applyBuiltinPreset(
   preset: BuiltinMcpPresetId,
   availableGroups?: ReadonlySet<KettuBuiltinGroup>,
 ): BuiltinMcpFilterPatch {
+  if (preset === 'lite') {
+    // Keep unavailable optional groups off if a device or provider appears later.
+    return {
+      disabledGroups: [...LITE_DEFAULT_GROUPS_OFF],
+      disabledTools: [...LITE_DEFAULT_TOOLS_OFF],
+    }
+  }
   const target = BUILTIN_MCP_PRESETS[preset]
   const disabledGroups = availableGroups
     ? target.filter((group) => availableGroups.has(group))
@@ -218,12 +245,24 @@ export function applyBuiltinPreset(
   }
 }
 
-/** 识别当前配置是否精确命中某个快捷预设；存在单工具微调时返回 null（表示自定义组合）。 */
+/** Custom selections match no preset. */
 export function matchBuiltinPreset(
   filter: BuiltinMcpFilter | undefined,
   availableGroups?: ReadonlySet<KettuBuiltinGroup>,
 ): BuiltinMcpPresetId | null {
-  if ((filter?.disabledTools?.length ?? 0) > 0) return null
+  const tools = new Set(filter?.disabledTools)
+  if (tools.size > 0) {
+    if (
+      tools.size !== LITE_DEFAULT_TOOLS_OFF.length ||
+      !LITE_DEFAULT_TOOLS_OFF.every((name) => tools.has(name))
+    )
+      return null
+    const groups = new Set(filter?.disabledGroups)
+    return groups.size === LITE_DEFAULT_GROUPS_OFF.length &&
+      LITE_DEFAULT_GROUPS_OFF.every((group) => groups.has(group))
+      ? 'lite'
+      : null
+  }
   const current = new Set(
     (filter?.disabledGroups ?? []).filter((g) => !availableGroups || availableGroups.has(g)),
   )

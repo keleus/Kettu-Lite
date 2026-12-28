@@ -6,6 +6,7 @@ import {
   recordDecisionSelection,
   resolveDecisionSelectedId,
   validateDecisionOptionsInput,
+  validateDecisionPreviewInput,
   type DecisionSelectionEntry,
 } from './decision'
 
@@ -79,6 +80,12 @@ describe('decision selection helpers', () => {
     const cleared = clearDecisionSelection(state, 's1', 'd1')
     expect(cleared[decisionSelectionKey('s1', 'd1')]).toBeUndefined()
     expect(cleared[decisionSelectionKey('s3', 'd1')]).toEqual({ version: 1, optionId: 'B' })
+  })
+
+  it('accepts image and HTML previews but no new artifact frames', () => {
+    expect(validateDecisionPreviewInput({ image: 'a.png' }, 0).ok).toBe(true)
+    expect(validateDecisionPreviewInput({ html: '<p>A</p>' }, 0).ok).toBe(true)
+    expect(validateDecisionPreviewInput({ artifact: 'art_1', frame: 'f' }, 0).ok).toBe(false)
   })
 
   it('rejects external frame, embed, and object previews in decision option HTML (#12210)', () => {

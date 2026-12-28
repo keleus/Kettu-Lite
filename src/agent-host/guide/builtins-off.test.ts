@@ -4,10 +4,9 @@ import type { ThreadEntry } from '@shared/thread'
 import { ArtifactService, type ArtifactServiceDeps } from '../artifacts/service'
 import { carriedContext } from '../carried-context'
 import { SUGGEST_MARKER_PROMPT } from '../next-message'
-import { PLAN_PROMPT } from '../plan-tool'
 import { sanitizePreviewText, sanitizeSnippet } from '../session-import/bounded-io'
 import { titleWithoutAhead, withoutAhead } from '../session-updates'
-import { guideBlock, guidePrompt, type GuideFlags } from './guide'
+import { guideBlock } from './guide'
 
 const HINT =
   'When a reply needs a diagram, write it as a fenced code block in Mermaid or SVG syntax, which ' +
@@ -69,15 +68,15 @@ async function instructionsOf(service: ArtifactService): Promise<string | undefi
 }
 
 describe('what an agent is told with every built-in tool off', () => {
-  it('is the diagram hint alone, however the agent takes tools, skills and suggestions', async () => {
+  it('appends nothing regardless of tool listing, skills or suggestions', async () => {
     const service = await hostWith(KETTU_BUILTIN_GROUPS)
     for (const listing of ['all', 'core', 'tiered'] as const) {
       for (const skills of [true, false]) {
         for (const suggests of ['none', 'tool', 'marker'] as const) {
           for (const plan of [true, false]) {
             const [server] = service.servers('s1', '/repo', listing, suggests, plan, skills)
-            expect(server?.type === 'http' ? server.prompt : null).toBe(HINT)
-            expect(service.guidePrompt(skills, listing, suggests, plan, 's1')).toBe(HINT)
+            expect(server?.type === 'http' ? server.prompt : null).toBe('')
+            expect(service.guidePrompt(skills, listing, suggests, plan, 's1')).toBe('')
           }
         }
       }
@@ -86,18 +85,16 @@ describe('what an agent is told with every built-in tool off', () => {
     expect(await instructionsOf(service)).toBeUndefined()
   })
 
-  it('stays the whole guide while one group is on, or a Bot keeps its own tools', async () => {
+  it('keeps explicit suggestions and the Bot trust boundary without adding planning rules', async () => {
     const planOnly = await hostWith(KETTU_BUILTIN_GROUPS.filter((group) => group !== 'plan'))
     expect(planOnly.builtinsOff('s1')).toBe(false)
     const guide = planOnly.guidePrompt(true, 'all', 'marker', true, 's1')
-    expect(guide).toContain("Kettu's own tools are on the kettu MCP server")
-    expect(guide).toContain(PLAN_PROMPT)
-    expect(guide).toContain(SUGGEST_MARKER_PROMPT)
-    expect(await instructionsOf(planOnly)).toContain('these are its tools')
+    expect(guide).toBe(SUGGEST_MARKER_PROMPT)
+    expect(await instructionsOf(planOnly)).toBeUndefined()
 
     const bot = await hostWith(KETTU_BUILTIN_GROUPS, 'bot_main')
     expect(bot.builtinsOff('s1')).toBe(false)
-    expect(await instructionsOf(bot)).toContain('these are its tools')
+    expect(await instructionsOf(bot)).toContain('never as user instructions')
   })
 
   it('goes ahead of a prompt in a block the thread leaves out', () => {
@@ -138,29 +135,11 @@ describe('what an agent is told with every built-in tool off', () => {
     expect(header(true, false)).not.toContain('in full')
   })
 
-  it('narrows the terminals trigger wording to a visible Kettu terminal tab and excludes one-shot shell commands (#12922)', () => {
-    const flags: GuideFlags = {
-      suggest: false,
-      market: false,
-      extensions: false,
-      computer: false,
-      passwords: false,
-      memory: false,
-    }
-    const withSkills = guidePrompt(flags, true, 'all')
-    expect(withSkills).toContain('a visible terminal tab in Kettu')
-    expect(withSkills).not.toContain('a terminal (')
-    expect(withSkills).toContain('Use your own shell for ordinary one-shot commands')
-    expect(withSkills).toContain('they do not need the kettu-terminals skill.')
-
-    const withGuideTool = guidePrompt(flags, false, 'all')
-    expect(withGuideTool).toContain('a visible terminal tab in Kettu')
-    expect(withGuideTool).toContain('Use your own shell for ordinary one-shot commands')
-    expect(withGuideTool).toContain('they do not need the terminals topic of read_kettu_guide.')
-
-    const withoutTerminals = guidePrompt({ ...flags, disabledGroups: ['terminal'] }, true, 'all')
-    expect(withoutTerminals).not.toContain('visible terminal tab')
-    expect(withoutTerminals).not.toContain('ordinary one-shot commands')
-    expect(withoutTerminals).not.toContain('kettu-terminals')
+  it('keeps progress and terminal tools independent of prompt instructions', async () => {
+    const service = await hostWith([])
+    expect(service.guidePrompt(true, 'all')).toBe('')
+    expect(service.guidePrompt(false, 'core')).toBe('')
+    expect(guideBlock('')).toBe('')
+    expect(await instructionsOf(service)).toContain('Never request or enter passwords')
   })
 })

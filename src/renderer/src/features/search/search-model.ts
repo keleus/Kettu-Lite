@@ -70,7 +70,6 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
   'importSessions',
   'openOverview',
   'openUsage',
-  'openArtifacts',
   'openRoutines',
   'openMarketplace',
   'openRemoteDesktop',

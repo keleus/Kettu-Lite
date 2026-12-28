@@ -30,7 +30,6 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { lazyPart } from '@renderer/components/lazy-part'
 import { PartBoundary } from '@renderer/components/part-boundary'
-import { officeFormatOf } from '@shared/artifact-office-file'
 import {
   filePreviewHeaderNoteState,
   isLargeHtmlPreview,
@@ -139,7 +138,6 @@ import {
 import { sameRepoPath } from '@renderer/stores/project-repos'
 import { addPreviewChatContext, usePreviewFloatingChat } from '@renderer/stores/preview-chat'
 import { ChangeBadge } from './change-badge'
-import { OfficeOpenBar } from './office-open'
 import { PathCopy, PreviewEditToggle } from './file-header'
 import { FileCommentPop, type AnchorBox } from './file-comment-pop'
 import { clampRectToBounds, type AnchorRect } from './file-note-model'
@@ -231,7 +229,6 @@ export function FilePreview({
     path: relPath,
     ...(file.sessionId && { sessionId: file.sessionId }),
   }
-  const office = officeFormatOf(relPath)
   const preview = usePreviewChoice(fileRoot, relPath, file)
   const local = useIsLocallyOpenablePath(fileRoot)
   const remoteDownloadable = canDownloadFromProject(fileRoot)
@@ -625,7 +622,7 @@ export function FilePreview({
             )}
             {page && sessionId && (
               <PanelButton
-                label={t('htmlPreview.inKettu')}
+                label={t('htmlPreview.inDefault')}
                 onClick={() => void previewHtml(sessionId, relPath)}
               >
                 <PaneIcon icon={BrowserIcon} />
@@ -743,9 +740,6 @@ export function FilePreview({
           disabled={file.dirty || file.saving}
           onChosen={() => readAgain(projectPath, file.path)}
         />
-      )}
-      {office && !preview.shown && !file.agent && !file.root && !file.missing && (
-        <OfficeOpenBar projectPath={projectPath} panel={panel} path={relPath} format={office} />
       )}
       {showLargeHtmlBanner && file.content?.kind === 'text' && (
         <LargeHtmlBanner size={file.content.size} onDismiss={dismissLargeHtmlBanner} />

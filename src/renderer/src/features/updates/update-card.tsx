@@ -72,7 +72,7 @@ import {
   UpdateMark,
   UpdateNowDialog,
 } from './update-parts'
-import { BetaMiniPill } from './beta-verification-well'
+import { BetaMiniPill } from './beta-badges'
 import { skipVersionOn } from './skip-version'
 import { runAppAction } from './update-actions'
 import { UpdateReview } from './update-review'

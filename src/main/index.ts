@@ -16,22 +16,14 @@ import {
   session,
   shell,
   systemPreferences,
-  webContents,
   type MessagePortMain,
 } from 'electron'
 import { ATTENTION_SETTING } from '@shared/attention'
-import { hostOfSessionKey, rawSessionId } from '@shared/session-keys'
+import { rawSessionId } from '@shared/session-keys'
 import { electronApp } from '@electron-toolkit/utils'
-import { ARTIFACT_ID, parseArtifactRef } from '@shared/artifacts'
-import { BROWSER_PARTITION, isDraftBrowserSession, sessionBrowserTabsOf } from '@shared/browser'
-import { inferExtensionDownloadTarget } from '@shared/browser-extension-updates'
-import { browserHostFile } from '@shared/browser-host'
-import { IDLE_CONTROL } from '@shared/control'
-import { guardKettuFetch } from '@shared/kettu-hosts'
 import { matchLocale, resolveLocale, type Locale } from '@shared/locale'
 import type { MarketAccount, MarketCall } from '@shared/market-publish'
 import {
-  ARTIFACT_RECORDS,
   type DiagnosticsStatus,
   type HostAttention,
   type HostUpdatesUnavailableReason,
@@ -65,7 +57,6 @@ import type {
 } from '@shared/plugin-remote'
 import type { PluginSlotKey } from '@shared/plugin-slot-key'
 import { parsePluginSyncBackendId } from '@shared/plugin-sync'
-import { PortRequestError } from '@shared/port-rpc'
 import { protocolBridgeFile } from '@shared/protocol-bridge'
 import type { ComputerHold } from '@shared/computer-use'
 import type { SettingFacts } from '@shared/host-control'
@@ -74,7 +65,6 @@ import {
   effectiveDesktopCloudEnabled,
   isOnboardingModeSelected,
   orderedEnabledOwnRelays,
-  resolveEffectiveBrowserProxy,
   shownReduceMotion,
   stepZoom,
   type SettingsFile,
@@ -94,17 +84,13 @@ import {
 import { accountFile, loadAccountDeviceId } from './account/store'
 import { AgentFolders } from './agent-folders'
 import { AgentHost, followProjectMoves } from './agent-host'
-import { Artifacts, disableDnsPrefetching } from './artifacts'
-import { artifactsHostBridge } from './artifacts/host-bridge'
-import { artifactScheme } from './artifacts/protocol'
-import { RemoteArtifacts } from './artifacts/remote'
+import { disableDnsPrefetching } from './artifacts'
 import { GenUiFrames, genUiScheme, guardGenUiFrames, serveGenUiFrames } from './genui/frames'
 import { renderDecisionHtmlPng } from './genui/render-png'
 import { appPageUrl, appScheme, serveAppPage } from './app-page'
 import { AppStateStore } from './app-state'
 import { cleanStaleMounts } from './appimage'
 import { cleanStaleCrashpadHandlers } from './mac-crashpad'
-import { BetaVerificationService } from './beta-verification'
 import {
   APP_USER_MODEL_ID,
   applyAppIcon,
@@ -117,15 +103,7 @@ import { accountAvatarRequestUrl, Avatars } from './avatars'
 import { applyBadgeTo, setBadgeCount, setBadgeEnabled } from './badge'
 import { botRemoteSessionUpdateEvent, handleBotRemoteCall } from './bot-remote-dispatch'
 import { handleHostBridgeCall } from './host-bridge'
-import { RemoteBrowser } from './browser/remote'
-import { BrowserTabsReporter } from './browser/tabs-reporter'
-import { BrowserViews } from './browser/views'
-import { BrowserExtensionUpdater } from './browser/extension-updates'
-import { ExternalBrowserManager } from './browser/external'
-import { BrowserTools } from './browser/tools'
-import { BrowserOriginStore } from './browser/origins'
 import { createNetIconFetch, SiteIcons } from './browser/site-icons'
-import { startSignIns } from './browser/signins'
 import {
   asksForDebug,
   debugStatus,
@@ -172,10 +150,7 @@ import { bundledIslandHelperFile, spawnIslandHelper } from './island/helper'
 import { IslandHostPort } from './island/host-port'
 import { IslandSnapshotWriter, islandSnapshotPath } from './island/snapshot'
 import { ClientNativePluginHost } from './native-plugins/host'
-import {
-  mirrorSourcesFromSignedList,
-  type NativePluginFetchResponse,
-} from './native-plugins/manifest'
+import type { NativePluginFetchResponse } from './native-plugins/manifest'
 import { ensureProtocolBridge, registerProtocolBridge } from './native-plugins/protocol-bridge'
 import { keptRecalls, recallReader } from './native-plugins/recalls'
 import type { LogFn } from '../agent-host/storage'
@@ -187,13 +162,7 @@ import { followScreenLock, hostSystem } from './remote-desktop/host-system'
 import { retireFormerPlugin } from './remote-desktop/former-plugin'
 import { bundledProgram } from './remote-desktop/program'
 import { mainDiagnostics } from './diagnostics'
-import {
-  appInfo,
-  launchToInteractive,
-  registerIpcHandlers,
-  registerSignInIpc,
-  registerTrayIpc,
-} from './ipc'
+import { appInfo, launchToInteractive, registerIpcHandlers, registerTrayIpc } from './ipc'
 import { closePortWithPage } from './page-cleanup'
 import { configurePageRecovery } from './page-recovery'
 import { hasPageRecoveryFlag } from '@shared/page-recovery'
@@ -220,16 +189,7 @@ import {
 } from './notifications'
 import { notificationSoundPlayer } from './notification-sound'
 import { createPowerSaveBackend, IdleSleepBlocker } from './power-save'
-import {
-  BrowserProxySync,
-  CustomProxyAuthHandler,
-  detectUnsupportedSocksBrowserProxyAuth,
-  detectUnsupportedSocksProxyAuth,
-  sessionProxy,
-} from './proxy'
-import { Sharing } from './sharing'
-import { KettuUnauthorized } from './sharing/kettu'
-import { onceFetch, type OnceSession } from './sharing/once'
+import { CustomProxyAuthHandler, detectUnsupportedSocksProxyAuth, sessionProxy } from './proxy'
 import { createDesktopNetworkGate, reconcileDesktopAccountChange } from './onboarding-network-gate'
 import { restrictPermissions } from './permissions'
 import { QuitFlow } from './quit'
@@ -356,8 +316,6 @@ import {
   applyZoom,
   appWindows,
   configureWindows,
-  createDevToolsWindow,
-  createHiddenBrowserHostWindow,
   createMainWindow,
   currentWindow,
   isAppHidden,
@@ -367,7 +325,6 @@ import {
   isPanelWindow,
   reloadMainWindow,
   setBeforeShowWindow,
-  setWindowHistoryHandler,
   setTrayIcon,
   showMainWindow,
   watchTheme,
@@ -553,12 +510,8 @@ async function start(): Promise<void> {
   applyTheme(settings.get().appearance.theme)
   applyZoom(settings.get().appearance.zoom)
   applyAlwaysOnTop(settings.get().appearance.alwaysOnTop)
-  let browserSessionForProxyAuth: Electron.Session | null = null
   const proxyAuth = new CustomProxyAuthHandler({
     getProxy: () => settings.get().proxy,
-    getBrowserProxy: () => settings.get().browser.proxy,
-    isBrowserWebContents: (wc) =>
-      browserSessionForProxyAuth !== null && wc.session === browserSessionForProxyAuth,
     onWarn: (message) => log.warn(message),
   })
   app.on('login', (event, wc, details, authInfo, callback) => {
@@ -572,17 +525,7 @@ async function start(): Promise<void> {
       `${source} ${socksAuth.endpoint} includes SOCKS credentials, which Chromium/Electron sessions do not support; use an HTTP/HTTPS proxy or a local unauthenticated SOCKS bridge instead.`,
     )
   }
-  const warnIfUnsupportedSocksBrowserProxy = (
-    browserProxy: SettingsFile['browser']['proxy'],
-  ): void => {
-    const socksAuth = detectUnsupportedSocksBrowserProxyAuth(browserProxy)
-    if (!socksAuth) return
-    log.warn(
-      `Browser custom proxy ${socksAuth.endpoint} includes SOCKS credentials, which Chromium/Electron sessions do not support; use an HTTP/HTTPS proxy, follow global / no proxy, or a local unauthenticated SOCKS bridge instead.`,
-    )
-  }
   warnIfUnsupportedSocksProxy(settings.get().proxy)
-  warnIfUnsupportedSocksBrowserProxy(settings.get().browser.proxy)
   // Pull request authors' avatars, on a session of their own so requests follow the proxy setting
   // and keep no cookies or storage.
   const avatarsSession = session.fromPartition('kettu-avatars')
@@ -594,11 +537,6 @@ async function start(): Promise<void> {
   // Release notes fetched from GitHub Releases, honoring the app's proxy without cookies or HTTP cache.
   const releaseNotesSession = session.fromPartition('kettu-release-notes', { cache: false })
   let releaseNotesProxy = releaseNotesSession.setProxy(sessionProxy(settings.get().proxy))
-  // Offline browser extension update checks and verified zip downloads, honoring proxy without cookies.
-  const extensionUpdatesSession = session.fromPartition('kettu-extension-updates', {
-    cache: false,
-  })
-  let extensionUpdatesProxy = extensionUpdatesSession.setProxy(sessionProxy(settings.get().proxy))
   // Tier 3 native component manifests and binaries (such as the protocol converter), honoring
   // Kettu's proxy setting and OS system proxy without cookies or HTTP cache.
   const nativePluginsSession = session.fromPartition('kettu-native-plugins', { cache: false })
@@ -632,7 +570,6 @@ async function start(): Promise<void> {
     session.defaultSession,
     avatarsSession,
     releaseNotesSession,
-    extensionUpdatesSession,
     nativePluginsSession,
     accountSession,
     marketPublicSession,
@@ -658,7 +595,6 @@ async function start(): Promise<void> {
   let hostAdmin: HostAdmin | null = null
   let agentFoldersRef: AgentFolders | null = null
   // The overlays follow the themes as the window does; they are made after them.
-  const browserViewsRef: { current: BrowserViews | null } = { current: null }
   const computerOverlayRef: { current: ComputerOverlay | null } = { current: null }
   const trayRef: { current: KettuTray | null } = { current: null }
   const themeSafeGuard = new ThemeSafeModeGuard({ file: themeHealthFile(userDataPath) })
@@ -737,7 +673,6 @@ async function start(): Promise<void> {
         syncThemeDesktopIcons()
         broadcast('themes:changed', state)
         configSyncRef?.localChanged()
-        browserViewsRef.current?.lookChanged()
         computerOverlayRef.current?.settingsChanged()
         hostAdmin?.themesChanged(themes.hostThemes())
       },
@@ -924,236 +859,18 @@ async function start(): Promise<void> {
   syncThemeDesktopIcons()
 
   const mediaGrants = new MediaGrants()
-  const browserOrigins = await BrowserOriginStore.load(userDataPath)
-  // From the pages' own partition, with the cache they loaded the icon into. The file is read in
-  // the background; the window asks for the icons and waits for it then.
-  const browserSession = session.fromPartition(BROWSER_PARTITION)
-  browserSessionForProxyAuth = browserSession
-  const browserProxy = new BrowserProxySync(browserSession, {
-    onError: (error) => log.warn(`Failed to update built-in browser proxy: ${String(error)}`),
-  })
-  void browserProxy.sync(settings.get().proxy, settings.get().browser.proxy)
+  // Link icons use a cookieless session without starting a browsing context.
   const siteIcons = SiteIcons.open(userDataPath, {
     fetch: createNetIconFetch({
       request: (options) => net.request(options),
-      session: browserSession,
-      beforeRequest: () => browserProxy.ready(),
+      session: avatarsSession,
+      beforeRequest: () => avatarsProxy,
     }),
     changed: (event) => broadcast('browser:site-icon', event),
   })
-  const signIns = await startSignIns(userDataPath, browserSession.cookies, (sites) =>
-    broadcast('sign-ins:changed', sites),
-  )
-  registerSignInIpc(signIns.signIns)
-  // The browser tools need the host to answer them, and the pages need the window, so each takes
-  // the other's work through this one late binding.
-  let browserTools: BrowserTools | null = null
-  // The host shows a new origin in the session's thread; it is made after the pages.
   const hostRef: { current: AgentHost | null } = { current: null }
-  const hostSessionsRef: { current: HostSessions | null } = { current: null }
-  let remoteBrowserRef: RemoteBrowser | null = null
-  const browserSessionHostOf = (sessionId: string): string | null =>
-    hostOfSessionKey(sessionId) ??
-    remoteBrowserRef?.hostOf(sessionId) ??
-    hostSessionsRef.current?.hostOfSession(sessionId) ??
-    null
-  const browserTabsReporter = new BrowserTabsReporter({
-    hostOf: browserSessionHostOf,
-    reportLocal: (sessionId, tabs) => hostRef.current?.browserTabs(sessionId, tabs),
-    syncLocal: (sessions) => hostRef.current?.syncBrowserTabs(sessions),
-    reportRemote: (hostId, sessionId, tabs) =>
-      hostSessionsRef.current?.request(hostId, 'browser.reportTabs', {
-        sessionId: rawSessionId(sessionId),
-        tabs,
-      }) ?? false,
-  })
-  const browserViews = new BrowserViews({
-    window: currentWindow,
-    ensureWindow: () => (isAppQuitting() ? null : createHiddenBrowserHostWindow()),
-    canEnsureWindow: () => !isAppQuitting(),
-    send: (state) => {
-      broadcast('browser:state', state)
-      if (!isDraftBrowserSession(state.sessionId)) {
-        browserTabsReporter.update(state.sessionId, sessionBrowserTabsOf(state))
-      }
-    },
-    dialogOpened: (tabId, type, accepted) => browserTools?.dialogOpened(tabId, type, accepted),
-    navigationNotice: (tabId, message) => browserTools?.navigationNotice(tabId, message),
-    control: (sessionId) => browserTools?.control(sessionId) ?? IDLE_CONTROL,
-    isInjecting: (tabId) => browserTools?.isInjecting(tabId) ?? false,
-    overlayRequest: (sessionId, request) => {
-      if (request.type === 'take-over') {
-        if (!browserTools?.takeOver(sessionId)) externalBrowser.resyncOverlay(sessionId)
-      } else if (request.type === 'hand-back') {
-        if (!browserTools?.handBack(sessionId)) externalBrowser.resyncOverlay(sessionId)
-      } else if (request.type === 'answer') {
-        if (!browserTools?.answerAsk(sessionId, request.outcome)) {
-          externalBrowser.resyncOverlay(sessionId)
-        }
-      }
-    },
-    settings: () => settings.get(),
-    themes: () => themes.state(),
-    systemLocale,
-    created: (tabId, contents) => browserTools?.watch(tabId, contents),
-    reattached: (tabId, contents) => browserTools?.reattached(tabId, contents),
-    closed: (tabId) => browserTools?.forgetTab(tabId),
-    ended: (sessionId) => {
-      browserTools?.forget(sessionId)
-      remoteBrowser.pageClosed(sessionId)
-      browserTabsReporter.clear(sessionId)
-    },
-    agentTabClosed: (sessionId) => browserTools?.agentTabClosed(sessionId),
-    panelClosed: (sessionId) => {
-      browserTools?.releaseTakeover(sessionId)
-    },
-    failed: (sessionId, kind, message) => browserTools?.pageFailed(sessionId, kind, message),
-    origins: browserOrigins,
-    originAsked: (request) => {
-      if (!remoteBrowser.originAsked(request)) hostRef.current?.originAsked(request)
-    },
-    originAnswered: (request) => {
-      if (!remoteBrowser.originAnswered(request)) hostRef.current?.originAnswered(request)
-    },
-    removed: (sessionId) => {
-      remoteBrowser.pageRemoved(sessionId)
-      browserTabsReporter.clear(sessionId)
-    },
-    siteOpened: (pageUrl, favicons) => {
-      if (favicons) void siteIcons.favicons(pageUrl, favicons)
-      else siteIcons.visited(pageUrl)
-    },
-    annotated: (event) => broadcast('browser:annotated', event),
-    findResult: (result) => broadcast('browser:find-result', result),
-    consoleErrors: (event) => broadcast('browser:console-errors', event),
-    createDevToolsWindow: (title) => createDevToolsWindow(title),
-  })
-  browserViewsRef.current = browserViews
-  let browserExtensionUpdater: BrowserExtensionUpdater | null = null
-  const externalBrowser = new ExternalBrowserManager({
-    env: {
-      platform: process.platform,
-      home: app.getPath('home'),
-      localAppData: process.env.LOCALAPPDATA ?? null,
-      configHome: process.env.XDG_CONFIG_HOME ?? null,
-      programFiles: [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(
-        (dir): dir is string => !!dir,
-      ),
-    },
-    appVersion: app.getVersion(),
-    helperBinaryPath: app.isPackaged
-      ? join(process.resourcesPath, 'helpers', browserHostFile(process.platform))
-      : join(app.getAppPath(), 'out', 'helpers', browserHostFile(process.platform)),
-    settings: () => settings.get(),
-    control: (sessionId) => browserTools?.control(sessionId) ?? IDLE_CONTROL,
-    isInjecting: (tabId) => browserTools?.isInjecting(tabId) ?? false,
-    gateControl: (sessionId) => browserTools?.gateControl(sessionId) ?? Promise.resolve(),
-    checkOrigin: (sessionId, url) => browserViews.checkOrigin(sessionId, url),
-    needsOriginApproval: (sessionId, url) => browserViews.needsOriginApproval(sessionId, url),
-    watchTarget: (tabId, target) => browserTools?.watch(tabId, target),
-    reattachedTarget: (tabId, target) => browserTools?.reattached(tabId, target),
-    forgetTarget: (tabId) => browserTools?.forgetTab(tabId),
-    dialogOpened: (tabId, type, accepted) => browserTools?.dialogOpened(tabId, type, accepted),
-    userTakeOver: (sessionId, tabId) => browserTools?.takeOver(sessionId, tabId),
-    revertUserTakeOver: (sessionId, tabId) => browserTools?.revertTakeOver(sessionId, tabId),
-    userHandBack: (sessionId, tabId) => browserTools?.handBack(sessionId, tabId),
-    userAnswerAsk: (sessionId, outcome, tabId) =>
-      browserTools?.answerAsk(sessionId, outcome, tabId),
-    agentTabClosed: (sessionId) => browserTools?.agentTabClosed(sessionId),
-    focusKettu: () => {
-      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-      if (win) {
-        if (win.isMinimized()) win.restore()
-        win.show()
-        win.focus()
-      }
-    },
-    extensionUpdateFor: (conn) => browserExtensionUpdater?.extensionUpdateFor(conn) ?? null,
-    onExtensionConnectionsChanged: (reason) => {
-      browserExtensionUpdater?.handleConnectionsChanged(reason)
-    },
-    onOpenExtensionUpdate: (conn) => {
-      showMainWindow()
-      if (process.platform === 'darwin') app.focus({ steal: true })
-      const target = inferExtensionDownloadTarget(conn.browserId, conn.browserName)
-      broadcast('browser:open-extension-update-dialog', { target })
-    },
-    onSessionState: (state) => {
-      if (state.engine === 'builtin') {
-        browserViews.reattachVisibleWindow(state.sessionId)
-      }
-      broadcast('browser:external-state', state)
-    },
-    onExternalNotice: (notice) => broadcast('browser:external-notice', notice),
-    log: (level, message) => log[level](`external-browser: ${message}`),
-  })
-  let lastNotifiedExtensionLatestVersion: string | null = null
-  browserExtensionUpdater = new BrowserExtensionUpdater({
-    appVersion: app.getVersion(),
-    platform: process.platform,
-    arch: process.arch,
-    fetch: networkGate.sessionFetch(extensionUpdatesSession, () => extensionUpdatesProxy),
-    settings: () => settings.get(),
-    appState,
-    listInstances: () => externalBrowser.listExtensionInstances(),
-    downloadsDir: () => app.getPath('downloads'),
-    revealPath: (filePath) => shell.showItemInFolder(filePath),
-    onChanged: (status) => {
-      broadcast('browser:extension-update-changed', status)
-      const latestVersion = status.latest?.version ?? null
-      if (latestVersion !== lastNotifiedExtensionLatestVersion) {
-        lastNotifiedExtensionLatestVersion = latestVersion
-        externalBrowser.notifyExtensionUpdateChanged()
-      }
-    },
-    log: (level, message) => log[level](`browser-extension-updates: ${message}`),
-  })
-  void externalBrowser.startExtensionHost()
-  browserTools = new BrowserTools({
-    views: browserViews,
-    external: externalBrowser,
-    controlChanged: (sessionId) => browserViews.controlChanged(sessionId),
-    acted: (sessionId, at, click) => browserViews.acted(sessionId, at, click),
-    handedBack: (sessionId, ms) => {
-      if (!remoteBrowser.handedBack(sessionId, ms))
-        hostRef.current?.browserHandedBack(sessionId, ms)
-    },
-    askAnswered: (sessionId, outcome) => {
-      if (!remoteBrowser.askAnswered(sessionId, outcome))
-        hostRef.current?.browserAskAnswered(sessionId, outcome)
-    },
-    opened: (sessionId) => broadcast('browser:opened', { sessionId }),
-    log: (level, message) => log[level](`browser: ${message}`),
-    waiting: (callId, waiting) => hostRef.current?.browserWaiting(callId, waiting),
-  })
-  // Local artifacts service port (and optional external MCP HTTP port); browser forwards never bind onto them.
   let localServicePort: number | null = null
   let externalServicePort: number | null = null
-  // Other hosts' agents drive the pages of the turns this computer sends them.
-  const remoteBrowser = new RemoteBrowser({
-    run: (callId, sessionId, tool, args, projectPath, waiting, allowTab, options) =>
-      browserTools!.call(callId, sessionId, tool, args, projectPath, waiting, allowTab, options),
-    forward: (hostId, sessionId, forward) =>
-      remoteHost.forward(
-        hostId,
-        sessionId,
-        forward,
-        (() => {
-          const blocked = [localServicePort, externalServicePort].filter(
-            (port): port is number => port !== null,
-          )
-          return blocked.length > 0 ? blocked : undefined
-        })(),
-      ),
-    closeForwards: (hostId, sessionId) => remoteHost.closeForwards(hostId, sessionId),
-    answerOrigin: (sessionId, requestId, decision) =>
-      browserViews.answerOrigin(sessionId, requestId, decision),
-    request: (hostId, method, params) => hostSessions.request(hostId, method, params),
-    turnEnded: (sessionId) => browserTools!.turnEnded(sessionId),
-    askAnswered: (sessionId, outcome) => browserTools!.answerAsk(sessionId, outcome),
-    log: (level, message) => log[level](`browser: ${message}`),
-  })
-  remoteBrowserRef = remoteBrowser
   const readOnBattery = (): boolean => {
     try {
       return powerMonitor.isOnBatteryPower()
@@ -1202,16 +919,6 @@ async function start(): Promise<void> {
   const pluginHost = new PluginHost({
     handPort: (port) => hostRef.current?.pluginPort(port) ?? false,
   })
-  // Set once the sharing service exists; the host reports ready only after that, at each start.
-  let reconcileSharing: (() => void) | null = null
-  let sharingArtifactsChanged: (() => void) | null = null
-  let renderArtifactFrame:
-    | ((
-        id: string,
-        version: number,
-        frame: string,
-      ) => Promise<{ png: Buffer; width: number; height: number } | null>)
-    | null = null
   const identityCipher: IdentityCipher = {
     available: () => safeStorage.isAsyncEncryptionAvailable(),
     encrypt: (text) => safeStorage.encryptStringAsync(text),
@@ -1283,16 +990,10 @@ async function start(): Promise<void> {
   const nativePlugins = new ClientNativePluginHost({
     baseDir: nativePluginsDir,
     appVersion: app.getVersion(),
-    route: () => {
-      const mirrors = mirrorSourcesFromSignedList(appState.get().updateSources)
-      return {
-        downloadSource: settings.get().updates.source,
-        cloudEnabled: cloudOn(),
-        mirrorSources: mirrors.mirrorSources,
-        connectTimeoutMs: mirrors.connectTimeoutMs,
-        stallTimeoutMs: mirrors.stallTimeoutMs,
-      }
-    },
+    route: () => ({
+      downloadSource: settings.get().updates.source,
+      cloudEnabled: cloudOn(),
+    }),
     fetcher: networkGate.sessionFetch(
       nativePluginsSession,
       () => nativePluginsProxy,
@@ -1472,7 +1173,6 @@ async function start(): Promise<void> {
   })
   let remoteHostRef: RemoteHost | null = null
   let inboxStatusRef: (() => Promise<HostInboxStatus>) | null = null
-  let sharingRef: Sharing | null = null
   const ownRelayCaps = new OwnRelayCapabilities()
   let ownRelayKeysRef: () => Readonly<Record<string, string>> = () => ({})
   let accountSignedInRef: () => boolean = () => false
@@ -1559,11 +1259,6 @@ async function start(): Promise<void> {
     onSshProbeResults: (results) => void sshVault.applyProbeResults(results),
     onSyncedDataChanged: () => configSyncRef?.localChanged(),
     onBattery: () => (process.platform === 'win32' ? powerMonitor.isOnBatteryPower() : null),
-    browserTabs: () => browserTabsReporter.takeLocalSnapshot(),
-    browserBoundSessions: () =>
-      externalBrowser
-        .boundSessionIds()
-        .filter((id) => !isDraftBrowserSession(id) && browserSessionHostOf(id) === null),
     onMarketOAuth: (serverId, state) => void marketKeys.setOAuth(serverId, state),
     openBrowser: (url) => shell.openExternal(url),
     pluginSystem: (tell) =>
@@ -1696,10 +1391,7 @@ async function start(): Promise<void> {
     onBadge: (count) => setBadgeCount(count),
     onBusy: (counts) => tray.setBusy(counts),
     onProjects: (paths) => terminalHost.setProjects(paths),
-    onArtifactsChanged: () => sharingArtifactsChanged?.(),
     onSessionsEnded: (sessionIds) => {
-      externalBrowser.endSessions(sessionIds)
-      browserViews.endSessions(sessionIds)
       terminalHost.endSessions(sessionIds)
       deviceHost.endSessions(sessionIds)
       for (const sessionId of sessionIds) remoteHost.seen(sessionId)
@@ -1707,20 +1399,15 @@ async function start(): Promise<void> {
     onAuthCommands: (commands) => terminalHost.setAuthCommands(commands),
     onMediaGrant: (grant) => mediaGrants.add(grant),
     onMediaRevoke: (sessionId) => mediaGrants.revoke(sessionId),
-    onProjectMoves: followProjectMoves(settings, browserOrigins, terminalHost),
+    onProjectMoves: followProjectMoves(settings, null, terminalHost),
     onRoutinesWorking: (working) => idleSleepBlocker.setRoutinesWorking(working),
     onBotWorkWorking: (working) => idleSleepBlocker.setBotWorkWorking(working),
     onReady: () => {
-      reconcileSharing?.()
       island.localHostReady()
       deviceHost.flushDeferredReconcile()
     },
     onDown: () => {
       island.localHostDown()
-      // No turn of this computer's host runs now; another host's turns go on with their pages.
-      browserTools?.endTurns(
-        browserTools.controls.keys().filter((sessionId) => !remoteBrowser.isRemote(sessionId)),
-      )
       deviceHost.turnEnded(null)
       terminalHost.turnEnded(null)
     },
@@ -1729,52 +1416,16 @@ async function start(): Promise<void> {
     terminal: (call) => terminalHost.call(call),
     botRemote: (call) => botRemoteHandler(call),
     hostBridge: (call) => hostBridgeHandler(call),
-    onBrowserTurnEnded: (sessionId) => {
-      if (!remoteBrowser.isRemote(sessionId)) browserTools?.turnEnded(sessionId)
-    },
-    onBrowserAskAnswer: (sessionId, outcome) => {
-      if (!remoteBrowser.isRemote(sessionId)) browserTools?.answerAsk(sessionId, outcome)
-    },
     onServicePort: (port, externalPort) => {
       localServicePort = port
       if (externalPort !== undefined) externalServicePort = externalPort
-      browserViews.setServicePort(port, externalPort)
     },
-    onOriginDecided: (sessionId, requestId, decision) =>
-      browserViews.answerOrigin(sessionId, requestId, decision),
     onComputerAppAllowed: (app) => settings.allowComputerApp(app),
     onComputerHold: (hold) => {
       computerHold = hold
       computerOverlay.setHold(hold)
       remoteDesktop.onComputerHoldChanged()
     },
-    browser: (request) =>
-      remoteBrowser.claimLocal(request.sessionId)
-        ? browserTools!.call(
-            request.callId,
-            request.sessionId,
-            request.tool,
-            request.args,
-            request.projectPath,
-            undefined,
-            request.allowTab,
-            request.allowTarget ||
-              request.allowUpload ||
-              request.isolated ||
-              request.strictOrigins !== undefined
-              ? {
-                  allowTarget: request.allowTarget,
-                  allowUpload: request.allowUpload,
-                  isolated: request.isolated,
-                  ...(request.strictOrigins !== undefined
-                    ? { strictOrigins: request.strictOrigins }
-                    : {}),
-                }
-              : undefined,
-          )
-        : Promise.resolve({
-            error: { code: 'no_page', message: t('browserRemote.otherHost') },
-          }),
     settingsCall: (call) =>
       answerSettingsCall(call, {
         settings,
@@ -1815,7 +1466,7 @@ async function start(): Promise<void> {
       if (target.kind === 'html') {
         return renderDecisionHtmlPng(target.html, target.width, target.height)
       }
-      return renderArtifactFrame?.(target.artifactId, target.version, target.frame) ?? null
+      return null
     },
     reopenForFileAccess: () => {
       if (!quit) throw new Error('Restart controller is not ready')
@@ -1837,9 +1488,6 @@ async function start(): Promise<void> {
   })
   hostRef.current = agentHost
   const hostName = (): string => settings.get().remote.name?.trim() || hostname()
-  // Set once the sharing and artifacts services exist, which follow the signed-in account.
-  let sharingKettuChanged: (() => void) | null = null
-  let artifactsAccountChanged: (() => void) | null = null
   let recentInboxItems: InboxRecentItem[] = []
   const defaultInboxDir = join(homedir(), 'Downloads', DEFAULT_INBOX_DIR_NAME)
   /** 读取目标目录所在卷的可用字节数；目录尚未创建时向上逐级回溯已存在的父目录。 */
@@ -1914,9 +1562,7 @@ async function start(): Promise<void> {
     changed: (status) => {
       agentHost.pushAccount(activeAccountId())
       agentHost.pushSettings(buildHostSettings())
-      artifactsAccountChanged?.()
       broadcast('account:changed', status)
-      sharingKettuChanged?.()
       accountChanged()
       agentHost.pushMarketAccount(marketAccount())
     },
@@ -1978,7 +1624,6 @@ async function start(): Promise<void> {
     remoteChanged()
     void remoteOffers.check()
     void configSyncRef?.onAccountChanged()
-    betaVerificationRef?.onAccountOrCloudChanged()
   }
   const remoteStatus = (): RemoteStatus => {
     const status = remoteHost.status
@@ -2087,11 +1732,6 @@ async function start(): Promise<void> {
     facts['hosts.hosts'] = remoteHost.hosts?.length ?? null
     facts['hosts.this-computer'] = hostName()
     facts['remote.devices'] = remoteHost.devices.length
-    const shared = sharing.status()
-    facts['sharing.kettu'] = shared.kettu.account?.email ?? null
-    facts['sharing.auto'] = shared.auto.enabled
-    facts['sharing.published'] = shared.published.length
-    facts['sharing.cloudflare'] = shared.cloudflare !== null
     const shown = themes.state()
     const chosen = shown.installed.find((theme) => theme.id === shown.chosen)
     facts['appearance.theme'] = chosen?.theme.name ?? 'Kettu'
@@ -2107,9 +1747,6 @@ async function start(): Promise<void> {
     hostSessions.call(hostId, 'media.read', params),
   )
   const hostSessions: HostSessions = new HostSessions({
-    browserCall: (hostId, call) => void remoteBrowser.call(hostId, call),
-    originDecided: (hostId, event) => remoteBrowser.originDecided(hostId, event),
-    browserEvent: (hostId, event) => remoteBrowser.browserEvent(hostId, event),
     attention: (hostId, attention) => {
       const host = remoteHost.hosts?.find((known) => known.id === hostId)
       if (!host || typeof attention !== 'object' || attention === null) return
@@ -2133,18 +1770,12 @@ async function start(): Promise<void> {
       )
     },
     ended: (hostId) => {
-      // The host's turns that used this computer's pages end with its session.
-      browserTools?.endTurns(remoteBrowser.sessionsOf(hostId))
-      remoteBrowser.hostClosed(hostId)
-      browserTabsReporter.hostClosed(hostId)
-      remoteArtifacts.ended(hostId)
       island.remoteClosed(hostId)
       trayHostAgents?.ended(hostId)
       agentHost.pushBotRemoteEvent({ kind: 'host_offline', hostId })
       agentHost.pushHostBridgeEvent({ kind: 'host_offline', hostId })
     },
     opened: (hostId) => {
-      browserTabsReporter.hostOpened(hostId)
       island.remoteOpened(hostId)
       trayHostAgents?.opened(hostId)
       const known = remoteHost.hosts?.find((h) => h.id === hostId)
@@ -2228,12 +1859,6 @@ async function start(): Promise<void> {
       island.remoteResync(hostId)
       trayHostAgents?.resync(hostId)
     },
-    artifactEvent: (hostId, event) => {
-      if (event.type === 'artifacts.runtime') remoteArtifacts.streamed(hostId, event)
-      else if (event.type === 'artifacts.changed' || event.type === 'artifacts.version') {
-        remoteArtifacts.changed()
-      }
-    },
     media: hostMedia,
     directWindowEvents: true,
     wakeOnDemand: (hostId) => onDemandWaker.trigger(hostId),
@@ -2244,7 +1869,6 @@ async function start(): Promise<void> {
     wakeSsh: (hostId) => remoteHost.manageSshHost(hostId, { kind: 'reconnect' }),
     wakeWsl: (hostId) => remoteHost.manageWslHost(hostId, { kind: 'wake' }),
   })
-  hostSessionsRef.current = hostSessions
   if (trayPanel) {
     trayHostAgents = new TrayHostAgentsFeed({
       openHosts: () => hostSessions.openHosts(),
@@ -2324,27 +1948,6 @@ async function start(): Promise<void> {
         ),
       }),
     })
-  }
-  const remoteArtifactsDir = join(userDataPath, 'artifacts', 'remote')
-  const remoteArtifacts = new RemoteArtifacts({
-    call: (hostId, method, params) => hostSessions.call(hostId, method, params),
-    dir: remoteArtifactsDir,
-  })
-  await remoteArtifacts.prune().catch((error: unknown) => {
-    log.warn(`Could not prune the files kept from other hosts: ${String(error)}`)
-  })
-  /** An artifact a window names, on this computer or on another host. */
-  const artifactOn = (ref: string): { hostId: string | null; id: string } => {
-    const parsed = parseArtifactRef(ref)
-    if (!parsed) throw new Error('Not an artifact id')
-    return parsed
-  }
-  /** An id a paired device names, which is this computer's alone: never another host's. */
-  const ownArtifact = (id: unknown): unknown => {
-    if (typeof id !== 'string' || !ARTIFACT_ID.test(id)) {
-      throw new PortRequestError({ code: 'invalid_params', message: 'Not an artifact id' })
-    }
-    return id
   }
   let lastRemoteHostNames: Map<string, string> | null = null
   const hostsChanged = (): void => {
@@ -2724,16 +2327,6 @@ async function start(): Promise<void> {
           notifyOwnRelaysChanged()
         },
       },
-      cloudflareToken: {
-        read: async () => {
-          if (!sharingRef) throw new Error('Sharing service is not ready')
-          return sharingRef.cloudflareToken()
-        },
-        write: async (token) => {
-          if (!sharingRef) throw new Error('Sharing service is not ready')
-          await sharingRef.applySyncedCloudflareToken(token)
-        },
-      },
       hostAliases: {
         list: () => {
           if (remoteHost.hosts === null) return null
@@ -2857,21 +2450,7 @@ async function start(): Promise<void> {
       configSyncLog.warn(`配置云同步初始化失败: ${String(error)}`)
     })
   const genUiFrames = new GenUiFrames()
-  const artifacts = new Artifacts({
-    ...artifactsHostBridge(agentHost, remoteArtifacts, artifactOn),
-    contentDir: join(userDataPath, 'artifacts', 'content'),
-    remoteDir: remoteArtifactsDir,
-    thumbnailDir: join(userDataPath, 'artifacts', 'thumbnails'),
-    importFile: (path, project) => agentHost.artifactImport(path, project),
-    viewersDir: join(__dirname, '../viewers'),
-    shortcuts: () => settings.get().shortcuts.overrides,
-    captureArea: () => settings.get().shortcuts.captureArea,
-    passesKeys: (frame) => genUiFrames.passesKeys(frame),
-  })
-  await artifacts.install(session.defaultSession)
-  renderArtifactFrame = (id, version, frame) => artifacts.renderFramePng(id, version, frame)
   serveGenUiFrames(session.defaultSession, genUiFrames)
-  artifactsAccountChanged = () => artifacts.accountChanged()
   // The window's page only: the menu bar panel's shows no media.
   serveMedia(session.defaultSession, mediaGrants, (url) => rendererPage(url) === 'index', hostMedia)
   serveThemeAssets(
@@ -2883,60 +2462,6 @@ async function start(): Promise<void> {
     },
     (url) => drawsThemes(rendererPage(url)),
   )
-  // A session of its own, so publishing follows the proxy setting rather than the artifacts'
-  // window proxy, and keeps no cookies or storage of its own.
-  const sharingSession = session.fromPartition('kettu-sharing')
-  networkGate.guardSessions([sharingSession])
-  await sharingSession.setProxy(sessionProxy(settings.get().proxy))
-  const sharing = await Sharing.load({
-    userDataPath,
-    contentDir: join(userDataPath, 'artifacts', 'content'),
-    host: {
-      content: (id, version) => agentHost.artifactContent(id, version),
-      artifacts: () => agentHost.artifacts(),
-      claimOwner: (id, accountId) => agentHost.claimArtifactOwner(id, accountId),
-      embeddedDiagrams: (id, version) => agentHost.artifactEmbeddedDiagrams(id, version),
-    },
-    rasterizeDiagram: (svg, width, height) => artifacts.rasterizeDiagram(svg, width, height),
-    kettu: {
-      base: accountBase,
-      account: () => (cloudOn() ? account.signedIn() : null),
-      withToken: (call) =>
-        account.withAccessToken(call, (error) => error instanceof KettuUnauthorized),
-    },
-    viewerFiles: (type, languages) => artifacts.viewers.forPage(type, languages),
-    locale: currentLocale,
-    cipher: {
-      encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
-      decrypt: async (encoded) =>
-        (await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'))).result,
-    },
-    encryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
-    plainText: () =>
-      process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text',
-    // Kettu's hosts alone: the same session publishes to the user's own Cloudflare account.
-    fetch: guardKettuFetch(
-      (url, init) => sharingSession.fetch(url, init) as unknown as Promise<Response>,
-      cloudOn,
-      [accountBase],
-    ),
-    create: guardKettuFetch(
-      onceFetch(
-        (index) => session.fromPartition(`kettu-sharing-new-${index}`) as unknown as OnceSession,
-        () => sessionProxy(settings.get().proxy),
-      ),
-      cloudOn,
-      [accountBase],
-    ),
-    changed: (status) => {
-      broadcast('sharing:changed', status)
-      hostAdmin?.sharingChanged(status)
-    },
-  })
-  sharingRef = sharing
-  reconcileSharing = () => void sharing.reconcile()
-  sharingKettuChanged = () => sharing.kettuChanged()
-  sharingArtifactsChanged = () => sharing.artifactsChanged()
   let quit: QuitFlow | null = null
   const updater = new Updater({
     appState,
@@ -2994,7 +2519,6 @@ async function start(): Promise<void> {
   }
   let windowsSessionEnd: WindowsSessionEndWatcher | null = null
   let clockJump: ClockJumpWatcher | null = null
-  let betaVerificationRef: BetaVerificationService | null = null
   quit = new QuitFlow({
     settings: () => settings.get(),
     busySessions: (timeoutMs) => agentHost.busy(timeoutMs),
@@ -3011,9 +2535,7 @@ async function start(): Promise<void> {
     clearUpdateResume: () => clearUpdateResume(userDataPath),
     shutDown: async () => {
       notificationSoundPlayer.dispose()
-      browserTabsReporter.dispose()
       clockJump?.stop()
-      betaVerificationRef?.stop()
       // While the hosts still run, and never when the system is what waits.
       if (!systemShuttingDown) await configSync.flushAutomatic()
       configSync.stop()
@@ -3027,7 +2549,6 @@ async function start(): Promise<void> {
         deviceHost.stop(),
         remoteDesktop.dispose(),
         pluginHost.stop(),
-        externalBrowser.shutdown(),
         nativePlugins.dispose(),
       ])
       hostSessions.close()
@@ -3037,11 +2558,8 @@ async function start(): Promise<void> {
           { name: 'window-state', flush: () => windowState.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'app-state', flush: () => appState.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'updater', flush: () => updater.flush() },
-          { name: 'sharing', flush: () => sharing.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'market-keys', flush: () => marketKeys.flush() },
           { name: 'ssh-audit', flush: () => sshAudit.flush() },
-          { name: 'browser-origins', flush: () => browserOrigins.flush(EXIT_FLUSH_OPTIONS) },
-          { name: 'sign-ins', flush: () => signIns.store.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'site-icons', flush: () => siteIcons.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'app-icon', flush: () => flushAppIconSync() },
         ],
@@ -3057,7 +2575,6 @@ async function start(): Promise<void> {
       island.quit()
       computerOverlay.setHold(null)
       computerOverlay.setRemoteDesktop(null)
-      browserViews.closeAll()
     },
     onCleanExit: (reason) => {
       clearThemeStabilityTimer()
@@ -3087,7 +2604,6 @@ async function start(): Promise<void> {
     restart: () => quitFlow.restart(() => prepareRelaunch(isDebugRun(), { pageRecovery: true })),
     quit: () => app.quit(),
     quitting: () => quitFlow.quitting,
-    beforeReload: (target) => browserViews.hideWindow(target),
   })
   checkForUpdates = () => void updater.check()
   const agentFolders = new AgentFolders(
@@ -3146,33 +2662,6 @@ async function start(): Promise<void> {
   )
   void reports.clearFolder()
 
-  const betaVerification = new BetaVerificationService({
-    appState,
-    currentVersion: () => app.getVersion(),
-    isSignedIn: signedIn,
-    isCloudEnabled: cloudOn,
-    isBetaChannel: () => settings.get().updates.channel === 'beta',
-    fetchStatus: (version) => account.betaStatus(version),
-    submitVote: (input) => account.betaVote(input),
-    submitDiagnosticReport: async (description) => {
-      const prepared = await reports.prepare(null, {
-        description,
-        range: { kind: 'hour' },
-        extras: [],
-        context: null,
-      })
-      try {
-        const submitted = await reports.submit(prepared.id)
-        return submitted.ok ? submitted.id : null
-      } finally {
-        reports.discard(prepared.id)
-      }
-    },
-    onChanged: (snapshot) => broadcast('update:beta-changed', snapshot),
-    log: createLogger('beta-verification'),
-  })
-  betaVerificationRef = betaVerification
-
   const diagnosticsStatus = (): DiagnosticsStatus => ({
     recording: reports.recordingState(),
     debug: debugStatus(),
@@ -3187,7 +2676,7 @@ async function start(): Promise<void> {
     logsDir: () => logsFolder(),
     platform: process.platform,
     currentVersion: app.getVersion(),
-    dmgFolder: join(userDataPath, 'updates'),
+    dmgFolder: join(userDataPath, 'lite-updates'),
     isUpdateBusy: () => {
       const status = updater.getStatus()
       return (
@@ -3207,10 +2696,8 @@ async function start(): Promise<void> {
     clearRuntimeCaches: async () => {
       await Promise.allSettled([
         session.defaultSession.clearCache(),
-        browserSession.clearCache(),
         avatarsSession.clearCache(),
         accountSession.clearCache(),
-        sharingSession.clearCache(),
       ])
     },
     rebuildSearchIndex: () => agentHost.rebuildSearchIndex(),
@@ -3234,7 +2721,7 @@ async function start(): Promise<void> {
           : undefined
       return {
         ...(await appInfo()),
-        sharing: true,
+        sharing: false,
         updates: canUpdate,
         ...(updatesUnavailableReason ? { updatesUnavailableReason } : {}),
         remoteUpdateFlow: canUpdate,
@@ -3246,8 +2733,8 @@ async function start(): Promise<void> {
         dualRelay: true,
         multiRelay: true,
         relayMeasure: true,
-        thumbnails: true,
-        partThumbnails: true,
+        thumbnails: false,
+        partThumbnails: false,
         pinnedModels: true,
         refreshOptions: true,
         maxPinnedModels: MAX_PINNED_MODELS,
@@ -3261,7 +2748,7 @@ async function start(): Promise<void> {
         computerUse: true,
         remoteDesktop: remoteDesktopSupported,
         diagnostics: true,
-        artifactRecords: [...ARTIFACT_RECORDS],
+        artifactRecords: [],
         sshVault: true,
         avatars: true,
         remoteDataControl: true,
@@ -3270,7 +2757,7 @@ async function start(): Promise<void> {
       }
     },
     restart: (which) => (which === 'agent' ? agentHost.restart() : terminalHost.restart()),
-    sharing,
+    sharing: null,
     updates: updater,
     runningWork: () => quitFlow.runningWork(),
     computerStatus: computerUseStatus,
@@ -3306,10 +2793,8 @@ async function start(): Promise<void> {
       status: inboxStatus,
     },
     sync: configSync,
-    thumbnail: (id, version, layout) => artifacts.thumbnail(ownArtifact(id), version, layout),
-    partThumbnail: (id, version, part) => artifacts.partThumbnail(ownArtifact(id), version, part),
-    png: (id, version, page, size) => artifacts.png(ownArtifact(id), version, page, size),
-    printPdf: (id, version) => artifacts.printPdf(ownArtifact(id), version),
+    thumbnail: null,
+    png: null,
     report: (request) => reports.forDevice(request),
     submitReport: (ref) => reports.submit(ref),
     send: (event, deviceId, except) => remoteHost.adminEvent(event, deviceId, except),
@@ -3317,12 +2802,8 @@ async function start(): Promise<void> {
 
   const menuDeps = {
     checkForUpdates: () => void updater.check(),
-    browserFocused: () => {
-      const focused = webContents.getFocusedWebContents()
-      return !!focused && browserViews.owns(focused)
-    },
-    toggleBrowserDevTools: () =>
-      browserViews.toggleFocusedDevTools(webContents.getFocusedWebContents()),
+    browserFocused: () => false,
+    toggleBrowserDevTools: () => false,
     zoom: (step: ZoomStep) => {
       const zoom = stepZoom(settings.get().appearance.zoom, step)
       settings.update({ appearance: { zoom } })
@@ -3341,7 +2822,7 @@ async function start(): Promise<void> {
     reportProblem: () => sendCommand({ kind: 'report-problem' }),
     enterThemeSafeMode,
   }
-  reloadAppWindow = (target) => reloadMainWindow(target, (win) => browserViews.hideWindow(win))
+  reloadAppWindow = (target) => reloadMainWindow(target, () => {})
   const applyDiagnostics = (until: number | null): void =>
     applyVerbose(
       until,
@@ -3404,11 +2885,6 @@ async function start(): Promise<void> {
 
     broadcast('settings:changed', next)
     configSync.localChanged()
-    if (changed.has('appearance') || changed.has('general')) {
-      browserViews.lookChanged()
-      externalBrowser.lookChanged()
-    }
-    if (changed.has('browser')) externalBrowser.settingsChanged()
     if (changed.has('diagnostics')) applyDiagnostics(next.diagnostics.verboseUntil)
     hostAdmin?.settingsChanged(next)
     const localeChanged = localeOf(next) !== currentLocale()
@@ -3476,14 +2952,10 @@ async function start(): Promise<void> {
       remoteHost.relayChanged()
       remoteHost.directChanged()
       agentHost.pushAccount(activeAccountId())
-      artifacts.accountChanged()
-      sharing.kettuChanged()
-      if (transition.nextCloudOn && transition.effectiveCloudChanged) reconcileSharing?.()
       remoteChanged()
       void remoteOffers.check()
       agentHost.pushMarketAccount(marketAccount())
       void configSync.onAccountChanged()
-      betaVerification.onAccountOrCloudChanged()
     }
     if (transition.modeJustSelected) startNativePluginUpdateChecks(true)
     else if (transition.modeSelectionChanged && !transition.nextModeSelected)
@@ -3528,10 +3000,8 @@ async function start(): Promise<void> {
       )
       const applySessionProxy = (target: Electron.Session): Promise<void> =>
         target.setProxy(nextProxy).then(() => target.clearAuthCache().catch(() => {}))
-      void applySessionProxy(sharingSession)
       avatarsProxy = applySessionProxy(avatarsSession)
       releaseNotesProxy = applySessionProxy(releaseNotesSession)
-      extensionUpdatesProxy = applySessionProxy(extensionUpdatesSession)
       nativePluginsProxy = applySessionProxy(nativePluginsSession)
       accountProxy = applySessionProxy(accountSession)
       marketPublicProxy = applySessionProxy(marketPublicSession)
@@ -3542,27 +3012,8 @@ async function start(): Promise<void> {
         account.onProxyChanged()
         relayToken.resume()
       })
-      void browserProxy.sync(next.proxy, next.browser.proxy)
-      const effectiveBrowser = resolveEffectiveBrowserProxy(next.proxy, next.browser.proxy)
-      if (effectiveBrowser.kind === 'custom' && effectiveBrowser.source === 'global') {
-        void browserSession.clearAuthCache().catch(() => {})
-      }
-    }
-    if (changed.has('browser')) {
-      proxyAuth.reset()
-      warnIfUnsupportedSocksBrowserProxy(next.browser.proxy)
-      void browserProxy.sync(next.proxy, next.browser.proxy)
-      if (resolveEffectiveBrowserProxy(next.proxy, next.browser.proxy).kind === 'custom') {
-        void browserSession.clearAuthCache().catch(() => {})
-      }
     }
     updater.settingsChanged(next, changed)
-    if (changed.has('updates')) {
-      betaVerification.onChannelChanged()
-    }
-    if (changed.has('updates') || changed.has('cloud') || transition.modeSelectionChanged) {
-      browserExtensionUpdater.settingsChanged()
-    }
   })
 
   watchIslandDisplays((displays) => broadcast('island:displays-changed', displays))
@@ -3590,23 +3041,9 @@ async function start(): Promise<void> {
       closePortWithPage(sender, port1)
     },
     screenWindows: new ScreenWindows({ systemLocale }),
-    artifacts,
     genUiFrames,
-    browserViews,
-    externalBrowser,
-    onLocalBrowserBound: (sessionId) => {
-      if (isDraftBrowserSession(sessionId)) return
-      const hostId = browserSessionHostOf(sessionId)
-      if (hostId === null) {
-        hostRef.current?.browserBound([sessionId])
-      } else {
-        hostSessions.request(hostId, 'browser.bind', { sessionId: rawSessionId(sessionId) })
-      }
-    },
-    browserExtensionUpdater,
     siteIcons,
     mediaGrants,
-    sharing,
     marketKeys,
     sshVault,
     sshAudit,
@@ -3627,7 +3064,6 @@ async function start(): Promise<void> {
     },
     computerModel: readComputerModel,
     updater,
-    betaVerification,
     quit: quitFlow,
     reports,
     storage: storageCleanup,
@@ -3689,9 +3125,6 @@ async function start(): Promise<void> {
     stopWindowVisibilityWatch = null
     idleSleepBlocker.dispose()
     windowsSessionEnd?.stop()
-    browserExtensionUpdater.stop()
-    void externalBrowser.shutdown()
-    browserViews.closeAll()
   })
 
   // 记录渲染进程通过 document.hidden 上报的遮挡状态，按窗口独立控制本地推流节拍。
@@ -3730,9 +3163,6 @@ async function start(): Promise<void> {
     agentHost.setWindowPace(window.id, 0)
     remoteHost.setWindowPace(window.id, 0)
   })
-  setWindowHistoryHandler((window, direction) =>
-    browserViews.navigateFocusedHistory(window, webContents.getFocusedWebContents(), direction),
-  )
   // 统一挂载应用级隐藏/恢复监听，同时同步渲染进程 window-hidden/window-shown 与推流节拍。
   stopWindowVisibilityWatch = watchWindowVisibility({
     app,
@@ -3750,11 +3180,6 @@ async function start(): Promise<void> {
     if (isAuxiliaryWindow(window)) {
       return
     }
-    // 真实主窗口打开后，将后台隐藏宿主窗口中存活的内置浏览器视图平滑迁回可见窗口
-    browserViews.attachWindow(window)
-    // 主窗口进入/退出 HTML 全屏（如视频全屏）时暂隐并无损恢复内置浏览器视图，防止原生子视图压盖全屏内容。
-    window.on('enter-html-full-screen', () => browserViews.setHtmlFullscreen(window, true))
-    window.on('leave-html-full-screen', () => browserViews.setHtmlFullscreen(window, false))
     watchWindowDisplay(window, (id) => island.windowDisplayChanged(id))
     // A real app window receives Windows session-end directly, so the tray-only fallback is not needed.
     windowsSessionEnd?.dispose()
@@ -3774,33 +3199,21 @@ async function start(): Promise<void> {
     })
     watchConsole(contents, 'renderer')
     quitFlow.watchWindow(window)
-    // 在 quitFlow 之后监听 close：若最后一个主窗口真实关闭且应用留在后台，则先将活跃 Agent 浏览器迁入隐藏宿主
-    window.on('close', (event) => {
-      if (event.defaultPrevented) return
-      const staysAlive =
-        !quitFlow.quitting && (process.platform === 'darwin' || quitFlow.staysInBackground)
-      if (staysAlive && appWindows().filter((w) => w !== window).length === 0) {
-        browserViews.parkDrivingViews(window)
-      }
-    })
     watchSubframes(contents, {
-      isOpenedArtifact: (url) => artifacts.origins.isOpenedIn(contents, url),
+      isOpenedArtifact: () => false,
       isOpenedIsolatedFrame: (url) => genUiFrames.isOpenedIn(contents, url),
       onRevoked: () => {
-        browserViews.hideWindow(window)
         agentHost.revoke(contents)
         terminalHost.revoke(contents)
         deviceHost.revoke(contents)
       },
     })
-    artifacts.watchWindow(contents)
     genUiFrames.watch(contents)
     guardGenUiFrames(contents)
     window.once('show', () => applyBadgeTo(window))
     window.on('focus', () => cancelPendingSessionEnd())
     const wakeWindow = (): void => {
       pageHiddenByWindow.set(window.id, false)
-      browserViews.reattachVisibleWindow()
       syncAllWindowPaces()
     }
     window.on('show', wakeWindow)
@@ -3810,19 +3223,10 @@ async function start(): Promise<void> {
     // 初始以隐藏或最小化方式启动时立即写入节拍，防止窗口首连期间全速推流。
     syncWindowPace(window, isAppHidden())
     window.on('closed', () => {
-      browserViews.setHtmlFullscreen(window, false)
       pageHiddenByWindow.delete(window.id)
       agentHost.forgetWindowPace(window.id)
       remoteHost.forgetWindowPace(window.id)
       if (appWindows().length === 0) {
-        const shouldCloseAll =
-          quitFlow.quitting || (process.platform !== 'darwin' && !quitFlow.staysInBackground)
-        if (shouldCloseAll) {
-          browserViews.closeAll()
-        } else {
-          browserViews.detachWindow(window)
-        }
-        browserTabsReporter.windowDetached()
         if (process.platform === 'win32' && quitFlow.staysInBackground && !quitFlow.quitting) {
           windowsSessionEnd?.ensureHiddenWatcher()
         }
@@ -3838,7 +3242,6 @@ async function start(): Promise<void> {
   powerMonitor.on('shutdown', () => handleSystemShutdown())
   powerMonitor.on('suspend', () => {
     windowHangs.setSuspended(true)
-    betaVerification.pause()
     account.onSuspend()
     agentHost.power('suspend')
   })
@@ -3857,7 +3260,6 @@ async function start(): Promise<void> {
     broadcastPowerState()
   })
   const resumeConnections = (jumpMs?: number): void => {
-    betaVerification.resume()
     idleSleepBlocker.setOnBattery(readOnBattery())
     broadcastPowerState()
     agentHost.power('resume')
@@ -3868,7 +3270,6 @@ async function start(): Promise<void> {
     relayToken.resume()
     remoteHost.resume()
     configSync.resumed()
-    externalBrowser.probeExtensionsOnResume()
   }
   clockJump = watchClockJump((jumpMs) => {
     log.info(`Wall clock jumped forward by ${Math.round(jumpMs / 1000)}s; resuming connections`)
@@ -3929,8 +3330,6 @@ async function start(): Promise<void> {
         log,
       }).catch(() => log.warn('Could not check for stale crashpad handlers from earlier versions'))
     }
-    browserExtensionUpdater.start()
-    betaVerification.start()
     // Remembers access that works now, so that a later refusal reads as stale.
     void fullDiskAccessStatus()
     scheduleShortcutSync()
@@ -3984,13 +3383,7 @@ if (!app.requestSingleInstanceLock(lockData())) {
   // misleading startup headers or race on log file rotation and pruning with the primary process.
   openAppLog(devUserData ?? (userDataSwitch.trim() ? app.getPath('userData') : null), isDebugRun())
   // Before the app is ready, and only once.
-  protocol.registerSchemesAsPrivileged([
-    appScheme,
-    artifactScheme,
-    mediaScheme,
-    genUiScheme,
-    themeScheme,
-  ])
+  protocol.registerSchemesAsPrivileged([appScheme, mediaScheme, genUiScheme, themeScheme])
   disableDnsPrefetching()
   startDebugMode(logsFolder())
   start().catch((error: unknown) => {

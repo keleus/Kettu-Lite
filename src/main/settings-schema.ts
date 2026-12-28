@@ -4,6 +4,8 @@ import {
   readAtLimit,
   removeAgentFromAtLimit,
 } from './settings-at-limit'
+import { version as buildVersion } from '../../package.json'
+import { isPrereleaseVersion } from '@shared/updates'
 import { startingAgent } from '@shared/agent-availability'
 import { join } from 'node:path'
 import {
@@ -2872,19 +2874,12 @@ export function mergeSettings(
           }
         : baseExternal,
     }
+    // An explicit empty list means "all available", distinct from the Lite defaults.
     if (patch.mcp.kettu.disabledGroups !== undefined) {
-      if (patch.mcp.kettu.disabledGroups.length > 0) {
-        kettu.disabledGroups = [...patch.mcp.kettu.disabledGroups]
-      } else {
-        delete kettu.disabledGroups
-      }
+      kettu.disabledGroups = [...patch.mcp.kettu.disabledGroups]
     }
     if (patch.mcp.kettu.disabledTools !== undefined) {
-      if (patch.mcp.kettu.disabledTools.length > 0) {
-        kettu.disabledTools = [...patch.mcp.kettu.disabledTools]
-      } else {
-        delete kettu.disabledTools
-      }
+      kettu.disabledTools = [...patch.mcp.kettu.disabledTools]
     }
     next.mcp = { kettu }
     cloned.add('mcp')
@@ -3360,6 +3355,8 @@ export interface LoadedSettings {
  */
 export function parseSettingsFile(raw: unknown): LoadedSettings {
   const settings = structuredClone(DEFAULT_SETTINGS)
+  // A saved channel takes precedence over the installed build's default.
+  if (isPrereleaseVersion(buildVersion)) settings.updates.channel = 'beta'
   if (!isRecord(raw))
     return { settings, problems: ['The file is not a JSON object'], readOnly: false }
   const version = raw.version
@@ -3991,8 +3988,12 @@ function readMcp(raw: Record<string, unknown>): SettingsFile['mcp'] {
     kettu: {
       off,
       external,
-      ...(disabledGroups.length > 0 ? { disabledGroups } : {}),
-      ...(disabledTools.length > 0 ? { disabledTools } : {}),
+      disabledGroups: Array.isArray(kettu.disabledGroups)
+        ? disabledGroups
+        : [...(DEFAULT_SETTINGS.mcp.kettu.disabledGroups ?? [])],
+      disabledTools: Array.isArray(kettu.disabledTools)
+        ? disabledTools
+        : [...(DEFAULT_SETTINGS.mcp.kettu.disabledTools ?? [])],
     },
   }
 }

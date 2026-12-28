@@ -23,6 +23,7 @@ import {
   CHECKSUMS_ENV,
   daemonPackageFile,
   RELEASES_ENV,
+  releaseSource,
   releaseSources,
 } from '../daemon/update'
 import { CLOSE_GRACE_MS } from './limits'
@@ -381,8 +382,8 @@ export function unsupportedSystem(system: SshSetupReport['system']): string | nu
 /**
  * The release's install script for `version`, which checks the package against `checksums`, the
  * text of the release's checksums as this computer verified it, instead of downloading them. Its
- * output is on one stream so its last lines read in order, and the download place of
- * `KETTU_RELEASES_URL` is passed on when this computer names one.
+ * output is on one stream. Pin the same source on the remote side even when it already has
+ * an inherited KETTU_RELEASES_URL.
  */
 export function installRun(
   version: string,
@@ -390,14 +391,15 @@ export function installRun(
   env: NodeJS.ProcessEnv = process.env,
   options?: { noService?: boolean },
 ): string {
-  const releases = env[RELEASES_ENV]?.trim()
+  const releases = releaseSource(env[RELEASES_ENV])
   const extra = options?.noService ? ' --no-service' : ''
   return [
     'exec 2>&1',
     `set -- --version ${quotePosix(version)}${extra}`,
     `${CHECKSUMS_ENV}=${quotePosix(checksums)}`,
     `export ${CHECKSUMS_ENV}`,
-    ...(releases ? [`${RELEASES_ENV}=${quotePosix(releases)}`, `export ${RELEASES_ENV}`] : []),
+    `${RELEASES_ENV}=${quotePosix(releases)}`,
+    `export ${RELEASES_ENV}`,
     installScript,
   ].join('\n')
 }

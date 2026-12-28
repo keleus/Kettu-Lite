@@ -9,6 +9,7 @@ import { constants as fsConstants, existsSync } from 'node:fs'
 import { access, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { COMPONENT_DOWNLOADS_URL } from '@shared/kettu-hosts'
 import {
   compareNativePluginVersions,
   DYNAMIC_ISLAND_PLUGIN_ID,
@@ -41,7 +42,6 @@ import { ISLAND_PROTOCOL, MAX_LINE_BYTES } from '../island/protocol'
 import { readJsonFile, quarantineFile, writeFileAtomic } from '../json-file'
 import type { Logger } from '../log'
 import { forgetUnread, isUnread, noteUnread } from '../unread-files'
-import { DOWNLOADS_URL } from '../update-sources'
 import {
   canReadFile,
   fetchSignedChannelManifest,
@@ -802,7 +802,7 @@ export function createDynamicIslandManifestEntry(
     // 占位零哈希仅用于开发/离线本地随包模式；线上安装与更新会由独立频道签名清单覆盖真实 SHA-256。
     sha256: '0'.repeat(64),
     urls: {
-      mirror: `${DOWNLOADS_URL}/native-plugins/${encodeURIComponent(DYNAMIC_ISLAND_PLUGIN_ID)}/v${encodeURIComponent(version)}/${encodeURIComponent(assetName)}`,
+      mirror: `${COMPONENT_DOWNLOADS_URL}/native-plugins/${encodeURIComponent(DYNAMIC_ISLAND_PLUGIN_ID)}/v${encodeURIComponent(version)}/${encodeURIComponent(assetName)}`,
       github: `${PLUGINS_GITHUB_RELEASES_URL}/download/dynamic-island-v${encodeURIComponent(version)}/${encodeURIComponent(assetName)}`,
     },
     minProtocolVersion: ISLAND_PROTOCOL,

@@ -22,6 +22,7 @@ import { ArtifactService } from '../artifacts/service'
 import type { ArtifactStore } from '../artifacts/store'
 import type { ConnectionHooks } from '../connection'
 import { Diagnostics } from '../diagnostics'
+import { BuiltinProfile } from '../guide/profile'
 import { setLocale } from '../i18n'
 import { BRIDGE_ENV, libraryServers } from '../marketplace/servers'
 import { BRIDGE_UPGRADE } from '../mcp-router/router'
@@ -93,6 +94,7 @@ afterEach(async () => {
 
 async function startArtifactService(platform: Platform): Promise<ArtifactService> {
   const service = new ArtifactService({
+    profile: new BuiltinProfile(),
     store: {} as ArtifactStore,
     log: () => {},
     appVersion: '0.1.109',
@@ -647,7 +649,8 @@ describe('Antigravity HTTP MCP stdio-bridge fallback (#11881)', () => {
     const allowed = agyAutoAllowed(servers)
     expect(allowed.hasKettu).toBe(true)
     expect(allowed.byServer.get('kettu')?.always.has('read_kettu_guide')).toBe(true)
-    expect(allowed.byServer.get('kettu')?.onAuto.has('create_artifact')).toBe(true)
+    expect(allowed.byServer.get('kettu')?.onAuto.has('create_artifact')).toBe(false)
+    expect(allowed.byServer.get('kettu')?.always.has('call_kettu_tool')).toBe(false)
 
     expect(service.hasSessionConnected('s-bridge')).toBe(false)
 
@@ -744,17 +747,26 @@ describe('Antigravity HTTP MCP stdio-bridge fallback (#11881)', () => {
       (t) => t.name,
     )
     expect(tools).toContain('read_kettu_guide')
+    expect(tools).not.toContain('create_artifact')
 
-    socket.write(
-      `${JSON.stringify({
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'tools/call',
-        params: { name: 'read_kettu_guide', arguments: { topic: 'artifacts' } },
-      })}\n`,
-    )
-    const callReply = await waitLine((msg) => msg.id === 3)
-    expect((callReply.result as { isError?: boolean })?.isError).not.toBe(true)
+    const readGuide = async (id: number, topic: string) => {
+      socket.write(
+        `${JSON.stringify({
+          jsonrpc: '2.0',
+          id,
+          method: 'tools/call',
+          params: { name: 'read_kettu_guide', arguments: { topic } },
+        })}\n`,
+      )
+      return (await waitLine((msg) => msg.id === id)).result
+    }
+    expect(await readGuide(3, 'sessions')).toMatchObject({
+      structuredContent: { topic: 'sessions', text: expect.stringContaining('list_sessions') },
+    })
+    expect(await readGuide(4, 'artifacts')).toMatchObject({
+      isError: true,
+      structuredContent: { code: 'invalid' },
+    })
 
     // Tool-list revision refresh pushes notification over bridge and bumps stdio revision env.
     await service.notifySessionToolsChanged('s-bridge')

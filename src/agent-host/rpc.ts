@@ -1,3 +1,4 @@
+import type { RemovedHostMethod } from '@shared/lite'
 // The clients' ports, windows' and paired devices': the request/response/event envelope,
 // validation and dispatch.
 
@@ -47,7 +48,7 @@ export type Handlers = {
 export type Validators = { [M in HostMethod]: (params: unknown) => HostParams<M> }
 
 export interface PortHubDeps {
-  handlers: Handlers
+  handlers: Omit<Handlers, RemovedHostMethod> & Partial<Pick<Handlers, RemovedHostMethod>>
   validators: Validators
   /** A port closed: its watches and retains go with it. */
   closed(portId: string): void
@@ -740,6 +741,9 @@ export class PortHub {
     raw: unknown,
     ctx: RequestContext,
   ): Promise<HostResult<M> | DeviceResult<M>> {
+    const handlers: Partial<Handlers> = this.deps.handlers
+    const handler = handlers[method]
+    if (!handler) throw new HostError('unavailable', 'This feature is unavailable in Kettu Lite.')
     let params: HostParams<M>
     try {
       params = this.deps.validators[method](raw)
@@ -748,6 +752,6 @@ export class PortHub {
       throw new HostError('invalid_params', (error as Error).message)
     }
     logRequest(method, params, ctx.device?.id ?? null)
-    return this.deps.handlers[method](params, ctx)
+    return handler(params, ctx)
   }
 }

@@ -15085,8 +15085,7 @@ describe('Antigravity built-in plan and hidden-marker next-message route (#3185)
     const savedMarker = (await markerRun.file.load()).sessions.find((s) => s.id === created.id)
     expect(savedMarker?.suggestRoute).toBe('marker')
 
-    // Changing KETTU_CODEX_SUGGEST=fork and toggling promptSuggestions off before resume still keeps
-    // marker developerInstructions stable (no cache bust) while suppressing suggestion delivery.
+    // Turning suggestions off also removes the marker prompt on resume.
     process.env.KETTU_CODEX_SUGGEST = 'fork'
     markerRun.hostSettings.promptSuggestions = false
     await (
@@ -15097,7 +15096,7 @@ describe('Antigravity built-in plan and hidden-marker next-message route (#3185)
     markerRun.mcpCalls.length = 0
     await markerRun.sessions.queue(created.id, [{ type: 'text', text: 'Resume turn' }])
     await vi.waitFor(() => expect(markerRun.mcpCalls.length).toBeGreaterThanOrEqual(1))
-    expect(markerRun.mcpCalls).toContainEqual({ kind: 'servers', suggests: 'marker', plan: true })
+    expect(markerRun.mcpCalls).toContainEqual({ kind: 'servers', suggests: 'none', plan: true })
     expect(markerRun.sampleCalls).toHaveLength(0)
 
     // 2. When Kettu MCP is off for Codex, standalone suggestMarkerPrompt is passed directly.

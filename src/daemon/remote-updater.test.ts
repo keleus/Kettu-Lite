@@ -14,7 +14,7 @@ import {
 } from './remote-updater'
 import { collectDaemonBusyWork } from './daemon'
 import { keyPair, releasesFetch, signedFiles } from './testing/releases'
-import { daemonPackageFile, DOWNLOADS, RELEASES, RELEASES_ENV } from './update'
+import { daemonPackageFile, RELEASES, RELEASES_ENV } from './update'
 
 const BASE = 'https://releases.test'
 const cleanupDirs: string[] = []
@@ -1844,14 +1844,13 @@ describe('DaemonUpdater incomplete busy-probe protection (#7472)', () => {
     await waitFor(() => runInstall.mock.calls.length === 1)
   })
 
-  it('checks later sources when the first source matches the running version and keeps idle if later source fails', async () => {
+  it('checks only Lite with automatic preferences and reports a failed check when it is offline', async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'kettu-ru-multi-'))
     cleanupDirs.push(tmpDir)
     const bundleDir = path.join(tmpDir, 'versions', '1.0.0', 'daemon')
     const key = keyPair()
 
     const newerFetch = releasesFetch({
-      [DOWNLOADS]: { latest: '1.0.0', files: {} },
       [RELEASES]: { latest: '1.0.1', files: {} },
     })
     const updater1 = new DaemonUpdater({
@@ -1870,12 +1869,9 @@ describe('DaemonUpdater incomplete busy-probe protection (#7472)', () => {
 
     const found = await updater1.check()
     expect(found.state).toEqual({ kind: 'available', version: '1.0.1', mode: 'install' })
-    expect(newerFetch.requests).toContain(`${DOWNLOADS}/latest`)
-    expect(newerFetch.requests).toContain(`${RELEASES}/latest`)
+    expect(newerFetch.requests).toEqual([`${RELEASES}/latest`])
 
-    const fallbackBase = releasesFetch({
-      [DOWNLOADS]: { latest: '1.0.0', files: {} },
-    })
+    const fallbackBase = releasesFetch({})
     const updater2 = new DaemonUpdater({
       version: '1.0.0',
       bundleDir,
@@ -1896,7 +1892,8 @@ describe('DaemonUpdater incomplete busy-probe protection (#7472)', () => {
     activeUpdaters.push(updater2)
 
     const sameStatus = await updater2.check()
-    expect(sameStatus.state.kind).toBe('idle')
-    expect(sameStatus.phase).toBe('idle')
+    expect(sameStatus.state).toMatchObject({ kind: 'error', githubUnreachable: true })
+    expect(sameStatus.phase).toBe('failed')
+    expect(fallbackBase.requests).toEqual([])
   })
 })

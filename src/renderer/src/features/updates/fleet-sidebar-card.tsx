@@ -79,7 +79,7 @@ import {
 } from './harness-updates'
 import { skipVersionOn } from './skip-version'
 import { CARD_BUTTON } from './update-actions'
-import { BetaMiniPill } from './beta-verification-well'
+import { BetaMiniPill } from './beta-badges'
 import { BrowserExtensionMark, UpdateMark } from './update-parts'
 
 const BESIDE_SIDEBAR = 18

@@ -157,8 +157,7 @@ export class AgentHostSyncBridge {
       layer: MemoryLayer,
       read: (signal: AbortSignal) => Promise<T>,
     ): Promise<T | null> => {
-      if (!memory) return Promise.resolve(null)
-      if (memory.isBuiltinLayer?.(layer) === false) {
+      if (!memory || memory.isBuiltinLayer?.(layer) === false) {
         parts.skip(`memory.${layer}`)
         return Promise.resolve(null)
       }

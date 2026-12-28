@@ -2175,6 +2175,7 @@
     "missingRole": "{{role}} ({{steps}})",
     "missingRoleStepOn": "{{step}} on {{host}}",
     "missingRoles": "Not started: these roles are missing: {{roles}}. Add them, or change the steps that use them.",
+    "documentUnavailable": "This workflow requires document artifacts. Change the output of each document step to a note and include file paths in the report.",
     "notReviewing": "This step waits for no review",
     "notPerson": "This step waits for no answer",
     "notCollab": "This step is not waiting for collaborative completion",

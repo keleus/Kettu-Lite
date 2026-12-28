@@ -21,7 +21,6 @@ import { emitAppEvent, onAppEvent } from '@renderer/app/events'
 import { launchTarget } from '@renderer/app/restore'
 import { restoreDraftAttachments } from '@renderer/features/session/composer/attachments'
 import { allPanes, focusedPane, MAX_PANES, readLayout } from '@renderer/features/split/layout'
-import { pluginForgotMemory } from '@renderer/features/marketplace/plugin-forgot-memory'
 import { pluginInstallHostClosed } from '@renderer/features/marketplace/plugin-hooks'
 import { openCatalogRow } from '@renderer/features/marketplace/plugin-landing'
 import { frameTold } from '@renderer/lib/plugin-frame/told'
@@ -67,19 +66,7 @@ import { i18n, loadEnglishWhenIdle } from '@renderer/lib/i18n'
 import { initConfigSync } from '@renderer/stores/config-sync'
 import { loadAgentOptions, receiveAgentOptions } from '@renderer/stores/agent-options'
 import { initDevices } from '@renderer/stores/devices'
-import { initBrowser } from '@renderer/stores/browser'
-import { clearPlaceOutlineCache } from '@renderer/features/artifacts/place-outline'
-import { saveBackSyncStopped } from '@renderer/features/artifacts/save-back'
-import { clearArtifactThumbnailsCache } from '@renderer/features/artifacts/thumbnails'
-import { watchDrafts } from '@renderer/stores/artifact-drafts'
 import { recheckMissingProjects, watchMissingProjects } from './missing-projects'
-import { watchUnsavedCanvases } from '@renderer/features/artifacts/canvas-unsaved'
-import { watchViewerEdits } from '@renderer/features/artifacts/viewer-edits'
-import { clearWaitingRepliesCache } from '@renderer/features/artifacts/waiting-replies'
-import {
-  clearArtifactChangesCache,
-  clearArtifactVersionReadsCache,
-} from '@renderer/features/session/entries/artifact-changes'
 import { invalidateFilePreviewCache } from '@renderer/features/files/file-hover-cache'
 import { forgetSessionMedia } from '@renderer/features/session/media/grants'
 import {
@@ -105,16 +92,6 @@ import {
   useAgentsStore,
 } from '@renderer/stores/agents'
 import { loadProxyHealth, receiveProxyHealth } from '@renderer/stores/proxy-health'
-import { clearArtifactViewerState } from '@renderer/stores/artifact-viewer'
-import {
-  artifactsAccountChanged,
-  artifactsChanged,
-  artifactsHostClosed,
-  artifactsHostOpened,
-  onHiddenArtifacts,
-  receiveArtifactEvent,
-  refreshLocalArtifacts,
-} from '@renderer/stores/artifacts'
 import { useConnectionStore } from '@renderer/stores/connection'
 import {
   filesChanged,
@@ -170,7 +147,6 @@ import {
 } from '@renderer/stores/ssh-sign-in'
 import { loadKettuRoles } from '@renderer/stores/kettu-roles'
 import { loadPluginRefs } from '@renderer/stores/plugin-refs'
-import { memoryChanged } from '@renderer/stores/memory'
 import { findProjectForSession, projectFolders, useProjectsStore } from '@renderer/stores/projects'
 import {
   explainStoppedHost,
@@ -259,7 +235,6 @@ import {
 import { receiveProvidersChanged } from '@renderer/stores/providers'
 import { initRemote } from '@renderer/stores/remote'
 import { initRemoteDataServices } from '@renderer/stores/remote-data-services'
-import { initSharing } from '@renderer/stores/sharing'
 import { shownSides, useSidesStore } from '@renderer/stores/sides'
 import { initTerminals } from '@renderer/stores/terminals'
 import {
@@ -274,15 +249,8 @@ import {
   rewatchAll,
   useThreadsStore,
 } from '@renderer/stores/threads'
-import {
-  clearHostSessionBrowserTabs,
-  forgetSessionBrowserTabs,
-  hostBrowserTabsOpened,
-  receiveSessionBrowserTabs,
-} from '@renderer/stores/session-browser-tabs'
 import { forgetViewers, receiveViewers } from '@renderer/stores/viewers'
 import { initUpdates } from '@renderer/stores/updates'
-import { initBrowserExtensionUpdates } from '@renderer/stores/browser-extension-updates'
 import { initDebug } from '@renderer/stores/debug'
 import {
   followUsageHosts,
@@ -295,11 +263,10 @@ import {
 import { reloadPromptStashFromStorage } from '@renderer/stores/prompt-stash'
 import {
   clearLayoutForPageRecovery,
-  closeHiddenArtifacts,
   lastSessionId,
   layoutSessions,
-  openArtifact,
   openSession,
+  registerLegacyArtifactNotice,
   registerOpenAgainListener,
   registerOpenSessionHydrator,
   resetLayout,
@@ -399,7 +366,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       cancelPendingSummary(event.sessionId)
       forgetInboxSession(event.sessionId)
       forgetViewers(event.sessionId)
-      forgetSessionBrowserTabs(event.sessionId)
       forgetSessionMedia(event.sessionId)
       invalidateFilePreviewCache({ sessionId: event.sessionId })
       const wasPrepared = preparedRemoved(event.sessionId) || botPreparedRemoved(event.sessionId)
@@ -425,7 +391,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       receiveViewers(event.sessionId, event.viewers)
       return
     case 'browser.tabs':
-      receiveSessionBrowserTabs(event.sessionId, event.tabs)
       return
     case 'projects.changed':
       useProjectsStore.getState().setAll(event.projects, hostId)
@@ -508,7 +473,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       useBotsStore.getState().receiveRequestsRemoved(event.botId, event.requestIds, hostId)
       return
     case 'bot.memoryProposals':
-      useBotsStore.getState().receiveMemoryProposals(event.botId, event.proposals, hostId)
       return
     case 'bot.channelsChanged':
       useBotsStore.getState().receiveChannels(event.channels, hostId)
@@ -581,20 +545,12 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       pluginViewChanged(hostId, event.pluginId, event.views)
       return
   }
-  receiveArtifactEvent(event, hostId)
   if (receivePluginProjectAddEvent(event, hostId) || receivePluginUiEvent(event, hostId)) return
   receiveAgentProviderHostEvent(hostId, event)
   if (event.type === 'usage.externalQuotasChanged') receiveExternalQuotasChanged(hostId)
-  if (event.type === 'artifacts.changed') artifactsChanged(hostId)
-  if (event.type === 'artifacts.syncStopped') {
-    saveBackSyncStopped(event.path, event.reason ?? 'changed')
-  }
-  if (event.type === 'memory.changed') memoryChanged(hostId)
   if (event.type === 'cards.changed') cardsChanged(hostId)
-  if (event.type === 'memory.forgotten') pluginForgotMemory(event, hostId)
   if (event.type === 'plugins.changed') {
     refreshHostPlugins(hostId)
-    memoryChanged(hostId)
   }
   // The rest is each host's own: another host's goes to its Settings, if they have shown it.
   if (hostId !== null && event.type === 'usage.changed') usageChanged(hostId)
@@ -764,7 +720,6 @@ function loadRestWhenIdle(): void {
 export async function loadHostState(): Promise<void> {
   useIdleReleaseStore.getState().reload(null)
   hostLoadOpened(null)
-  refreshLocalArtifacts()
   await Promise.allSettled([
     loadSessionState(),
     loadAgents(),
@@ -840,16 +795,13 @@ function finishLaunch(): void {
   launched = true
   if (hasPendingSessions()) return
   const { main } = useViewStore.getState()
-  // A viewer opened while launch was restoring would go back to the launch view, which nothing
-  // leaves again: what launch shows goes beneath it, and the viewer opens over that.
-  const over = main.kind === 'artifact' && main.back.kind === 'launch' ? main : null
   const { byId } = useSessionsStore.getState()
   const target = launchTarget({
     enabled:
       !recoveredFromPageCrash && useSettingsStore.getState().settings.general.restoreLastSession,
     layout: savedLayout,
     lastSessionId,
-    main: over ? over.back : main,
+    main: main.kind === 'artifact' ? main.back : main,
     byId,
     // A pane of another host not read since launch waits for it, until its lists say otherwise.
     waiting: ({ projectPath }) => {
@@ -882,7 +834,6 @@ function finishLaunch(): void {
       const targetHost = selectedProject !== null ? hostOfPath(selectedProject) : null
       resetLayout(selectedProject, readHostDefaultAgent(targetHost, useAgentsStore.getState()))
     }
-    if (over) openArtifact(over.id, over.history ? { history: true } : {})
   })
 }
 
@@ -1082,6 +1033,7 @@ export function bootstrap(): Promise<unknown> {
     for (const side of shownSides([...ids])) ids.add(side)
     return ids
   })
+  registerLegacyArtifactNotice(() => toast(i18n.t('common:deepLink.artifactNotFound')))
   registerOpenSessionHydrator((sessionId, projectPath) => {
     const embeddedHost = hostOfSessionKey(sessionId)
     const targetHost = embeddedHost !== null ? embeddedHost : explicitHostOfProjectPath(projectPath)
@@ -1114,7 +1066,6 @@ export function bootstrap(): Promise<unknown> {
       wasDisconnected = true
       stopLists(null)
       remindersHostLost()
-      clearHostSessionBrowserTabs(null)
       clearHostPluginProjectAdds(null)
       pluginInstallHostClosed(null)
       return
@@ -1124,13 +1075,11 @@ export function bootstrap(): Promise<unknown> {
       return
     }
     wasDisconnected = false
-    hostBrowserTabsOpened(null)
     // A host that stopped before it recorded the removal runs it now; one that did does nothing.
     void removeEmptySessions()
     draftReportHostOpened(null)
     void loadHostState()
     void showUnreadableNotices(null)
-    artifactsChanged()
     refreshHostPlugins(null, { loadSurfaces: true })
     marketPluginsChanged()
     suggestionsHostOpened(null)
@@ -1169,10 +1118,6 @@ export function bootstrap(): Promise<unknown> {
       showFront()
     }
   })
-  onHiddenArtifacts((hidden) => {
-    closeHiddenArtifacts(hidden)
-    clearArtifactViewerState(hidden)
-  })
   let seenAccountId: string | null | undefined = undefined
   let seenAccountState: string | null = null
   useAccountStore.subscribe((state) => {
@@ -1195,17 +1140,8 @@ export function bootstrap(): Promise<unknown> {
     }
     if (next === seenAccountId) return
     seenAccountId = next
-    clearArtifactChangesCache()
-    clearArtifactThumbnailsCache()
-    clearPlaceOutlineCache()
-    clearWaitingRepliesCache()
-    clearArtifactVersionReadsCache()
     clearSessionOutputsCache()
-    artifactsAccountChanged()
   })
-  watchUnsavedCanvases()
-  watchDrafts()
-  watchViewerEdits()
   watchMissingProjects()
   followShownSession()
   followUsageHosts()
@@ -1219,7 +1155,6 @@ export function bootstrap(): Promise<unknown> {
   followUninstalledPluginThemes()
   void initRemote()
   // A host without them, as the daemon, is never asked.
-  whenHostHas('sharing', () => void initSharing())
   whenHostHas('updates', () => {
     initUpdates().catch((error: unknown) => console.error('Could not read the updates', error))
   })
@@ -1229,7 +1164,6 @@ export function bootstrap(): Promise<unknown> {
     initScreenWindows()
     initDebug().catch((error: unknown) => console.error('Could not read debug mode', error))
     initFleetUpdates()
-    initBrowserExtensionUpdates()
   }
   // The computers shown beside the window's own.
   if (multiHost) {
@@ -1249,8 +1183,6 @@ export function bootstrap(): Promise<unknown> {
       opened: (hostId) => {
         draftReportHostOpened(hostId)
         void showUnreadableNotices(hostId)
-        hostBrowserTabsOpened(hostId)
-        artifactsHostOpened(hostId)
         routinesHostOpened(hostId)
         botsHostOpened(hostId)
         tasksHostOpened(hostId)
@@ -1278,11 +1210,9 @@ export function bootstrap(): Promise<unknown> {
       },
       closed: (hostId) => {
         draftReportHostClosed(hostId)
-        clearHostSessionBrowserTabs(hostId)
         clearHostPluginProjectAdds(hostId)
         pluginInstallHostClosed(hostId)
         hostRequestsClosed(hostId)
-        artifactsHostClosed(hostId)
         routinesHostClosed(hostId)
         botsHostClosed(hostId)
         tasksHostClosed(hostId)
@@ -1334,7 +1264,6 @@ export function bootstrap(): Promise<unknown> {
     })
   }
   if (!isWeb) {
-    initBrowser()
     initDevices()
     void initAccount()
     void initRemoteDataServices()
@@ -1371,7 +1300,6 @@ export function bootstrap(): Promise<unknown> {
   // Asked first, so the host reads the threads before the ones the launch opens.
   void removeEmptySessions()
   draftReportHostOpened(null)
-  refreshLocalArtifacts()
   const sessionState = loadSessionState()
   void loadAgents()
   void loadGitTools()

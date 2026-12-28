@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Clock01Icon,
   GithubIcon,
   InformationCircleIcon,
   NewTwitterIcon,
@@ -13,7 +12,9 @@ import type { AppInfo } from '@shared/ipc'
 import { bugIssueUrl, FEATURE_ISSUE_URL } from '@shared/report'
 import type { SettingsFile } from '@shared/settings'
 import {
+  REPOSITORY_URL,
   isSameReleaseVersion,
+  isPrereleaseVersion,
   shownSkippedVersion,
   skippableVersion,
   type UpdateStatus,
@@ -40,10 +41,7 @@ import {
 import { useWebHostStore } from '@renderer/stores/web-host'
 import { AboutStarButton } from '@renderer/features/github-star/star-prompts'
 import { skipVersionOn, stopSkippingOn } from '@renderer/features/updates/skip-version'
-import {
-  BetaChannelPill,
-  BetaVerificationWell,
-} from '@renderer/features/updates/beta-verification-well'
+import { BetaChannelPill } from '@renderer/features/updates/beta-badges'
 import { toast } from '@renderer/components/ui/toast'
 import { refreshWebCache } from '@renderer/web/cache-refresh'
 import {
@@ -51,7 +49,6 @@ import {
   CopyAction,
   LinkButton,
   LoadingDots,
-  Pill,
   Segmented,
   SetButton,
   SettingSelect,
@@ -63,7 +60,6 @@ import { useApply } from './use-apply'
 import { useCloudOffHere } from './use-cloud-off-here'
 import { useGitHubOnly } from './use-github-only'
 
-const SOURCE_URL = 'https://github.com/KettuAI/Kettu'
 const CONTACT_EMAIL = 'hello@kettu.sh'
 const X_URL = 'https://x.com/KettuAI'
 // The group's QR code expires weekly, so it lives on the website, replaced there without a release.
@@ -116,7 +112,7 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
         </span>
         <span data-setting-row="github" className="k-row">
           <FlashMark id="github" />
-          <LinkButton href={SOURCE_URL} icon={<Icon icon={GithubIcon} size={14} />}>
+          <LinkButton href={REPOSITORY_URL} icon={<Icon icon={GithubIcon} size={14} />}>
             {t('about.github.name')}
           </LinkButton>
           <AboutStarButton />
@@ -160,8 +156,6 @@ export function UpdateRow({
   const isLocalBeta = useIsLocalBetaBuild()
   const now = useNow()
   const refresh = useRefresh({ busy: status?.state.kind === 'checking' })
-  const cloudOff = useCloudOffHere()
-  const githubOnly = useGitHubOnly()
   const [error, setError] = useState<string | null>(null)
   const run = (action: () => Promise<unknown>) => {
     setError(null)
@@ -339,20 +333,14 @@ export function UpdateRow({
       title = t('about.updates.moving')
       break
     case 'error': {
-      // Only while updates still come from GitHub alone; changing the source checks again.
-      const github = !!state.githubUnreachable && githubOnly
+      const github = !!state.githubUnreachable
       title = state.move
         ? t('about.updates.moveFailed')
         : github
           ? t('about.updates.githubUnreachable')
           : t('about.updates.failed')
-      // Local mode leaves no other source to suggest.
       detail = github ? (
-        cloudOff ? (
-          t('about.updates.githubUnreachableLocal')
-        ) : (
-          t('about.updates.githubUnreachableDetail')
-        )
+        t('about.updates.githubUnreachableDetail')
       ) : (
         <span data-selectable="">{state.message}</span>
       )
@@ -393,7 +381,6 @@ export function UpdateRow({
           </span>
         </div>
       )}
-      {showBeta && <BetaVerificationWell />}
     </>
   )
 }
@@ -414,34 +401,17 @@ export function NoUpdates() {
 
 type ChannelChoice = SettingsFile['updates']['channel']
 
-/**
- * Machine-local update mode (`Stable`, one check a day, or `Early access`, every version as it is
- * out) at the top of Update preferences. Includes a quiet deferred-settlement contribution callout
- * outside Local mode, and a non-downgrade note when returning from an active Beta build to Stable.
- */
 export function ReleaseChannelRow() {
   const { t } = useTranslation('settings')
   const channel: ChannelChoice = useSettingsStore((s) =>
     s.settings.updates.channel === 'beta' ? 'beta' : 'stable',
   )
   const updateStatus = useUpdatesStore((s) => s.status)
-  const beta = useUpdatesStore((s) => s.beta)
-  const cloudOff = useCloudOffHere()
   const [apply, error] = useApply()
-  const [switchedBackVersion, setSwitchedBackVersion] = useState<string | null>(null)
   const pendingStableWarnRef = useRef(false)
-
-  const runningActiveBeta = beta?.status?.isActiveBeta === true
-  const currentVersion = beta?.status?.version || updateStatus?.current || beta?.version || ''
-  const minMinutes = beta?.status?.minActiveMinutes ?? 10
-  const approvePoints = beta?.status?.rewards.approveAccuratePoints ?? 2
-  const blockPoints = beta?.status?.rewards.blockAccuratePoints ?? 3
-  const minPoints = Math.min(approvePoints, blockPoints)
-  const maxPoints = Math.max(approvePoints, blockPoints)
-  const pointsRange = minPoints === maxPoints ? `+${maxPoints}` : `+${minPoints} ~ +${maxPoints}`
-
-  const showNonDowngradeNote =
-    channel === 'stable' && (runningActiveBeta || switchedBackVersion !== null) && currentVersion
+  const currentVersion = updateStatus?.current ?? ''
+  const runningActiveBeta = isPrereleaseVersion(currentVersion)
+  const showNonDowngradeNote = channel === 'stable' && runningActiveBeta
 
   const discardedInstalls = updateStatus?.discardedInstallsOnQuit
   useEffect(() => {
@@ -455,11 +425,6 @@ export function ReleaseChannelRow() {
   const handleChange = (next: ChannelChoice): void => {
     const leavingBeta = channel === 'beta' && next === 'stable' && runningActiveBeta
     pendingStableWarnRef.current = channel === 'beta' && next === 'stable'
-    if (leavingBeta && currentVersion) {
-      setSwitchedBackVersion(currentVersion)
-    } else if (next === 'beta') {
-      setSwitchedBackVersion(null)
-    }
     apply({ updates: { channel: next } })
     if (next === 'beta' && !runningActiveBeta) {
       toast(t('about.channel.switchedToBetaToast'), undefined, { tone: 'info' })
@@ -477,9 +442,6 @@ export function ReleaseChannelRow() {
           <span className="ui-sg-label">
             <b className="k-row-title">
               <span>{t('about.channel.name')}</span>
-              {!cloudOff && (
-                <Pill className="k-beta-points-pill">{t('about.channel.pointsTag')}</Pill>
-              )}
             </b>
             <small>{t('about.channel.description')}</small>
           </span>
@@ -497,21 +459,6 @@ export function ReleaseChannelRow() {
           onChange={handleChange}
         />
       </BlockLine>
-
-      {!cloudOff && (
-        <div className="k-beta-callout">
-          <span className="k-beta-callout__icon" aria-hidden="true">
-            <Icon icon={Clock01Icon} size={15} />
-          </span>
-          <div>
-            <strong>{t('about.channel.calloutLead')}</strong>{' '}
-            {t('about.channel.calloutBody', {
-              minutes: minMinutes,
-              points: pointsRange,
-            })}
-          </div>
-        </div>
-      )}
 
       {showNonDowngradeNote && (
         <div className="k-beta-inline-note">
@@ -561,10 +508,7 @@ export function AutomaticUpdates() {
 
 type SourceChoice = SettingsFile['updates']['source']
 
-/**
- * Where updates come from. A list rather than a switch, so more sources can join it; Local mode
- * holds it on GitHub only, since Kettu's services are off.
- */
+/** Controls independent component downloads. Application updates always use Lite Releases. */
 export function DownloadSource() {
   const { t } = useTranslation('settings')
   const githubOnly = useGitHubOnly()

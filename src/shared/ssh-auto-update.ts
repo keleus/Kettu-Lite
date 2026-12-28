@@ -3,7 +3,13 @@
 
 import type { HostInfo } from './remote/host-admin'
 import type { HostStatus } from './remote/hosts'
-import { isUpdateSkipped, type UpdateChannel, type UpdatePhase, type UpdateStatus } from './updates'
+import {
+  isPrereleaseVersion,
+  isUpdateSkipped,
+  type UpdateChannel,
+  type UpdatePhase,
+  type UpdateStatus,
+} from './updates'
 
 export interface ParsedSemver {
   major: number
@@ -145,16 +151,13 @@ export function compareStrictSemver(
 }
 
 /**
- * Whether `version` is a real packaged desktop release version eligible to drive remote daemon
- * updates. Rejects `0.0.0` local development builds and prerelease builds that have no published
- * stable daemon release.
+ * Lite publishes daemon packages for stable releases and numbered betas.
  */
 export function isValidDesktopReleaseVersion(version: string | null | undefined): boolean {
   const parsed = parseSemver(version)
   if (!parsed) return false
   if (parsed.major === 0 && parsed.minor === 0 && parsed.patch === 0) return false
-  if (parsed.prerelease !== null) return false
-  return true
+  return parsed.prerelease === null || /^beta\.[1-9]\d*$/.test(parsed.prerelease)
 }
 
 /**
@@ -170,7 +173,7 @@ export function isValidRemoteDaemonVersion(version: string | null | undefined): 
 
 /**
  * Whether a remote SSH daemon version is strictly older than the running Kettu Desktop release.
- * Returns false if either version is invalid, `0.0.0`, or if the desktop build is a prerelease.
+ * Returns false if either version is invalid, `0.0.0`, or lacks a packaged daemon.
  */
 export function isSshDaemonStrictlyOlder(
   remoteVersion: string | null | undefined,
@@ -237,7 +240,10 @@ export function evaluateSshAutoUpdate(input: SshAutoUpdateCandidateInput): SshAu
   if (!input.hostInfo) return { action: 'wait_for_info' }
 
   const remoteParsed = parseSemver(effectiveRemote)!
-  const desktopIsBeta = input.desktopIsBetaBuild === true || input.desktopChannel === 'beta'
+  const desktopIsBeta =
+    isPrereleaseVersion(desktopParsed.normalized) ||
+    input.desktopIsBetaBuild === true ||
+    input.desktopChannel === 'beta'
   if (input.hostInfo.updates) {
     if (!input.remoteStatus) return { action: 'wait_for_info' }
     if (input.remoteStatus.state.kind === 'off') {

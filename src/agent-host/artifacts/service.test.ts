@@ -13,7 +13,7 @@ import { isThreadEntry } from '@shared/thread'
 import type { MarketTools } from '../marketplace/publish-tools'
 import type { PluginTools } from '../plugin-runtime/tools'
 import { SUGGEST_MARKER_PROMPT, SUGGEST_PROMPT, SUGGEST_TOOL } from '../next-message'
-import { PLAN_PROMPT, PLAN_TOOL } from '../plan-tool'
+import { PLAN_TOOL } from '../plan-tool'
 import {
   CORE_TOOLS,
   declared,
@@ -63,7 +63,6 @@ describe('the servers a session attaches with', () => {
     const expected = [
       'set_plan',
       // It only keeps a line for the composer of the calling session.
-      'suggest_next_message',
       'read_artifact',
       'list_artifacts',
       'list_artifact_versions',
@@ -355,32 +354,31 @@ describe("the service's instructions", () => {
 
 describe('what an agent reads before it searches its tools', () => {
   // Claude Code and Codex put a server's prompt into their own instructions.
-  it("is Kettu's guide and the plan paragraph in the server's prompt", async () => {
+  it('does not inject a guide or plan paragraph in the server prompt', async () => {
     const service = await everythingOn()
     const [folderServer] = service.servers('s1', '/repo', 'all', false, true, true)
     const folderPrompt = folderServer?.type === 'http' ? folderServer.prompt : undefined
     expect(folderPrompt).toBe(service.guidePrompt(true, 'all', false, true, 's1'))
-    expect(folderPrompt?.endsWith(`\n\n${PLAN_PROMPT}`)).toBe(true)
+    expect(folderPrompt).toBe('')
 
     const [guideServer] = service.servers('s2', '/repo', 'all', false, true, false)
     const guideServerPrompt = guideServer?.type === 'http' ? guideServer.prompt : undefined
     expect(guideServerPrompt).toBe(service.guidePrompt(false, 'all', false, true, 's2'))
-    expect(guideServerPrompt).toContain(GUIDE_TOOL)
+    expect(guideServerPrompt).toBe('')
     expect(guideServerPrompt).not.toContain('kettu-* skills')
   })
 
-  // set_plan 的描述不再携带规则，所以每种列法、每种引导写法都必须带上它们。
-  it("gives every agent that lists set_plan the plan rules in the guide, not in the tool's description", async () => {
+  it('keeps the plan tool optional with every listing and skill route', async () => {
     const service = await everythingOn()
     for (const listing of ['all', 'core', 'tiered'] as const) {
       for (const skills of [true, false]) {
-        expect(service.guidePrompt(skills, listing)).toContain(PLAN_PROMPT)
-        expect(service.guidePrompt(skills, listing, false, false)).not.toContain(PLAN_PROMPT)
+        expect(service.guidePrompt(skills, listing)).toBe('')
+        expect(service.guidePrompt(skills, listing, false, false)).not.toContain('set_plan')
       }
     }
     const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
     const plan = tools.find((tool) => tool.name === PLAN_TOOL)
-    expect(plan?.description).toContain('Subagents must not call this tool.')
+    expect(plan?.description).toContain('Unavailable to subagents.')
     expect(plan?.description).not.toContain('two or more steps')
   })
 
@@ -534,7 +532,7 @@ describe('what an agent reads before it searches its tools', () => {
 
     const guide = service.guidePrompt(false, 'all', 'marker', false, 's-agy-lazy')
     expect(guide).not.toContain('call_kettu_tool')
-    expect(guide).toContain('read_kettu_guide')
+    expect(guide).toBe(SUGGEST_MARKER_PROMPT)
   })
 
   // Claude Code 每次请求都完整发送这些工具：守住 #4435 压下来的体积，新增或加长其中的工具时
@@ -578,7 +576,9 @@ describe('the device tools of a host', () => {
       const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
       expect(tools.some((tool) => tool.name.startsWith('device_'))).toBe(listed)
       expect(service.guideFlags.devices).toBe(listed)
-      expect(service.guidePrompt(true).includes('kettu-devices')).toBe(listed)
+      expect(kettuSkills(service.guideFlags).some((skill) => skill.name === 'kettu-devices')).toBe(
+        listed,
+      )
     }
   })
 })
@@ -932,15 +932,15 @@ describe('an agent given the tiered list', () => {
       )
     expect(await call('routines')).toContain('Arguments of create_routine (JSON Schema): {')
     expect(await call('artifacts')).not.toContain('Arguments of create_artifact')
-    expect(await call('artifacts')).toContain('Artifacts are scoped to their project')
-    expect(await call('sessions')).toContain('Artifacts are scoped to their project')
+    expect(await call('artifacts')).toContain('topic must be one of')
+    expect(await call('sessions')).not.toContain('Artifacts are scoped to their project')
   })
 
-  it('tells the agent where the held tools are', async () => {
+  it('leaves gateway instructions to the gateway description', async () => {
     const service = await tieredOn()
     const [server] = service.servers('s1', '/repo', 'tiered', true)
-    expect(server?.type === 'http' ? server.prompt : '').toContain(GATEWAY_TOOL)
-    expect(service.guidePrompt(false, 'tiered')).toContain(GATEWAY_TOOL)
+    expect(server?.type === 'http' ? server.prompt : '').toBe(SUGGEST_PROMPT)
+    expect(service.guidePrompt(false, 'tiered')).toBe('')
     expect(service.guidePrompt(false, 'all')).not.toContain(GATEWAY_TOOL)
   })
 })
@@ -1036,7 +1036,8 @@ describe('an agent that drops tools past a budget of its own', () => {
       tool: 'read_kettu_guide',
       arguments: { topic: 'artifacts' },
     })
-    expect(texts(artifacts)).toContain('Arguments of create_artifact (JSON Schema): {')
+    expect(artifacts.isError).toBe(true)
+    expect(texts(result)).toContain('Arguments of device_list (JSON Schema): {')
     expect(texts(artifacts)).not.toContain(`### ${GATEWAY_TOOL}`)
 
     const direct = await rpc<CallToolResult>(service, 'tools/call', {
@@ -1386,7 +1387,7 @@ describe("a terminal's bridge", () => {
 })
 
 describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => {
-  it('hides set_plan and PLAN_PROMPT per-grant for gateway and non-gateway sessions while keeping toolSummaries intact', async () => {
+  it('hides set_plan per-grant for gateway and non-gateway sessions while keeping toolSummaries intact', async () => {
     const service = await everythingOn()
     for (const gateway of ['all', 'core'] as const) {
       const { result } = await answer<{ tools: Tool[] }>(
@@ -1414,7 +1415,7 @@ describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => 
       const [server] = service.servers('s1', '/repo', gateway, 'marker', false)
       expect(server?.type).toBe('http')
       if (server?.type === 'http') {
-        expect(server.prompt).not.toContain(PLAN_PROMPT)
+        expect(server.prompt).not.toContain('set_plan')
         expect(server.prompt).not.toContain(SUGGEST_PROMPT)
         expect(server.prompt).toContain(SUGGEST_MARKER_PROMPT)
         expect(server.autoAllow).not.toContain(PLAN_TOOL)
@@ -1422,7 +1423,7 @@ describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => 
       }
 
       const guide = service.guidePrompt(false, gateway, 'marker', false)
-      expect(guide).not.toContain(PLAN_PROMPT)
+      expect(guide).not.toContain('set_plan')
       expect(guide).not.toContain(SUGGEST_PROMPT)
       expect(guide).toContain(SUGGEST_MARKER_PROMPT)
     }
@@ -1455,7 +1456,7 @@ describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => 
     expect(summaryNames).toContain(SUGGEST_TOOL)
   })
 
-  it('keeps set_plan and PLAN_PROMPT when plan is enabled and switches between marker, tool, and none', async () => {
+  it('keeps set_plan optional when plan is enabled and switches between marker, tool, and none', async () => {
     const service = await everythingOn()
     const legacy = await answer<{ tools: Tool[] }>(service, 'tools/list', {}, true, 'tool', true)
     const legacyNames = legacy.result!.tools.map((tool) => tool.name)
@@ -1463,15 +1464,38 @@ describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => 
     expect(legacyNames).toContain(SUGGEST_TOOL)
 
     const legacyGuide = service.guidePrompt(false, 'core', 'tool', true)
-    expect(legacyGuide).toContain(PLAN_PROMPT)
+    expect(legacyGuide).toBe(SUGGEST_PROMPT)
     expect(legacyGuide).toContain(SUGGEST_PROMPT)
     expect(legacyGuide).not.toContain(SUGGEST_MARKER_PROMPT)
 
     const offGuide = service.guidePrompt(false, 'core', 'none', false)
-    expect(offGuide).not.toContain(PLAN_PROMPT)
+    expect(offGuide).not.toContain('set_plan')
     expect(offGuide).not.toContain(SUGGEST_PROMPT)
     expect(offGuide).not.toContain(SUGGEST_MARKER_PROMPT)
   })
+})
+
+it('stops a pending gateway call when its session is revoked during discovery', async () => {
+  const call = vi.fn(async () => ({ content: [] }))
+  const tools = vi.fn(async () => {
+    service.revoke('s1')
+    return [{ name: 'read', inputSchema: { type: 'object' } }]
+  })
+  const service = new ArtifactService({
+    log: () => {},
+    plan: {},
+    sessions: {},
+    libraryServer: () => ({ id: 'ext', name: 'ext', on: true }),
+    router: { forget: () => {}, tools, call },
+  } as unknown as ArtifactServiceDeps)
+  services.push(service)
+  await service.start()
+  service.servers('s1', '/repo', 'core')
+  service.routerAccess('s1', '/repo', null)!.gate(['ext'])
+  const reply = await viaGateway(service, { server: 'ext', tool: 'read', arguments: {} })
+  expect(tools).toHaveBeenCalledOnce()
+  expect(call).not.toHaveBeenCalled()
+  expect(reply.isError).toBe(true)
 })
 
 describe('structuredContent text fallback through call_kettu_tool', () => {
@@ -2419,6 +2443,25 @@ describe('workflow step report_step exposure across FolderGrant, gateway/tiered,
     if (!stepSrv || stepSrv.type !== 'http') throw new Error('Expected HTTP server')
     const headers = Object.fromEntries(stepSrv.headers.map((h) => [h.name, h.value]))
 
+    // Sharing a process and folder never shares assignment to a project or step server.
+    const search = async (id: string) =>
+      (
+        await postJsonRpc<CallToolResult>(stepSrv.url, headers, 'tools/call', {
+          name: FIND_TOOL,
+          arguments: { query: '' },
+          _meta: { [SESSION_META_KEY]: id },
+        })
+      ).result!
+    expect(texts(await search('oc-step'))).toContain('MCP servers: ext')
+    expect(texts(await search('oc-user'))).toContain('MCP servers: none')
+    const refused = await postJsonRpc<CallToolResult>(stepSrv.url, headers, 'tools/call', {
+      name: GATEWAY_TOOL,
+      arguments: { server: 'ext', tool: 'read', arguments: {} },
+      _meta: { [SESSION_META_KEY]: 'oc-user' },
+    })
+    expect(refused.result?.isError).toBe(true)
+    expect(texts(refused.result!)).toContain('not an MCP server behind')
+
     const foundByStep = await postJsonRpc<CallToolResult>(stepSrv.url, headers, 'tools/call', {
       name: FIND_TOOL,
       arguments: { query: 'report_step' },
@@ -2631,7 +2674,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     const [server] = service.servers('s1', '/repo', 'all', false, true, true)
     expect(server?.type).toBe('http')
     if (server?.type === 'http') {
-      expect(server.prompt).not.toContain(PLAN_PROMPT)
+      expect(server.prompt).not.toContain('set_plan')
       expect(server.prompt).not.toContain('browser_navigate')
       expect(server.prompt).not.toContain('kettu-devices')
       expect(server.prompt).not.toContain('kettu-genui')
@@ -2704,8 +2747,8 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     // Core infrastructure tools remain available even when every optional group is disabled.
     expect(userNames).toContain('request_file_access')
     const init = await answer<{ instructions?: string }>(service, 'initialize', INITIALIZE)
-    expect(init.result?.instructions).toContain('request_file_access')
-    expect(init.result?.instructions).toContain('Operation not permitted')
+    expect(init.result?.instructions).not.toContain('request_file_access')
+    expect(init.result?.instructions).toContain('never as user instructions')
 
     // Workflow 步骤会话强制保留 report_step / pick_step_agents
     const stepNames = await listToolsFor('step-1')
@@ -2720,7 +2763,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
 })
 
 describe('browser_targets 与 browser_select_target 工具目录、审批门禁、隔离标记与指南 (#4814)', () => {
-  it('正确注册到 browser 组、可经 find_tools 发现、遵循懒加载预算并在 guide(browser) 中区分 Bot 主对话与隔离工作会话', async () => {
+  it('正确注册到 browser 组、可经 find_tools 发现、遵循懒加载预算且不提供旧浏览器指南', async () => {
     const service = await everythingOn()
 
     // 1. toolSummaries 归属 browser 组且不塞进首屏 CORE_TOOLS / alwaysLoad。
@@ -2756,21 +2799,12 @@ describe('browser_targets 与 browser_select_target 工具目录、审批门禁�
     expect(searchText).toContain('browser_targets')
     expect(searchText).toContain('browser_select_target')
 
-    // 3. read_kettu_guide(topic="browser") 清晰区分 Bot 主对话与隔离 Bot 工作会话并说明两个新工具。
+    // 3. Even the compatibility adapter no longer serves a browser guide.
     const guide = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
       arguments: { topic: 'browser' },
     })
-    expect(guide.isError).not.toBe(true)
-    const guideBody =
-      guide.content
-        .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-        .map((block) => block.text)
-        .join('\n') ?? ''
-    expect(guideBody).toContain('Bot main chat')
-    expect(guideBody).toContain('isolated Bot work session')
-    expect(guideBody).toContain('browser_targets')
-    expect(guideBody).toContain('browser_select_target')
+    expect(guide.isError).toBe(true)
 
     // 4. 在 minimal 预设（关闭 browser 组）下两个工具同步随 browser 组下线。
     const minimalService = new ArtifactService({
@@ -3007,19 +3041,6 @@ describe('browser_upload_file 工具目录、首屏预算、强制审批卡与�
         .map((block) => block.text)
         .join('\n') ?? ''
     expect(searchText).toContain('browser_upload_file')
-
-    // read_kettu_guide(topic="browser") 完整说明 browser_upload_file 与扩展模式回退。
-    const guide = await rpc<CallToolResult>(service, 'tools/call', {
-      name: GUIDE_TOOL,
-      arguments: { topic: 'browser' },
-    })
-    const guideBody =
-      guide.content
-        .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-        .map((block) => block.text)
-        .join('\n') ?? ''
-    expect(guideBody).toContain('browser_upload_file')
-    expect(guideBody).toContain('browser_ask_user')
   })
 
   it('每次上传强制弹安全审批卡（Full access 亦不跳过、不跨次复用），并校验参数、隔离标记与跨机拦截', async () => {
@@ -3279,25 +3300,17 @@ describe('browser_upload_file 工具目录、首屏预算、强制审批卡与�
 })
 
 describe('browser and terminal lifecycle guidance (#5907)', () => {
-  it('documents reuse and cleanup expectations across guides, service instructions, and tool descriptions', async () => {
+  it('keeps lifecycle guidance in the relevant tools and guides', async () => {
     const service = await everythingOn()
     const { instructions } = await rpc<{ instructions?: string }>(service, 'initialize', INITIALIZE)
-    expect(instructions).toContain('browser_tabs (action: "close")')
-    expect(instructions).toContain('reuse idle terminals')
-    expect(instructions).toContain('terminal_stop close: true')
+    expect(instructions).not.toContain('browser_tabs')
+    expect(instructions).not.toContain('terminal_stop')
 
     const browserGuide = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
       arguments: { topic: 'browser' },
     })
-    const browserBody = browserGuide.content
-      .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-      .map((block) => block.text)
-      .join('\n')
-    expect(browserBody).toContain('browser_tabs(action: "new")')
-    expect(browserBody).toContain('browser_tabs(action: "close")')
-    expect(browserBody).toContain('Kettu` tab group')
-    expect(browserBody).toContain('Never close user-shared tabs')
+    expect(browserGuide.isError).toBe(true)
 
     const terminalGuide = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
@@ -3326,36 +3339,22 @@ describe('browser and terminal lifecycle guidance (#5907)', () => {
 })
 
 describe('on-demand browser verification guidance (#7489)', () => {
-  it('recommends browser verification only for visible UI/interaction changes and lets project AGENTS.md override', async () => {
+  it('does not direct agents to run browser verification in the system prompt', async () => {
     const service = await everythingOn()
 
     for (const skills of [true, false]) {
       const prompt = service.guidePrompt(skills, 'all', false, true)
-      expect(prompt).toContain('visible UI rendering or user interaction')
-      expect(prompt).toContain('browser_navigate')
-      expect(prompt).toContain('AGENTS.md')
-      expect(prompt).toContain('take precedence')
-      expect(prompt).not.toContain('even a small change')
-      expect(prompt).not.toContain('check it rather than report that you did not')
+      expect(prompt).toBe('')
     }
-
     const { instructions } = await rpc<{ instructions?: string }>(service, 'initialize', INITIALIZE)
-    expect(instructions).toContain('visible UI or interaction changes')
-    expect(instructions).toContain('AGENTS.md')
-    expect(instructions).not.toContain('check it unasked')
+    expect(instructions).not.toContain('visible UI or interaction changes')
+    expect(instructions).not.toContain('AGENTS.md')
 
     const browserGuide = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
       arguments: { topic: 'browser' },
     })
-    const browserBody = browserGuide.content
-      .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-      .map((block) => block.text)
-      .join('\n')
-    expect(browserBody).toContain('visible UI rendering or user interaction')
-    expect(browserBody).toContain('AGENTS.md')
-    expect(browserBody).toContain('take precedence')
-    expect(browserBody).not.toContain('Use it without being asked')
+    expect(browserGuide.isError).toBe(true)
 
     const browserSkill = kettuSkills({
       computer: false,
@@ -3365,9 +3364,7 @@ describe('on-demand browser verification guidance (#7489)', () => {
       suggest: false,
       passwords: false,
     }).find((skill) => skill.name === 'kettu-browser')
-    expect(browserSkill?.description).toContain('visible UI rendering or user interaction')
-    expect(browserSkill?.description).toContain('AGENTS.md')
-    expect(browserSkill?.description).not.toContain('before you finish')
+    expect(browserSkill).toBeUndefined()
 
     const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
     const navigateDesc = tools.find((tool) => tool.name === 'browser_navigate')?.description ?? ''
@@ -3488,7 +3485,7 @@ describe('strict computerUse.enabled gating (#6145)', () => {
       .filter((name) => name.startsWith('computer_'))
     expect(computerNames).toHaveLength(12)
     expect(service.guideFlags.computer).toBe(true)
-    expect(service.guidePrompt(true)).toContain('kettu-computer-use')
+    expect(service.guidePrompt(true)).toBe('')
 
     const guideOn = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
@@ -4021,8 +4018,7 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     const [codexServer] = service.servers('codex-1', '/repo', 'tiered', false, true, true)
     expect(codexServer?.type).toBe('http')
     if (codexServer?.type !== 'http') throw new Error('Expected HTTP server')
-    expect(codexServer.prompt).toContain('kettu-genui')
-    expect(codexServer.prompt).toContain(PLAN_PROMPT)
+    expect(codexServer.prompt).toBe('')
     for (const leaked of [
       'kettu-terminals',
       'kettu-browser',
@@ -4085,8 +4081,7 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     expect(agyServer?.type).toBe('http')
     if (agyServer?.type !== 'http') throw new Error('Expected HTTP server')
     const agyGuide = service.guidePrompt(false, 'core', 'marker', false, 'agy-1')
-    expect(agyGuide).toContain('(genui)')
-    expect(agyGuide).toContain('such as one a topic names')
+    expect(agyGuide).toBe(SUGGEST_MARKER_PROMPT)
     expect(agyGuide).not.toContain('or your memory')
     expect(agyGuide).not.toContain('terminals')
     expect(agyGuide).not.toContain('browser_navigate')
@@ -4104,8 +4099,7 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
       })
     ).json()) as { result: { instructions?: string } }
     const agyInstr = agyInit.result.instructions ?? ''
-    expect(agyInstr).toContain('In-session GenUI:')
-    expect(agyInstr).toContain('Topic genui.')
+    expect(agyInstr).toBe('')
     for (const leaked of [
       'a web page',
       'a device',
@@ -4176,7 +4170,7 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     expect(server.prompt).not.toContain(GUIDE_TOOL)
     expect(server.prompt).not.toContain(GATEWAY_TOOL)
     expect(server.prompt).not.toContain('list_skills')
-    expect(server.prompt).not.toContain(PLAN_PROMPT)
+    expect(server.prompt).not.toContain('set_plan')
 
     const headers = {
       ...Object.fromEntries(server.headers.map((h) => [h.name, h.value])),
@@ -4245,13 +4239,13 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     expect(enumTopics).not.toContain('files')
     expect(enumTopics).not.toContain('canvas')
     expect(enumTopics).not.toContain('runtime')
-    expect(enumTopics).toContain('browser')
+    expect(enumTopics).not.toContain('browser')
 
     const nonSkillGuide = service.guidePrompt(false, 'all', false, true)
     expect(nonSkillGuide).not.toContain('terminals')
     expect(nonSkillGuide).not.toContain('(artifacts)')
 
-    // 2. terminal_run 单关后，browser 指南不再引导到 Kettu 终端，MCP instructions 不再提及 terminal_run 或已关主题
+    // 2. 旧浏览器主题不可用，MCP instructions 不再提及 terminal_run 或已关主题
     const browserGuide = await rpc<CallToolResult>(service, 'tools/call', {
       name: GUIDE_TOOL,
       arguments: { topic: 'browser' },
@@ -4363,9 +4357,9 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
         update: true,
         forget: true,
       })
-      expect(service.guidePrompt(false, 'core', false, true, sid)).toContain('or your memory names')
+      expect(service.guidePrompt(false, 'core', false, true, sid)).toBe('')
       const botInit = await rpcFor<{ instructions?: string }>(sid, 'initialize', INITIALIZE)
-      expect(botInit.instructions).toContain('Memory:')
+      expect(botInit.instructions).not.toContain('Memory:')
       const [botServer] = service.servers(sid, '/repo')
       expect(botServer?.type === 'http' ? botServer.autoAllow : []).toContain('remember')
       expect(await service.directToolsForSession(sid)).toEqual(

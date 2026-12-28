@@ -9,7 +9,7 @@ import { usableAgents, useAgentsStore } from '@renderer/stores/agents'
 import { useBrowserExtensionUpdatesStore } from '@renderer/stores/browser-extension-updates'
 import { useFleetUpdatesStore } from '@renderer/stores/fleet-updates'
 import { localHarnessCounts, useSessionsStore } from '@renderer/stores/sessions'
-import { useUpdatesStore } from '@renderer/stores/updates'
+import { useIsLocalBetaBuild, useUpdatesStore } from '@renderer/stores/updates'
 import { appUpdateNotice } from './app-updates'
 import { updateBatch, updateCard, updateItems, type UpdatesInput } from './card-model'
 
@@ -22,7 +22,7 @@ export function useUpdates() {
   const statuses = useAgentsStore(useShallow((s) => usableAgents(s.order, s.byId)))
   const taskErrors = useAgentsStore((s) => s.taskErrors)
   const status = useUpdatesStore((s) => s.status)
-  const isLocalBeta = useUpdatesStore((s) => s.beta?.status?.isActiveBeta === true)
+  const isLocalBeta = useIsLocalBetaBuild()
   const updatedSeen = useUpdatesStore((s) => s.updatedDismissed)
   const waiting = useUpdatesStore((s) => s.harnessWaiting)
   const queued = useUpdatesStore((s) => s.harnessQueued)

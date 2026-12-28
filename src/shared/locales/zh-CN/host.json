@@ -2155,6 +2155,7 @@
     "missingRole": "{{role}}（{{steps}}）",
     "missingRoleStepOn": "{{host}} 上的 {{step}}",
     "missingRoles": "没有启动，缺少这些角色：{{roles}}。请先添加角色，或修改用到它们的步骤。",
+    "documentUnavailable": "此工作流需要文档产物。请将文档步骤的输出改为摘要（note），在报告中附上文件路径。",
     "notReviewing": "这一步没有在等你审阅",
     "notPerson": "这一步没有在等你回答",
     "notCollab": "这一步当前不支持手动完成推进",

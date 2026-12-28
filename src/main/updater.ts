@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { access, constants, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { app, autoUpdater as squirrel, BrowserWindow, dialog, shell } from 'electron'
@@ -6,11 +6,7 @@ import type { AppUpdater, CancellationToken, ProgressInfo, UpdateFileInfo } from
 import { parse as parseYaml } from 'yaml'
 import type { Platform } from '@shared/platform'
 import { localDay } from '@shared/remote/relay-report'
-import {
-  effectiveDesktopCloudEnabled,
-  isOnboardingModeSelected,
-  type SettingsFile,
-} from '@shared/settings'
+import { isOnboardingModeSelected, type SettingsFile } from '@shared/settings'
 import {
   GITHUB_RELEASES_LIST_API_URL,
   LOCAL_UPDATE_INITIATOR,
@@ -64,7 +60,7 @@ import {
   RELEASE_NOTES_LIST_PER_PAGE,
   buildReleaseNotesRange,
   listReleasesInRange,
-  readFromMirrors,
+  readReleaseManifests,
   unreadPatchVersions,
   type GitHubReleasesPage,
 } from './release-notes-range'
@@ -96,14 +92,13 @@ import { DESKTOP_RESUME_DIR_NAME } from './update-range-resume'
 import {
   BUILT_IN_SOURCES,
   GITHUB_SOURCE,
-  SourceRun,
+  isLiteReleaseRequest,
+  fetchReleaseAsset,
+  type SourceRun,
   SourcesFailed,
   releaseFileUrl,
   updaterUserAgent,
-  verifySourceList,
   verifyUpdateFile,
-  type SourceChoice,
-  type UpdateSource,
 } from './update-sources'
 import {
   compareVersions,
@@ -226,7 +221,7 @@ const RELEASE_NOTES_TIMEOUT_MS = 15_000
 /** 跨版本列表接口单次拉取超时上限，避免直连 GitHub 不畅时长时间阻塞弹窗。 */
 const RELEASE_NOTES_RANGE_TIMEOUT_MS = 8_000
 /** 镜像补齐中间 patch 版本的单次探测超时上限。 */
-const RELEASE_NOTES_MIRROR_PROBE_TIMEOUT_MS = 5_000
+const RELEASE_NOTES_MANIFEST_PROBE_TIMEOUT_MS = 5_000
 const RELEASE_NOTES_SIGNATURE_MAX_BYTES = 4096
 const RELEASE_NOTES_RANGE_MAX_LIMIT = 30
 /** Conditional GitHub API revalidation window for cached API responses carrying an ETag. */
@@ -391,7 +386,7 @@ export class DownloadProgressTracker {
 }
 
 type DownloadAttemptResult =
-  { ok: true } | { ok: false; error: unknown; stalled: boolean; left: boolean; downloaded: boolean }
+  { ok: true } | { ok: false; error: unknown; stalled: boolean; downloaded: boolean }
 
 type BaseUpdateStatus = Pick<
   UpdateStatus,
@@ -502,8 +497,6 @@ export class Updater {
   private lastFiles: readonly UpdateFileInfo[] = []
   /** The sources of the last check that found an update; a download moves along them. */
   private run: SourceRun | null = null
-  /** Stops the download attempt on a source other than GitHub, while one runs. */
-  private leaveSource: (() => void) | null = null
   /** The provider's way to download one file, once electron-updater has loaded. */
   private downloadFile: DownloadFile | null = null
   private checking: Promise<void> | null = null
@@ -643,7 +636,7 @@ export class Updater {
       cacheDir:
         deps.releaseNotesHighlightCacheDir ??
         join(dirname(releaseNotesCachePath), RELEASE_HIGHLIGHT_CACHE_DIR),
-      resolveSources: () => this.releaseNotesHighlightSources(),
+      resolveSources: () => ({ sources: [GITHUB_SOURCE], timeoutMs: RELEASE_NOTES_TIMEOUT_MS }),
       fetch: deps.fetchReleaseNotes,
       userAgent: updaterUserAgent(current, this.platform, this.arch),
       now: this.now,
@@ -700,7 +693,7 @@ export class Updater {
         cleanupStaleUpdateCache({
           platform: this.platform,
           currentVersion: this.status.current,
-          dmgFolder: join(this.userDataDir(), 'updates'),
+          dmgFolder: join(this.userDataDir(), 'lite-updates'),
           log,
         }),
       )
@@ -1726,7 +1719,7 @@ export class Updater {
 
   /**
    * Returns Markdown release notes for `rawVersion`: serves from the persisted per-version cache
-   * first, falls back to signed update manifests on configured mirrors when allowed, then queries
+   * first, then queries the Lite repository through the
    * GitHub Releases API with conditional `If-None-Match` ETag support, and degrades gracefully to
    * signed release manifests or cached notes if GitHub rate-limits or is unreachable.
    */
@@ -1757,7 +1750,7 @@ export class Updater {
 
   /**
    * Fetches and caches the release highlight screenshot for `(version, lang, theme)` through the
-   * same source order as release notes (mirrors first, GitHub last), returning a `data:` URL or
+   * same Lite release as the notes, returning a `data:` URL or
    * null when missing or invalid.
    */
   releaseNotesHighlight(
@@ -1861,7 +1854,7 @@ export class Updater {
 
     if (listed.error) {
       log.warn(
-        `Could not load release range ${fromVersion} -> ${toVersion} from GitHub list; filling ${byVersion.size} listed release(s) from cache/mirror: ${errorMessage(listed.error)}`,
+        `Could not load release range ${fromVersion} -> ${toVersion} from GitHub list; filling ${byVersion.size} listed release(s) from cache and signed manifests: ${errorMessage(listed.error)}`,
       )
       const cachedEntries = await this.releaseNotesCache.listInRange(fromVersion, toVersion)
       for (const entry of cachedEntries) {
@@ -1896,22 +1889,20 @@ export class Updater {
               .filter((version) => !byVersion.has(version))
               .sort((a, b) => compareVersions(b, a))
       const wanted = unread() ?? [...listed.tooLong].filter((v) => !byVersion.has(v))
-      if (this.sourceChoice() === 'auto') {
-        const filled = await readFromMirrors(
-          wanted.filter((version) => version !== toVersion),
-          (version) =>
-            this.fetchMirrorManifestReleaseNotes(
-              version,
-              revalidate,
-              RELEASE_NOTES_MIRROR_PROBE_TIMEOUT_MS,
-            ),
-          (next, found) =>
-            [...byVersion.keys(), ...found.map((item) => item.version)].filter(
-              (version) => compareVersions(version, next) > 0,
-            ).length >= limit,
-        )
-        for (const item of filled) byVersion.set(item.version, item)
-      }
+      const filled = await readReleaseManifests(
+        wanted.filter((version) => version !== toVersion),
+        (version) =>
+          this.fetchSignedManifestReleaseNotes(
+            version,
+            RELEASE_NOTES_MANIFEST_PROBE_TIMEOUT_MS,
+            revalidate,
+          ),
+        (next, found) =>
+          [...byVersion.keys(), ...found.map((item) => item.version)].filter(
+            (version) => compareVersions(version, next) > 0,
+          ).length >= limit,
+      )
+      for (const item of filled) byVersion.set(item.version, item)
       const left = unread()
       missing = left && missing ? [...new Set([...missing, ...left])] : null
     }
@@ -1974,6 +1965,7 @@ export class Updater {
     try {
       response = await fetcher(url, {
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(RELEASE_NOTES_RANGE_TIMEOUT_MS),
       })
     } catch (error) {
@@ -2113,26 +2105,16 @@ export class Updater {
       }
     }
 
-    if (this.sourceChoice() === 'auto') {
-      const mirrorNotes = await this.fetchMirrorManifestReleaseNotes(version, noCache)
-      if (mirrorNotes) return mirrorNotes
-    }
-
     try {
       return await this.fetchGitHubReleaseNotes(version, undefined, noCache)
     } catch (error) {
-      if (
-        error instanceof GitHubReleaseNotesError &&
-        (error.status === 403 || error.status === 429)
-      ) {
-        const fallback = await this.fetchSignedManifestReleaseNotes(
-          GITHUB_SOURCE,
-          version,
-          RELEASE_NOTES_TIMEOUT_MS,
-          noCache,
-        )
-        if (fallback) return fallback
-      }
+      // GitHub's API and release assets have separate availability and rate limits.
+      const fallback = await this.fetchSignedManifestReleaseNotes(
+        version,
+        RELEASE_NOTES_TIMEOUT_MS,
+        noCache,
+      )
+      if (fallback) return fallback
       throw error
     }
   }
@@ -2160,51 +2142,12 @@ export class Updater {
     })
   }
 
-  private releaseNotesHighlightSources(): { sources: readonly UpdateSource[]; timeoutMs: number } {
-    if (this.sourceChoice() === 'github') {
-      return { sources: [GITHUB_SOURCE], timeoutMs: RELEASE_NOTES_TIMEOUT_MS }
-    }
-    const { sources: mirrors, timeoutMs } = this.releaseNotesMirrorSources()
-    return { sources: [...mirrors, GITHUB_SOURCE], timeoutMs }
-  }
-
-  private releaseNotesMirrorSources(): { sources: readonly UpdateSource[]; timeoutMs: number } {
-    let list = BUILT_IN_SOURCES
-    const signed = this.deps.appState.get().updateSources
-    if (signed) {
-      const verified = verifySourceList(signed, BUILT_IN_SOURCES.serial)
-      if (verified.ok) list = verified.list
-    }
-    const timeoutMs = Math.min(list.connectTimeoutSeconds * 1000, RELEASE_NOTES_TIMEOUT_MS)
-    const sources = list.sources.filter((source) => source.url !== GITHUB_SOURCE.url)
-    return { sources, timeoutMs }
-  }
-
-  private async fetchMirrorManifestReleaseNotes(
-    version: string,
-    noCache = false,
-    maxTimeoutMs?: number,
-  ): Promise<ReleaseNotes | null> {
-    const { sources, timeoutMs } = this.releaseNotesMirrorSources()
-    const effectiveTimeout = maxTimeoutMs ? Math.min(timeoutMs, maxTimeoutMs) : timeoutMs
-    for (const source of sources) {
-      const notes = await this.fetchSignedManifestReleaseNotes(
-        source,
-        version,
-        effectiveTimeout,
-        noCache,
-      )
-      if (notes) return notes
-    }
-    return null
-  }
-
   private async fetchSignedManifestReleaseNotes(
-    source: UpdateSource,
     version: string,
     timeoutMs: number,
     noCache = false,
   ): Promise<ReleaseNotes | null> {
+    const source = GITHUB_SOURCE
     const name = manifestFileName(this.platform, this.arch)
     const manifestUrl = releaseFileUrl(source, version, name)
     const manifestBytes = await this.fetchSmallBytes(
@@ -2277,7 +2220,7 @@ export class Updater {
     }
     let response: Response
     try {
-      response = await fetcher(url, {
+      response = await fetchReleaseAsset(fetcher, url, {
         headers,
         signal: AbortSignal.timeout(timeoutMs),
       })
@@ -2322,6 +2265,7 @@ export class Updater {
     try {
       response = await fetcher(url, {
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(RELEASE_NOTES_TIMEOUT_MS),
       })
     } catch (error) {
@@ -2613,9 +2557,6 @@ export class Updater {
     if (!this.updater) return
     void this.updater.then((updater) => {
       if (changed.has('proxy')) void this.applyProxy(updater, settings)
-      if (changed.has('updates') || changed.has('cloud') || changed.has('onboarding')) {
-        this.sourceChanged()
-      }
       if (changed.has('updates') && !discarded) this.applyUpdateChoice(settings)
     })
   }
@@ -2649,9 +2590,7 @@ export class Updater {
     if (kind === 'checking') {
       return this.activeCheck?.channel === previous || this.stagedChannel === previous
     }
-    if (this.stagedChannel !== null && this.stagedChannel !== previous) return false
-    // A stable update that is ready suits beta too: it stays until beta has a newer one.
-    return previous === 'beta' || (kind !== 'ready' && kind !== 'moving')
+    return this.stagedChannel === null || this.stagedChannel === previous
   }
 
   /** Synchronously cancels and clears any pre-install state of the channel switched away from. */
@@ -2761,42 +2700,8 @@ export class Updater {
     this.deps.appState.update({ stableCheck: { at: this.now(), latest } })
   }
 
-  /** Machine-local random seed for staged rollout bucketing, never transmitted. */
-  private rolloutSeed(): string {
-    const existing = this.deps.appState.get().rolloutSeed
-    if (existing) return existing
-    if (typeof this.deps.appState.ensureRolloutSeed === 'function') {
-      return this.deps.appState.ensureRolloutSeed()
-    }
-    const generated = randomBytes(16).toString('hex')
-    this.deps.appState.update({ rolloutSeed: generated })
-    return generated
-  }
-
   private isModeSelected(): boolean {
     return isOnboardingModeSelected(this.deps.settings().onboarding)
-  }
-
-  /** GitHub only, as chosen or because Kettu's services are off on this computer. */
-  private sourceChoice(): SourceChoice {
-    const settings = this.deps.settings()
-    return effectiveDesktopCloudEnabled(settings) ? settings.updates.source : 'github'
-  }
-
-  /**
-   * Once GitHub only is chosen, an update a check found elsewhere downloads from GitHub, so nothing
-   * more goes to another source. Once it is not, a check that GitHub failed runs again.
-   */
-  private sourceChanged(): void {
-    const { state } = this.status
-    // A failure on GitHub alone is stale once other sources may be used, so they are asked.
-    if (state.kind === 'error' && state.githubUnreachable && this.sourceChoice() === 'auto') {
-      void this.check()
-      return
-    }
-    if (this.sourceChoice() !== 'github' || !this.run || this.run.githubOnly) return
-    this.run = SourceRun.githubOnly(this.run.stallMs)
-    this.leaveSource?.()
   }
 
   /** Whether a version found downloads by itself, which a skipped one never does. */
@@ -2902,6 +2807,10 @@ export class Updater {
         this.CancellationError = CancellationError
         const settings = this.deps.settings()
         const current = app.getVersion()
+        // electron-updater owns this separate partition, including differential downloads.
+        autoUpdater.netSession?.webRequest?.onBeforeRequest(({ url }, respond) => {
+          respond({ cancel: !isLiteReleaseRequest(url) })
+        })
         guardUpdaterHttpExecutor(autoUpdater, log, {
           resumeDir: join(updaterCacheDir(process.platform), DESKTOP_RESUME_DIR_NAME),
           CancellationError,
@@ -2917,12 +2826,7 @@ export class Updater {
             current,
             userAgent: updaterUserAgent(current, process.platform, process.arch),
             log,
-            choice: () => this.sourceChoice(),
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
-            rolloutSeed: () => this.rolloutSeed(),
-            manual: () => this.manual,
-            readyVersion: () =>
-              this.status.state.kind === 'ready' ? this.status.state.version : null,
             now: this.now,
             fetch:
               this.deps.fetchReleaseNotes ??
@@ -2930,8 +2834,6 @@ export class Updater {
                 typeof autoUpdater.netSession?.fetch === 'function'
                   ? (autoUpdater.netSession.fetch(url, init) as unknown as Promise<Response>)
                   : fetch(url, init)),
-            cachedList: () => this.deps.appState.get().updateSources,
-            saveList: (list) => this.deps.appState.update({ updateSources: list }),
             checked: (run) => {
               if (!this.staleCheck()) this.run = run
             },
@@ -3178,6 +3080,7 @@ export class Updater {
           await this.channelChecks.previousEnded(updater)
         }
         if (checkGen !== this.channelGeneration) return null
+        updater.allowPrerelease = check.channel === 'beta'
         return this.channelChecks.run(updater, check)
       })
       .then(
@@ -3330,13 +3233,11 @@ export class Updater {
         run: run.again(),
         version,
         image,
-        folder: join(app.getPath('userData'), 'updates'),
+        folder: join(app.getPath('userData'), 'lite-updates'),
         download: downloadFile,
         signal: abort.signal,
-        githubOnly: () => this.sourceChoice() === 'github',
-        setLeave: (leave) => {
-          this.leaveSource = leave
-        },
+        githubOnly: () => true,
+        setLeave: () => {},
         progress: (percent) => this.dispatch({ type: 'progress', percent }),
         log,
       })
@@ -3354,15 +3255,6 @@ export class Updater {
     this.dispatch({ type: 'disk-image-opened' })
   }
 
-  private defaultStallMs(): number {
-    const signed = this.deps.appState.get().updateSources
-    if (signed) {
-      const verified = verifySourceList(signed, BUILT_IN_SOURCES.serial)
-      if (verified.ok) return verified.list.stallSeconds * 1000
-    }
-    return DEFAULT_DOWNLOAD_STALL_MS
-  }
-
   /**
    * Runs one electron-updater download attempt under a monotonic-progress stall watchdog and a
    * bounded cancellation-settle guard so a silent network switch cannot leave the updater stuck.
@@ -3371,9 +3263,6 @@ export class Updater {
     updater: AppUpdater,
     cancellation: CancellationToken | null,
     stallMs: number,
-    options?: {
-      onRegisterLeave?: (leave: () => void) => void
-    },
   ): Promise<DownloadAttemptResult> {
     const attemptId = ++this.nextAttemptId
     this.activeAttemptId = attemptId
@@ -3381,7 +3270,6 @@ export class Updater {
     const Token = this.Token
     const attempt = Token ? new Token(cancellation ?? undefined) : null
     let stalled = false
-    let left = false
     let downloaded = false
     let finalizing = false
     let settled = false
@@ -3502,13 +3390,6 @@ export class Updater {
       }
     }
 
-    if (options?.onRegisterLeave) {
-      options.onRegisterLeave(() => {
-        left = true
-        cancelAttempt(() => new Error('Download switched source'))
-      })
-    }
-
     updater.on('download-progress', onProgress)
     updater.on('update-downloaded', onDownloaded)
     if (!cancellation?.cancelled) {
@@ -3555,11 +3436,10 @@ export class Updater {
       })
       return { ok: true }
     } catch (error) {
-      return { ok: false, error, stalled, left, downloaded }
+      return { ok: false, error, stalled, downloaded }
     } finally {
       settled = true
       forceReject = null
-      this.leaveSource = null
       if (this.activeAttemptId === attemptId) {
         this.activeAttemptId = null
       }
@@ -3588,7 +3468,7 @@ export class Updater {
     cancellation: CancellationToken | null,
   ): Promise<void> {
     if (!this.run) {
-      const stallMs = this.defaultStallMs()
+      const stallMs = DEFAULT_DOWNLOAD_STALL_MS
       const result = await this.runDownloadAttempt(updater, cancellation, stallMs)
       if (result.ok) return
       if (
@@ -3604,27 +3484,16 @@ export class Updater {
       }
       throw result.error
     }
-    let run = this.run.again()
+    const run = this.run.again()
     for (;;) {
       if (!this.isModeSelected()) {
         throw new Error('Update download deferred until onboarding mode is selected')
-      }
-      // GitHub only, chosen since the check, sends nothing more to any other source.
-      if (this.sourceChoice() === 'github' && !run.githubOnly) {
-        run = SourceRun.githubOnly(run.stallMs)
       }
       // The provider resolves the files on this run's source.
       this.run = run
       const { current: source, stallMs } = run
       log.info(`Downloading the update from ${source.id} (${source.url})`)
-      const result = await this.runDownloadAttempt(updater, cancellation, stallMs, {
-        onRegisterLeave:
-          source === GITHUB_SOURCE
-            ? undefined
-            : (leave) => {
-                this.leaveSource = leave
-              },
-      })
+      const result = await this.runDownloadAttempt(updater, cancellation, stallMs)
       if (result.ok) return
       // Squirrel.Mac's and the Windows publisher's checks fail the same on the same bytes.
       if (
@@ -3633,10 +3502,6 @@ export class Updater {
         errorCode(result.error) === INVALID_PUBLISHER
       ) {
         throw result.error
-      }
-      if (result.left) {
-        log.info(`Moving the download from ${source.id} to GitHub, now the only source`)
-        continue
       }
       const reason = result.stalled
         ? `no progress for ${stallMs / 1000} s`

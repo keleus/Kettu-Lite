@@ -1,3 +1,4 @@
+import { isRemovedSection } from '@shared/lite'
 import { resolveBotSettingsPage, type BotSettingsPageId } from '@shared/bot-settings-sections'
 import { create } from 'zustand'
 import type { Project } from '@shared/agent-host'
@@ -118,7 +119,6 @@ import { normalizeOpenSessionId } from '@renderer/lib/host-session-routing'
 import { ensureSessionStorageMigrated } from '@renderer/lib/session-storage-migration'
 import { readJson, writeRaw } from '@renderer/lib/storage'
 import { dropFormDrafts, newBotDraftKey } from '@renderer/stores/form-drafts'
-import { resetArtifactsListState, useArtifactsStore } from '@renderer/stores/artifacts'
 import { detachPendingPane, reconcilePendingPanes } from '@renderer/stores/pending-sessions'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import {
@@ -952,7 +952,7 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
   const sideDocs: Record<string, DocTab[]> = {}
   for (const [panel, docs] of Object.entries(from.sideDocs ?? {})) {
     if (!Array.isArray(docs)) continue
-    const kept = docs.filter(validDocTab)
+    const kept = docs.filter(validDocTab).filter((tab) => tab.kind !== 'artifact')
     if (kept.length > 0) sideDocs[panel] = kept
   }
   const sideDoc = savedStrings(from.sideDoc)
@@ -962,15 +962,6 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     if (!Array.isArray(order)) continue
     const kept = order.filter((key) => typeof key === 'string')
     if (kept.length > 0) sideOrder[panel] = kept
-  }
-  for (const [panel, id] of Object.entries(savedStrings(from.sideArtifact))) {
-    if (sideDocs[panel] || !id) continue
-    const tab: DocTab = { kind: 'artifact', id, preview: false }
-    sideDocs[panel] = [tab]
-    sideDoc[panel] = docKey(tab)
-    // The one artifact tab had a key without an id.
-    const order = sideOrder[panel]
-    if (order) sideOrder[panel] = order.map((key) => (key === 'artifact:' ? docKey(tab) : key))
   }
   // Migrate active `file:` doc keys into `sideFile` so files stay inside the Files workspace.
   for (const [panel, key] of Object.entries(sideDoc)) {
@@ -992,14 +983,11 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
   const migratePane = (pane: SidePane): SidePane =>
     pane === 'file' ? 'files' : (pane as string) === 'gitGraph' ? 'git' : pane
   // A Bot's work and memory moved from side panel tabs to the Bot page's own panel.
-  const retired = (pane: string) => RETIRED_PANES.has(pane)
+  const retired = (pane: string) =>
+    RETIRED_PANES.has(pane) || /^(browser|artifacts?)(:|$)/.test(pane)
   for (const [panel, order] of Object.entries(sideOrder)) {
-    if (
-      order.some((key) => retired(key) || (isNewSessionPanel(panel) && key.startsWith('browser:')))
-    ) {
-      const kept = order.filter(
-        (key) => !retired(key) && !(isNewSessionPanel(panel) && key.startsWith('browser:')),
-      )
+    if (order.some(retired)) {
+      const kept = order.filter((key) => !retired(key))
       if (kept.length > 0) sideOrder[panel] = kept
       else delete sideOrder[panel]
     }
@@ -1008,19 +996,14 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     Object.fromEntries(
       Object.entries(given ?? {})
         .map(([panel, pane]) => [panel, migratePane(pane)] as const)
-        .filter(
-          ([panel, pane]) =>
-            isSidePane(pane) &&
-            !(isNewSessionPanel(panel) && pane === 'browser') &&
-            held(panel, pane),
-        ),
+        .filter(([panel, pane]) => isSidePane(pane) && !retired(pane) && held(panel, pane)),
     )
   const sidePane = panes(from.sidePanes)
   const sideLast = panes(from.sideLast)
   const sideTabs: Record<string, SingleTab[]> = {}
   for (const [panel, tabs] of Object.entries(from.sideTabs ?? {})) {
     if (!Array.isArray(tabs)) continue
-    const kept = tabs.filter((tab) => isSingleTab(tab))
+    const kept = tabs.filter((tab) => !retired(tab) && isSingleTab(tab))
     if (kept.length > 0) sideTabs[panel] = kept
   }
   for (const [panel, pane] of [...Object.entries(sideLast), ...Object.entries(sidePane)]) {
@@ -2660,20 +2643,6 @@ function isArtifactsSection(view: MainView): view is ArtifactsSectionView {
   return view.kind === 'artifacts' || (view.kind === 'artifact' && view.back.kind === 'artifacts')
 }
 
-/** 校验待恢复的产出品板块视图：若记忆中的产出品已被隐藏或永久删除，则回落回列表页。 */
-function resolveRestorableArtifactsView(view: ArtifactsSectionView): ArtifactsSectionView {
-  if (view.kind !== 'artifact') return view
-  const { list, deleted, hidden } = useArtifactsStore.getState()
-  if (hidden.has(view.id)) return view.back
-  if (list !== null && deleted !== null) {
-    const exists =
-      list.some((artifact) => artifact.id === view.id) ||
-      deleted.some((artifact) => artifact.id === view.id)
-    if (!exists) return view.back
-  }
-  return view
-}
-
 /** 打开概览页：从其他页面切回时保留滚动与筛选状态；原地再点则重置临时筛选并回顶。 */
 export function openOverview(): void {
   const before = useViewStore.getState()
@@ -3494,69 +3463,19 @@ export function taskPanel(taskId: string): string {
   return `${TASK_PANEL}${taskId}`
 }
 
-/**
- * 打开产出品板块：
- * - 显式传入 `reset: true`（如「查看全部产出品」入口）时，清空筛选并打开列表页首页；
- * - 无参调用（如点击侧边栏「产出品」或命令面板）时：
- *   - 从其他会话/页面切回时恢复上次停留的产出品查看器、最近删除页或列表页，并完整保留筛选、分组折叠与滚动位置；
- *   - 若仅被设置浮层遮挡，关闭设置并保持底层产出品页原样；
- *   - 若已在产出品板块内再次点击入口，清空全部筛选并回到列表页顶部。
- */
-export function openArtifacts(options?: { reset?: boolean }): void {
-  const before = useViewStore.getState()
-  guardViewChange(
-    () => {
-      const forceReset = options?.reset === true
-      const current = useViewStore.getState()
-      const resetInPlace = !forceReset && isArtifactsSection(current.main) && !current.settings.open
+let onLegacyArtifact: (() => void) | undefined
 
-      if (forceReset || resetInPlace) {
-        resetArtifactsListState()
-        const home: ArtifactsSectionView = { kind: 'artifacts' }
-        useViewStore.setState((s) => ({
-          main: home,
-          lastArtifactsView: home,
-          settings: { ...s.settings, open: false },
-          sidebarResetSeq: { ...s.sidebarResetSeq, artifacts: s.sidebarResetSeq.artifacts + 1 },
-        }))
-        return
-      }
-
-      let scrollRestoreView: ArtifactsSectionView | null = null
-      useViewStore.setState((s) => {
-        if (isArtifactsSection(s.main)) {
-          return {
-            lastArtifactsView: s.main,
-            settings: { ...s.settings, open: false },
-          }
-        }
-        const target: ArtifactsSectionView = s.lastArtifactsView
-          ? resolveRestorableArtifactsView(s.lastArtifactsView)
-          : { kind: 'artifacts' }
-        if (s.lastArtifactsView !== null) scrollRestoreView = target
-        return {
-          main: target,
-          lastArtifactsView: target,
-          settings: { ...s.settings, open: false },
-        }
-      })
-
-      if (scrollRestoreView) returned.add(viewKey(scrollRestoreView))
-    },
-    { leavesMain: !isArtifactsSection(before.main) },
-  )
+export function registerLegacyArtifactNotice(notify: () => void): void {
+  onLegacyArtifact = notify
 }
 
-/** The Artifacts page's Recently deleted view; Back returns to the list. */
-export function openRecentlyDeleted(deleted: boolean): void {
-  const next: ArtifactsSectionView = deleted
-    ? { kind: 'artifacts', deleted: true }
-    : { kind: 'artifacts' }
-  useViewStore.setState({
-    main: next,
-    lastArtifactsView: next,
-  })
+/** Old conversations can still contain links to artifacts. */
+function legacyArtifactNotice(): void {
+  onLegacyArtifact?.()
 }
+
+export const openArtifacts: (options?: { reset?: boolean }) => void = legacyArtifactNotice
+export const openRecentlyDeleted: (deleted: boolean) => void = legacyArtifactNotice
 
 export function setArtifactsView(patch: Partial<ViewStore['artifactsView']>): void {
   useViewStore.setState((s) => ({ artifactsView: { ...s.artifactsView, ...patch } }))
@@ -3565,47 +3484,10 @@ export function setArtifactsView(patch: Partial<ViewStore['artifactsView']>): vo
 /** The page requests of the viewer in the main area, beside each panel's. */
 export const MAIN_ARTIFACT_PANEL = 'main'
 
-/**
- * Shows an artifact in the viewer, in place of what the main area shows; `page`, a canvas page's
- * id, or `slide`, a deck's slide from 1, is where it opens.
- */
-export function openArtifact(
+export const openArtifact: (
   id: string,
-  { history = false, page, slide }: { history?: boolean; page?: string; slide?: number } = {},
-): void {
-  guardViewChange(() => {
-    useViewStore.setState((s) => {
-      const sideArtifactPage = { ...s.sideArtifactPage }
-      if (page)
-        sideArtifactPage[MAIN_ARTIFACT_PANEL] = {
-          artifactId: id,
-          pageId: page,
-          seq: ++pageRequests,
-        }
-      else if (slide)
-        sideArtifactPage[MAIN_ARTIFACT_PANEL] = {
-          artifactId: id,
-          pageId: '',
-          slide,
-          seq: ++pageRequests,
-        }
-      else delete sideArtifactPage[MAIN_ARTIFACT_PANEL]
-      const back = s.main.kind === 'artifact' ? s.main.back : s.main
-      const next: MainView = {
-        kind: 'artifact',
-        id,
-        back,
-        ...(history && { history }),
-      }
-      return {
-        main: next,
-        ...(isArtifactsSection(next) ? { lastArtifactsView: next } : {}),
-        settings: { ...s.settings, open: false },
-        sideArtifactPage,
-      }
-    })
-  })
-}
+  options?: { history?: boolean; page?: string; slide?: number },
+) => void = legacyArtifactNotice
 
 /** The viewer's Back: to what the main area showed before the artifact. */
 export function closeArtifact(): void {
@@ -3975,6 +3857,7 @@ export interface OpenSettingsItemOptions {
  * part gathered into another section opens there, at its own page when it has one.
  */
 export function openSettings(section: SettingsPart | null = null): void {
+  if (section && isRemovedSection(section)) return
   // A phone shows one screen at a time, so Settings opens at its list of sections there.
   const list = isPhoneWindow()
   const place = section ? settingsPlace(section, null) : null
@@ -4019,6 +3902,7 @@ export function openSettingsItem(
   item: string | null,
   options?: OpenSettingsItemOptions,
 ): void {
+  if (section && isRemovedSection(section)) return
   const place = settingsPlace(section, item)
   const current = useViewStore.getState().settings
   const apply = (): void => {
@@ -4038,6 +3922,7 @@ export function openSettingsItem(
 
 /** Opens a section, or one of its items' pages, at a row, which flashes as a search result does. */
 export function openSettingsRow(section: SettingsPart, item: string | null, row: string): void {
+  if (section && isRemovedSection(section)) return
   const place = settingsPlace(section, item)
   const current = useViewStore.getState().settings
   const apply = (): void => {
@@ -4380,6 +4265,7 @@ function boardManualChange(
  * closes the panel when it already shows that kind. The row and its tabs stay when it closes.
  */
 export function toggleSidePane(panel: string, pane: SidePane, open?: boolean): void {
+  if (pane === 'browser' || pane === 'artifacts' || pane === 'artifact') return
   useViewStore.setState((s) => {
     const shown = s.sidePane[panel] === pane
     const next = open ?? !shown
@@ -4582,6 +4468,10 @@ export function openDoc(
   target: DocTarget,
   { preview = false, fromPanel = false }: OpenDocOptions = {},
 ): DocTab | null {
+  if (target.kind === 'artifact') {
+    openArtifacts()
+    return null
+  }
   const key = docKey(target)
   let replaced: DocTab | null = null
   useViewStore.setState((s) => {

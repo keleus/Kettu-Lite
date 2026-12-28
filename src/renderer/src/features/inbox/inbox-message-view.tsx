@@ -67,7 +67,7 @@ import { useAgentInboxStore } from '@renderer/stores/agent-inbox'
 import { useOtherHosts } from '@renderer/stores/hosts'
 import { completeReminder, setReminder } from '@renderer/stores/reminders'
 import { markSessionUnread } from '@renderer/stores/sessions'
-import { openArtifact, openRoutine, openSession, openTask } from '@renderer/stores/view'
+import { openRoutine, openSession, openTask } from '@renderer/stores/view'
 import { useHostName } from '@renderer/stores/window-host'
 import { InboxSubItemsList } from './inbox-items-list'
 import { InboxSenderMark } from './inbox-mark'
@@ -539,8 +539,6 @@ export function InboxMessageView({
           icon: Note01Icon,
           title: art.title,
           detail: detailParts.join(t('inbox.meta.sep')) || t('inbox.attachments.artifact'),
-          chevron: 'up-right',
-          onClick: () => openArtifact(art.id),
         })
       }
     }

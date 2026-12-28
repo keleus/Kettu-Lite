@@ -48,19 +48,14 @@ export const SKILL_TOOLS: Tool[] = [
     name: LIST_SKILLS,
     title: 'List skills',
     description:
-      'Lists the skills the user installed for you, each with its name and a description that ' +
-      'says when to use it. Call it at the start of a task; when a skill fits the task, read it ' +
-      `with ${READ_SKILL} before you start.`,
+      'Lists installed skills available to this session with their names and descriptions. To read one, pass its name to read_skill. A skill may include additional files.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
     name: READ_SKILL,
     title: 'Read a skill',
-    description:
-      `Returns the instructions of a skill ${LIST_SKILLS} names, its SKILL.md, and the absolute ` +
-      'path of its folder. Follow the instructions; read the other files they name from that ' +
-      'folder yourself.',
+    description: 'Returns a skill’s SKILL.md and absolute folder path.',
     inputSchema: {
       type: 'object',
       properties: {

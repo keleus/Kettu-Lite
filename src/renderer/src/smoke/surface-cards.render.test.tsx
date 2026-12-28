@@ -18,7 +18,7 @@ it('shows a card for each kind, opens one by its letter and keeps the others', a
     render(<SurfaceCards panel="running" projectPath={APP} />, guard.rootOptions)
     await settle()
     guard.expectNoCrash('the empty side panel')
-    expect(cards()).toHaveLength(6)
+    expect(cards()).toHaveLength(4)
     fireEvent.keyDown(document.querySelector('[data-surface-list]')!, { key: 'g' })
     await settle()
     expect(useViewStore.getState().sideTabs.running).toContain('git')
@@ -34,7 +34,7 @@ it('keeps the cards that need a project in place, off, when there is none', asyn
     render(<SurfaceCards panel="running" projectPath={null} />, guard.rootOptions)
     await settle()
     guard.expectNoCrash('the empty side panel without a project')
-    expect(cards()).toHaveLength(6)
+    expect(cards()).toHaveLength(4)
     expect(cards().filter(isOff).length).toBeGreaterThanOrEqual(3)
   } finally {
     guard.restore()

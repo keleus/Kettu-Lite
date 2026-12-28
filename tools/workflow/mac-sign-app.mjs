@@ -42,11 +42,23 @@ function isDockTilePluginPath(filePath, pluginPath) {
  * @returns {Promise<void>}
  */
 export async function sign(opts) {
+  if (process.env.KETTU_MAC_KEYCHAIN) {
+    const identity = process.env.KETTU_MAC_IDENTITY
+    if (!identity || !/^[A-Fa-f0-9]{40}$/.test(identity))
+      throw new Error('Missing Lite certificate')
+    // The workflow checks the certificate fingerprint before and after signing.
+    opts = {
+      ...opts,
+      identity,
+      keychain: process.env.KETTU_MAC_KEYCHAIN,
+      preAutoEntitlements: false,
+    }
+  }
   const appPath = typeof opts.app === 'string' ? opts.app : ''
   const pluginPath = appPath ? path.join(appPath, DOCK_TILE_PLUGIN_REL) : ''
   const hasPlugin = pluginPath !== '' && existsSync(pluginPath)
 
-  if (!hasPlugin) {
+  if (!hasPlugin && !process.env.KETTU_MAC_KEYCHAIN) {
     await loadMacCodeSign().sign(opts)
     return
   }
@@ -63,14 +75,18 @@ export async function sign(opts) {
 
   const nextOpts = {
     ...opts,
-    binaries: baseBinaries.includes(pluginPath) ? baseBinaries : [...baseBinaries, pluginPath],
+    binaries:
+      !hasPlugin || baseBinaries.includes(pluginPath)
+        ? baseBinaries
+        : [...baseBinaries, pluginPath],
     ignore: (/** @type {string} */ file) => {
-      if (isDockTilePluginPath(file, pluginPath)) return false
+      if (hasPlugin && isDockTilePluginPath(file, pluginPath)) return false
       return baseIgnore ? baseIgnore(file) : false
     },
     optionsForFile: (/** @type {string} */ file) => {
       const base = baseOptionsForFile ? baseOptionsForFile(file) : {}
-      if (!isDockTilePluginPath(file, pluginPath)) return base
+      if (process.env.KETTU_MAC_KEYCHAIN) base.timestamp = 'none'
+      if (!hasPlugin || !isDockTilePluginPath(file, pluginPath)) return base
       // Loaded out-of-process by com.apple.dock.extra; keep hardenedRuntime for notarization but
       // drop the host app's entitlements (JIT, camera, mic, Apple Events).
       const next = { ...base }

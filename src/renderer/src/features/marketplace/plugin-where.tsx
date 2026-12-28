@@ -23,10 +23,7 @@ import { Icon } from '@renderer/components/affect/app-shell'
 import { languageText } from '@renderer/features/plugin-views/plugin-text'
 import { setEntryShown, useEntryShown } from '@renderer/features/slots/choices'
 import { slotIcon } from '@renderer/features/slots/plugin-icon'
-import { MEMORY_GLYPH } from '@renderer/features/session/entries/tool-call-model'
 import { SettingSwitch } from '@renderer/features/settings/controls'
-import { openHostSettingsRow } from '@renderer/features/settings/host-sections'
-import { formatMemoryLayerNames } from '@renderer/features/settings/memory-providers'
 import { focusedPane } from '@renderer/features/split/layout'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { currentLocale } from '@renderer/lib/i18n'
@@ -99,12 +96,7 @@ export function PluginWhereSection({ plugin }: { plugin: InstalledKettuPlugin })
   const shown = useEntryShown()
   const locale = currentLocale()
   const { contents } = plugin
-  if (
-    !contents.script &&
-    !contents.memoryBackend &&
-    !contents.syncBackend &&
-    !contents.quotaSource
-  ) {
+  if (!contents.script && !contents.syncBackend && !contents.quotaSource) {
     return null
   }
   const rows: ReactNode[] = []
@@ -288,32 +280,6 @@ export function PluginWhereSection({ plugin }: { plugin: InstalledKettuPlugin })
             }}
           >
             {t('plugin.where.openQuota')}
-          </MarketButton>
-        }
-      />,
-    )
-  }
-  if (contents.memoryBackend) {
-    const mb = contents.memoryBackend
-    const mbTitle = languageText(mb.title, locale) || mb.id
-    const layersText = formatMemoryLayerNames(
-      mb.layers,
-      (layer) => t(`plugin.memoryLayer.${layer}`),
-      locale,
-    )
-    rows.push(
-      <WhereRow
-        key="memoryBackend"
-        icon={MEMORY_GLYPH}
-        place={t('plugin.where.memory')}
-        title={t('plugin.where.memoryProvider')}
-        note={t('plugin.where.memoryProviderNote', { title: mbTitle, layers: layersText })}
-        end={
-          <MarketButton
-            look="quiet"
-            onClick={() => openHostSettingsRow(scope.hostId, 'memory', null, 'providers')}
-          >
-            {t('plugin.where.openMemory')}
           </MarketButton>
         }
       />,

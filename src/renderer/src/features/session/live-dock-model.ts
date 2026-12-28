@@ -67,7 +67,6 @@ export interface DockInput {
   computer: ComputerUseView | null
   computerWaitingApp: string | null
   computerStopping: boolean
-  browser: ActiveControl | null
   devices: readonly DockDeviceInput[]
   terminals: readonly DockTerminalInput[]
   background: BackgroundWork | null
@@ -91,13 +90,6 @@ export type DockEntry =
       tone: 'asks'
       id: string
       name: string
-    }
-  | {
-      key: string
-      kind: 'browser-asks'
-      priority: 1
-      tone: 'asks'
-      ask: ControlAsk
     }
   | {
       key: string
@@ -152,12 +144,6 @@ export type DockEntry =
     }
   | {
       key: string
-      kind: 'browser-you'
-      priority: 3
-      tone: 'you'
-    }
-  | {
-      key: string
       kind: 'device-you'
       priority: 3
       tone: 'you'
@@ -171,13 +157,6 @@ export type DockEntry =
       tone: 'you'
       id: string
       name: string
-    }
-  | {
-      key: string
-      kind: 'browser-agent'
-      priority: 4
-      tone: 'agent'
-      acting: boolean
     }
   | {
       key: string
@@ -447,7 +426,6 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
     computer,
     computerWaitingApp,
     computerStopping,
-    browser,
     devices,
     terminals,
     background,
@@ -508,29 +486,6 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
   }
 
   if (hasAgent) {
-    // Browser
-    if (browser) {
-      if (browser.kind === 'asks') {
-        p1.push({
-          key: 'browser:asks',
-          kind: 'browser-asks',
-          priority: 1,
-          tone: 'asks',
-          ask: browser.ask,
-        })
-      } else if (browser.kind === 'you') {
-        p3.push({ key: 'browser:you', kind: 'browser-you', priority: 3, tone: 'you' })
-      } else {
-        p4.push({
-          key: 'browser:agent',
-          kind: 'browser-agent',
-          priority: 4,
-          tone: 'agent',
-          acting: browser.acting,
-        })
-      }
-    }
-
     // Devices
     const agentDevices: DockGroupItem[] = []
     for (const device of devices) {

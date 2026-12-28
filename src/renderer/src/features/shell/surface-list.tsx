@@ -26,18 +26,15 @@ import { ThemedControl } from '@renderer/features/theme-components/themed-contro
 import { attachGlideFill, supportsFineHover } from '@renderer/lib/glide-fill'
 import { cn } from '@renderer/lib/utils'
 import { PaneIcon } from './panel-button'
-import { pluginRow, ROW_ON, surfaceRow } from './surface-list-rows'
+import { pluginRow, surfaceRow } from './surface-list-rows'
 import {
   MENU_ITEM,
   pluginPaneKey,
-  startArtifact,
   startPluginPane,
   startSurface,
   takePendingSurfaceListFocus,
-  useArtifactChoices,
   usePluginPaneChoices,
   useSurfaceRows,
-  type ArtifactChoice,
   type PluginPaneChoice,
   type SurfaceRow,
   type SurfaceRowId,
@@ -74,7 +71,7 @@ function LauncherRow({
 
 /**
  * The list laid out as a menu card: an icon, a name and the picking letter in each row, with a
- * line between the groups, then the session's artifacts and the panes of the host's plugins. A
+ * line between the groups, then the panes of the host's plugins. A
  * row that does not apply says why in the letter's place, and a tab the row already holds says it
  * is open.
  */
@@ -83,7 +80,6 @@ export function SurfaceList({ panel, projectPath }: { panel: string; projectPath
   const themed = useThemeComponent('panel.launcher')
   const layout = useThemeLayout('panel.launcher')
   const rows = arrange(useSurfaceRows(panel, projectPath), (row) => row.id, layout)
-  const artifacts = arrange(useArtifactChoices(panel), (artifact) => artifact.id, layout)
   const panes = arrange(usePluginPaneChoices(panel, projectPath), pluginPaneKey, layout)
   const shownOnHover = (id: string) => layout?.hover?.includes(id)
   const onPick = (id: SurfaceRowId) => startSurface(panel, projectPath, id)
@@ -155,34 +151,6 @@ export function SurfaceList({ panel, projectPath }: { panel: string; projectPath
           ))}
         </div>
       ))}
-      {artifacts.length > 0 && (
-        <div role="group" aria-label={t('surfaces.list.artifacts')} className={GROUP}>
-          <div className="px-2.25 pt-0.5 pb-1 text-left text-hint text-(--text-tertiary)">
-            {t('surfaces.list.artifacts')}
-          </div>
-          {artifacts.map((artifact) => (
-            <LauncherRow
-              key={artifact.id}
-              themed={themed}
-              hover={shownOnHover(artifact.id)}
-              icon={(size = 16) => <PaneIcon icon={artifact.icon} size={size} />}
-              data={{ id: artifact.id, group: 'artifact', label: artifact.title }}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => startArtifact(panel, artifact.id)}
-                className={ROW_ON}
-              >
-                <span className="grid shrink-0 text-(--icon-default)">
-                  <PaneIcon icon={artifact.icon} size={16} />
-                </span>
-                <span className="flex-1 truncate">{artifact.title}</span>
-              </button>
-            </LauncherRow>
-          ))}
-        </div>
-      )}
       {panes.length > 0 && (
         <div role="group" aria-label={t('surfaces.list.plugins')} className={GROUP}>
           <div className="px-2.25 pt-0.5 pb-1 text-left text-hint text-(--text-tertiary)">
@@ -214,24 +182,20 @@ export function SurfaceList({ panel, projectPath }: { panel: string; projectPath
 
 /**
  * The same rows as a dropdown's items, with the picking letters `runSessionMenuAccelerator` reads,
- * then the session's artifacts and the plugins' panes. `devices` replaces the Mobile device row
+ * then the plugins' panes. `devices` replaces the Mobile device row
  * with a submenu.
  */
 export function SurfaceMenuItems({
   rows,
-  artifacts,
   panes,
   onPick,
-  onArtifact,
   onPane,
   devices,
   afterTerminal,
 }: {
   rows: SurfaceRow[]
-  artifacts: ArtifactChoice[]
   panes: PluginPaneChoice[]
   onPick: (id: SurfaceRowId) => void
-  onArtifact: (id: string) => void
   onPane: (pane: PluginPaneChoice) => void
   devices?: (row: SurfaceRow, item: ReactNode) => ReactNode
   afterTerminal?: ReactNode
@@ -278,20 +242,6 @@ export function SurfaceMenuItems({
           </DropdownMenuGroup>
         </Fragment>
       ))}
-      {artifacts.length > 0 && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('surfaces.list.artifacts')}</DropdownMenuLabel>
-            {artifacts.map((artifact) => (
-              <DropdownMenuItem key={artifact.id} onClick={() => onArtifact(artifact.id)}>
-                <PaneIcon icon={artifact.icon} size={16} />
-                <span className="truncate">{artifact.title}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </>
-      )}
       {panes.length > 0 && (
         <>
           <DropdownMenuSeparator />

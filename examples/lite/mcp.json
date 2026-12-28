@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "notes": {
+      "disabled": true,
+      "agents": ["codex", "claude-code"],
+      "url": "https://notes.example.invalid/mcp",
+      "headers": { "Authorization": "Bearer ${NOTES_TOKEN}" },
+      "toolsOff": ["delete_note"]
+    },
+    "docs": {
+      "disabled": true,
+      "command": "node",
+      "args": ["/absolute/path/to/docs-server.mjs"]
+    }
+  }
+}

@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   pr-guard:
+    if: github.repository == 'KettuAI/Kettu'
     uses: KettuAI/.github/.github/workflows/pr-guard.yml@main
     with:
       expected_base: dev

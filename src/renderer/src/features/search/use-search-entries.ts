@@ -1,3 +1,4 @@
+import { isRemovedSection } from '@shared/lite'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -22,8 +23,6 @@ import {
 import { isBotWorkProjectVisible } from '@shared/bots'
 import { foldBulk, queryWords } from '@shared/search-fold'
 import { LEGACY_OFFICIAL } from '@shared/workflow'
-import { artifactModifiedAt } from '@shared/artifacts'
-import { artifactKind } from '@renderer/features/artifacts/model'
 import { settingRow } from '@renderer/features/marketplace/plugin-model'
 import { workflowDescription, workflowName } from '@renderer/features/marketplace/workflow-model'
 import { languageText, surfaceTitle } from '@renderer/features/plugin-views/plugin-text'
@@ -34,9 +33,8 @@ import { basename, dirname, shortAgo } from '@renderer/lib/format'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { i18n, useHasEnglish } from '@renderer/lib/i18n'
 import { isWeb } from '@renderer/lib/platform'
-import { useWindowArtifacts } from '@renderer/features/artifacts/window-artifacts'
 import { useShownRoutines } from '@renderer/features/routines/window-routines'
-import { artifactHost, errorMessage, hostAt, routineHost } from '@renderer/lib/host'
+import { errorMessage, hostAt, routineHost } from '@renderer/lib/host'
 import { hostSupportsArchivedLazy, useArchivedStatsStore } from '@renderer/stores/archived-sessions'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useHostsStore, useLocalHostLabel, useOtherHosts } from '@renderer/stores/hosts'
@@ -189,7 +187,6 @@ export function useSearchEntries(options?: {
   const bots = useBotEntries()
   const tasks = useTaskEntries()
   const workflows = useWorkflowEntries()
-  const artifacts = useArtifactEntries()
   const routines = useRoutineEntries()
   const projects = useProjectEntries(includeArchived)
   const actions = useActionEntries()
@@ -202,7 +199,6 @@ export function useSearchEntries(options?: {
       ...bots,
       ...tasks,
       ...workflows,
-      ...artifacts,
       ...routines,
       ...projects,
       ...actions,
@@ -215,7 +211,6 @@ export function useSearchEntries(options?: {
       bots,
       tasks,
       workflows,
-      artifacts,
       routines,
       projects,
       actions,
@@ -792,40 +787,6 @@ function useWorkflowEntries(): SearchEntry[] {
   )
 }
 
-function useArtifactEntries(): SearchEntry[] {
-  const { t } = useTranslation('artifacts')
-  // An away host's artifacts cannot be opened, so they are not offered.
-  const { list, away } = useWindowArtifacts()
-  const projectName = useProjectName()
-  const hostName = useHostName()
-  const namesHosts = useNamesHosts()
-  const only = useOnlyHost()
-  const named = namesHosts && only === undefined
-
-  return useMemo(
-    () =>
-      (away ? [] : (list ?? [])).map((artifact): SearchEntry => {
-        const kind = artifactKind(artifact)
-        const project = projectName(artifact.scratch ? null : artifact.project)
-        const label = t(`page.kinds.${kind}`)
-        const modifiedAt = artifactModifiedAt(artifact)
-        const host = named ? hostName(artifactHost(artifact.id)) : null
-        return {
-          kind: 'artifact',
-          key: `artifact:${artifact.id}`,
-          title: artifact.title,
-          meta: [project, host, label, `v${artifact.version}`].filter(Boolean).join(' · '),
-          trailing: modifiedAt !== null ? shortAgo(modifiedAt) : null,
-          haystack: haystackOf(artifact.title, project, label, host),
-          at: modifiedAt ?? 0,
-          artifactId: artifact.id,
-          artifactKind: kind,
-        }
-      }),
-    [list, away, projectName, named, hostName, t],
-  )
-}
-
 function useRoutineEntries(): SearchEntry[] {
   const { t } = useTranslation('routines')
   const routines = useShownRoutines()
@@ -1194,7 +1155,9 @@ function useSectionEntries(): SearchEntry[] {
   const hasEnglish = useHasEnglish()
   return useMemo(() => {
     const english = i18n.getFixedT('en', ['settings', 'usage'])
-    return SETTINGS_SECTIONS.filter((id) => !(isWeb && id === 'account')).map((id): SearchEntry => {
+    return SETTINGS_SECTIONS.filter(
+      (id) => !isRemovedSection(id) && !(isWeb && id === 'account'),
+    ).map((id): SearchEntry => {
       const title = t(`settings:sections.${id}`)
       const inEnglish = hasEnglish ? english(`settings:sections.${id}`) : null
       const description = t(

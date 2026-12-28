@@ -8,11 +8,10 @@ import type { AgentConnection, PromptBlock, PromptOptions, SessionTarget } from 
 import { Diagnostics } from '../diagnostics'
 import type { Projects } from '../projects'
 import type { ScratchFolders } from '../scratch'
-import { isAheadOnly, withoutAhead } from '../session-updates'
+import { withoutAhead } from '../session-updates'
 import { SessionManager } from '../sessions'
 import { returnedFile, sessionsFile } from '../storage'
 import type { SessionEvents } from './deps'
-import { STALE_PLAN_CALLS } from './plan-notes'
 
 let dir = ''
 const managers: SessionManager[] = []
@@ -132,44 +131,31 @@ async function running(quietSteering = true) {
   return { sessions, id, prompts, steers, clock, entries, send, end, work, targets }
 }
 
-it('tells the agent once in a stretch of tool calls that its plan is out of date', async () => {
+it('keeps long-running plans in the checklist without steering the agent', async () => {
   const s = await running()
   await s.send('Do the work')
   s.sessions.planSet(s.id, plan('in_progress', 'pending'))
-  s.work(STALE_PLAN_CALLS - 1)
+  s.work(90)
   expect(s.steers).toEqual([])
-  const before = await s.entries()
-  s.work(1)
-  expect(s.steers).toHaveLength(1)
-  expect(s.steers[0]!.options).toMatchObject({ quiet: true })
-  expect(s.steers[0]!.text).toContain('[>] Step 1')
-  // Nothing of it is a message, now or when the agent's history is read again.
-  expect(isAheadOnly(s.steers[0]!.text)).toBe(true)
-  expect(await s.entries()).toHaveLength(before.length + 1)
-  s.work(STALE_PLAN_CALLS * 2)
-  expect(s.steers).toHaveLength(1)
-  // An update starts another stretch.
-  s.sessions.planSet(s.id, plan('completed', 'in_progress'))
-  s.work(STALE_PLAN_CALLS)
-  expect(s.steers).toHaveLength(2)
+  expect((await s.entries()).some((entry) => entry.kind === 'plan')).toBe(true)
 })
 
 it('sends no note without an unfinished plan, or to an agent it would interrupt', async () => {
   const s = await running()
   await s.send('Do the work')
-  s.work(STALE_PLAN_CALLS + 1)
+  s.work(31)
   s.sessions.planSet(s.id, plan('completed', 'completed'))
-  s.work(STALE_PLAN_CALLS + 1)
+  s.work(31)
   expect(s.steers).toEqual([])
 
   const other = await running(false)
   await other.send('Do the work')
   other.sessions.planSet(other.id, plan('in_progress'))
-  other.work(STALE_PLAN_CALLS + 1)
+  other.work(31)
   expect(other.steers).toEqual([])
 })
 
-it('gives the next turn the unfinished plan of the turn before, and no older one', async () => {
+it('does not prepend unfinished plans to the next user message', async () => {
   const s = await running()
   await s.send('Do the work')
   s.sessions.planSet(s.id, [
@@ -179,7 +165,7 @@ it('gives the next turn the unfinished plan of the turn before, and no older one
   await s.end()
   await s.send('Go on')
   const { text: sent } = s.prompts[1]!
-  expect(sent).toContain('[ ] Write')
+  expect(sent).toBe('Go on')
   expect(withoutAhead(sent)).toBe('Go on')
   const users = (await s.entries()).filter((entry) => entry.kind === 'user')
   expect(users.at(-1)).toMatchObject({ content: [{ type: 'text', text: 'Go on' }] })

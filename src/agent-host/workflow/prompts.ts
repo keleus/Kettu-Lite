@@ -33,7 +33,7 @@ const HOW =
   `step is done, call \`${REPORT_TOOL}\` of the \`${SERVICE_NAME}\` MCP server with one of the ` +
   `outcomes below and what the step hands in. Kettu checks the report and refuses it with what ` +
   `to fix when something is missing; fix it and report again. Do not end your turn before your ` +
-  `report is accepted. When the step made something for the user beyond its document, such as an ` +
+  `report is accepted. When the step made something for the user, such as an ` +
   `installer or a build sent to a store, pass it in \`deliverables\`, so the user finds it when ` +
   `the task ends. ` +
   askUserText(`call \`${REPORT_TOOL}\` with only \`${WAIT_FIELD}\`, your question,`)
@@ -48,7 +48,7 @@ const HOW_INTERACTIVE =
   `step is complete and ready to move on, call \`${REPORT_TOOL}\` of the \`${SERVICE_NAME}\` MCP ` +
   `server with one of the outcomes below and what the step hands in. Kettu checks the report and ` +
   `refuses it with what to fix when something is missing; fix it and report again. When the step ` +
-  `made something for the user beyond its document, such as an installer or a build sent to a ` +
+  `made something for the user, such as an installer or a build sent to a ` +
   `store, pass it in \`deliverables\`, so the user finds it when the task ends.`
 
 function howText(step: WorkflowStep): string {

@@ -47,8 +47,6 @@ const RoutinesPage = lazyPart(() => import('@renderer/features/routines/routines
 const RoutinePage = lazyPart(() => import('@renderer/features/routines/routine-page'))
 const BotWorkbench = lazyPart(() => import('@renderer/features/bots/bot-workbench'))
 const NewBotPage = lazyPart(() => import('@renderer/features/bots/new-bot-page'))
-const ArtifactsPage = lazyPart(() => import('@renderer/features/artifacts/artifacts-page'))
-const ArtifactViewer = lazyPart(() => import('@renderer/features/artifacts/artifact-viewer'))
 const MarketplacePage = lazyPart(() => import('@renderer/features/marketplace/marketplace-page'))
 const TaskPage = lazyPart(() => import('@renderer/features/tasks/task-page'))
 const WorkflowEditorPage = lazyPart(() => import('@renderer/features/workflows/workflow-editor'))
@@ -95,7 +93,7 @@ function mainResetKey(main: MainView): string {
 
 /**
  * What the main area shows: the split of sessions and New session, Inbox, the usage page, the routines
- * pages, the Artifacts page, an artifact, the Marketplace or a task. A page shows alone, and the
+ * pages, the Marketplace or a task. A page shows alone, and the
  * split waits as it was.
  */
 export function MainArea() {
@@ -390,24 +388,6 @@ const MainAreaContent = memo(function MainAreaContent({
             groupName={main.groupName ?? null}
             connect={main.connect ?? null}
           />
-        </PartBoundary>
-      </PageSheet>
-    )
-  }
-  if (main.kind === 'artifacts') {
-    return (
-      <PageSheet>
-        <PartBoundary>
-          <ArtifactsPage deleted={main.deleted === true} />
-        </PartBoundary>
-      </PageSheet>
-    )
-  }
-  if (main.kind === 'artifact') {
-    return (
-      <PageSheet>
-        <PartBoundary>
-          <ArtifactViewer key={main.id} where="main" id={main.id} history={main.history === true} />
         </PartBoundary>
       </PageSheet>
     )

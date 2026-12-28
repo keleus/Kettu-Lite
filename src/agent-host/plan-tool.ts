@@ -32,31 +32,11 @@ export function usesBuiltInPlan(agentId: AgentId, version: string | null | undef
 
 const STATUSES: readonly PlanItem['status'][] = ['pending', 'in_progress', 'completed']
 
-/** Shared by the service, tool and agent instructions so the plan rules stay in step. */
-const PLAN_GUIDANCE =
-  'For a task of two or more steps, set a plan before starting and update the whole list after ' +
-  "each completed step or plan change. Prefer 3-5 steps in the user's language. Each step is a " +
-  'short action label: about 4-12 Chinese characters or 3-6 English words, not a sentence. ' +
-  'Keep details, file paths and explanations in your reply. Keep at most one step in_progress ' +
-  'and mark only finished work completed. Before your final reply, update the plan to match ' +
-  'the outcome: all steps completed if the task is done; unfinished steps pending if blocked ' +
-  'or waiting for the user, with the reason in your reply. Do not claim completion while the ' +
-  'plan is stale. Skip plans for one-step tasks. Use this tool or a built-in plan tool, never ' +
-  'both. Subagents must not call this tool.'
-
-export const PLAN_PROMPT =
-  `Use the \`${PLAN_TOOL}\` tool of the \`${SERVICE_NAME}\` MCP server to show task progress. ` +
-  PLAN_GUIDANCE
-
 export const PLAN_TOOLS: Tool[] = [
   {
     name: PLAN_TOOL,
     title: 'Set plan',
-    // 规则只放在 PLAN_PROMPT：每个列出本工具的会话都会在指令中收到它，描述里再写一遍只会让
-    // 预先加载工具的 agent 每次请求多付一份 token；子 agent 看不到主会话指令，故保留其禁用规则。
-    description:
-      "Shows a brief progress plan in the session's top bar, following the plan rules in your " +
-      'instructions. Subagents must not call this tool.',
+    description: 'Replaces the progress plan at the top of the session. Unavailable to subagents.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -264,14 +244,11 @@ export class PlanTools {
         items.find((item) => item.status === 'in_progress') ??
         items.find((item) => item.status === 'pending')
       )?.content ?? null
-    const text = unchanged
-      ? next === null
-        ? `Plan unchanged: all ${items.length} steps are done.`
-        : `Plan unchanged: ${done} of ${items.length} steps done. Next: ${next}. Proceed with the task.`
-      : next === null
-        ? `Plan saved: all ${items.length} steps are done.`
-        : `Plan saved: ${done} of ${items.length} steps done. Next: ${next}. ` +
-          `Before your final reply, call ${PLAN_TOOL} with the actual final status of every step.`
+    const status = unchanged ? 'Plan unchanged' : 'Plan saved'
+    const text =
+      next === null
+        ? `${status}: all ${items.length} steps are done.`
+        : `${status}: ${done} of ${items.length} steps done. Next: ${next}.`
     return {
       content: [{ type: 'text', text }],
       structuredContent: { done, total: items.length, next },

@@ -637,7 +637,6 @@ function createDecisionTools(
 ): DecisionTools {
   return new DecisionTools({
     platform: 'darwin',
-    resolveArtifactFrame: async () => ({ error: 'not used' }),
     create: (sessionId, req) => sessions.decisionCreated(sessionId, req, opts.cardWaitMs),
     update: (sessionId, entryId, req) =>
       sessions.decisionUpdated(sessionId, entryId, req, opts.cardWaitMs),

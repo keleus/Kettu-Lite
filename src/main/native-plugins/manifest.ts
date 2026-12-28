@@ -14,9 +14,11 @@ import { constants as fsConstants, createReadStream, createWriteStream } from 'n
 import { access, chmod, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Writable } from 'node:stream'
+import { COMPONENT_DOWNLOADS_URL } from '@shared/kettu-hosts'
 import {
   compareNativePluginVersions,
   DYNAMIC_ISLAND_PLUGIN_ID,
+  PROTOCOL_BRIDGE_PLUGIN_ID,
   isNativePluginCompatible,
   isNativePluginId,
   isSafeNativeBinaryName,
@@ -33,16 +35,15 @@ import {
 import { isPluginPermission } from '@shared/plugins'
 import { recoverFolders, replacedName, replaceFolder } from '../../agent-host/replace-folder'
 import {
-  BUILT_IN_SOURCES,
-  DOWNLOADS_URL,
+  fetchReleaseAsset,
+  isLiteReleaseRequest,
   GITHUB_SOURCE,
   RELEASE_KEYS,
+  COMPONENT_KEYS,
   releaseFileUrl,
   updateFileMessage,
   updaterUserAgent,
   verifySignature,
-  verifySourceList,
-  type SignedSourceList,
   type SourceChoice,
   type UpdateSource,
 } from '../update-sources'
@@ -70,9 +71,6 @@ export const DEFAULT_MANIFEST_TIMEOUT_MS = 15_000
 export const DEFAULT_BINARY_CONNECT_TIMEOUT_MS = 15_000
 /** 默认二进制流式下载相邻分片之间的最大停滞时间（毫秒）。 */
 export const DEFAULT_BINARY_STALL_TIMEOUT_MS = 20_000
-
-const MIN_SIGNED_TIMEOUT_MS = 3_000
-const MAX_SIGNED_TIMEOUT_MS = 60_000
 
 /** 单个清单最多包含的插件条目数量。 */
 const MAX_MANIFEST_PLUGINS = 64
@@ -110,7 +108,7 @@ export interface NativePluginFetchResponse {
 /** 可注入的 HTTP 请求函数类型（默认使用运行时的 globalThis.fetch）。 */
 export type NativePluginFetcher = (
   url: string,
-  init?: { headers?: Record<string, string>; signal?: AbortSignal },
+  init?: { headers?: Record<string, string>; signal?: AbortSignal; redirect?: 'manual' },
 ) => Promise<NativePluginFetchResponse>
 
 /** 下载线路偏好配置，严格遵循设置里的下载源与云服务开关。 */
@@ -125,32 +123,6 @@ export interface DownloadRouteOptions {
   connectTimeoutMs?: number
   /** 二进制流式下载停滞超时（毫秒），长时间无新分片时切换下一个候选源。 */
   stallTimeoutMs?: number
-}
-
-function clampTimeoutMs(ms: number): number {
-  return Math.max(MIN_SIGNED_TIMEOUT_MS, Math.min(MAX_SIGNED_TIMEOUT_MS, Math.round(ms)))
-}
-
-/**
- * 从已缓存的签名下载源清单（`sources.json`）解析可用的区域镜像源与超时参数；
- * 未缓存或验签失败时安全回退至内置下载源，保证不弱化信任边界。
- */
-export function mirrorSourcesFromSignedList(signed: SignedSourceList | null | undefined): {
-  mirrorSources: UpdateSource[]
-  connectTimeoutMs: number
-  stallTimeoutMs: number
-} {
-  let list = BUILT_IN_SOURCES
-  if (signed) {
-    const verified = verifySourceList(signed, BUILT_IN_SOURCES.serial)
-    if (verified.ok) list = verified.list
-  }
-  const mirrors = list.sources.filter((source) => source.url !== GITHUB_SOURCE.url)
-  return {
-    mirrorSources: mirrors.length > 0 ? mirrors : [{ id: 'kettu', url: DOWNLOADS_URL }],
-    connectTimeoutMs: clampTimeoutMs(list.connectTimeoutSeconds * 1000),
-    stallTimeoutMs: clampTimeoutMs(list.stallSeconds * 1000),
-  }
 }
 
 /** 清单验签可选项。 */
@@ -284,12 +256,6 @@ function isChannelMirrorSource(mirror: UpdateSource): boolean {
   if (mirror.id === 'kettu') return true
   const parsed = URL.parse(mirror.url)
   return Boolean(parsed && (parsed.pathname === '/' || parsed.pathname === ''))
-}
-
-function releaseAssetPathOfMirrorUrl(url: string): string | null {
-  const prefix = `${DOWNLOADS_URL.replace(/\/+$/, '')}/download/`
-  if (!url.startsWith(prefix)) return null
-  return url.slice(DOWNLOADS_URL.replace(/\/+$/, '').length)
 }
 
 function raceWithAbort<T>(
@@ -662,41 +628,32 @@ export function verifyReleaseManifest(
   }
 }
 
-/** 按设置中的下载源与云服务状态解析发版清单的尝试顺序。 */
-export function resolveManifestUrls(
-  kettuVersion: string,
-  route: DownloadRouteOptions,
-): { source: 'mirror' | 'github'; url: string }[] {
-  const githubOnly = route.downloadSource === 'github' || !route.cloudEnabled
-  const github = {
-    source: 'github' as const,
-    url: releaseFileUrl(GITHUB_SOURCE, kettuVersion, NATIVE_PLUGINS_MANIFEST_FILE),
-  }
-  if (githubOnly) return [github]
-  const mirrors =
-    route.mirrorSources && route.mirrorSources.length > 0
-      ? route.mirrorSources
-      : [{ id: 'kettu', url: DOWNLOADS_URL }]
-  const out: { source: 'mirror' | 'github'; url: string }[] = []
-  const seen = new Set<string>()
-  for (const mirror of mirrors) {
-    if (mirror.url === GITHUB_SOURCE.url) continue
-    const url = releaseFileUrl(mirror, kettuVersion, NATIVE_PLUGINS_MANIFEST_FILE)
-    if (!seen.has(url)) {
-      seen.add(url)
-      out.push({ source: 'mirror', url })
-    }
-  }
-  if (!seen.has(github.url)) out.push(github)
-  return out
+// App-versioned components and independent plugin channels have different release origins.
+export function resolveManifestUrls(kettuVersion: string): { source: 'github'; url: string }[] {
+  return [
+    {
+      source: 'github',
+      url: releaseFileUrl(GITHUB_SOURCE, kettuVersion, NATIVE_PLUGINS_MANIFEST_FILE),
+    },
+  ]
 }
 
 /** 按设置中的下载源与云服务状态解析单个二进制的尝试 URL 顺序。 */
 export function resolveBinaryUrls(
-  entry: Pick<NativePluginManifestEntry, 'urls'>,
+  entry: Pick<NativePluginManifestEntry, 'id' | 'urls'>,
   route: DownloadRouteOptions,
 ): { source: 'mirror' | 'github' | 'direct'; url: string }[] {
   const githubOnly = route.downloadSource === 'github' || !route.cloudEnabled
+  const { github, mirror } = entry.urls
+  if (
+    entry.id === PROTOCOL_BRIDGE_PLUGIN_ID ||
+    github?.startsWith(`${GITHUB_SOURCE.url}/`) ||
+    mirror?.startsWith(`${COMPONENT_DOWNLOADS_URL}/download/`)
+  ) {
+    return github?.startsWith(`${GITHUB_SOURCE.url}/download/`) && isLiteReleaseRequest(github)
+      ? [{ source: 'github', url: github }]
+      : []
+  }
   const order: ('mirror' | 'github' | 'direct')[] = githubOnly
     ? ['github', 'direct']
     : ['mirror', 'github', 'direct']
@@ -710,15 +667,6 @@ export function resolveBinaryUrls(
   }
   for (const kind of order) {
     const url = entry.urls[kind]
-    if (kind === 'mirror' && url && route.mirrorSources && route.mirrorSources.length > 0) {
-      const releasePath = releaseAssetPathOfMirrorUrl(url)
-      if (releasePath) {
-        for (const mirror of route.mirrorSources) {
-          if (mirror.url === GITHUB_SOURCE.url) continue
-          push('mirror', `${mirror.url.replace(/\/+$/, '')}${releasePath}`)
-        }
-      }
-    }
     push(kind, url)
   }
   return out
@@ -768,7 +716,7 @@ export async function fetchSignedReleaseManifest(options: {
   signal?: AbortSignal
 }): Promise<{ manifest: SignedReleaseManifest; source: 'mirror' | 'github' }> {
   const fetcher: NativePluginFetcher = options.fetcher ?? ((url, init) => fetch(url, init))
-  const candidates = resolveManifestUrls(options.kettuVersion, options.route)
+  const candidates = resolveManifestUrls(options.kettuVersion)
   const timeoutMs = positiveTimeoutMs(options.route.connectTimeoutMs, DEFAULT_MANIFEST_TIMEOUT_MS)
   const headers = {
     'User-Agent': updaterUserAgent(
@@ -793,7 +741,7 @@ export async function fetchSignedReleaseManifest(options: {
     )
     try {
       const response = await raceWithAbort(
-        fetcher(candidate.url, { headers, signal: attempt.signal }),
+        fetchReleaseAsset(fetcher, candidate.url, { headers, signal: attempt.signal }),
         attempt.signal,
         (res) => {
           void res.body?.cancel().catch(() => {})
@@ -901,7 +849,7 @@ export function verifyChannelManifest(
   }
 
   const { signature: rawSignature, ...rawUnsigned } = raw
-  const keys = options.keys ?? RELEASE_KEYS
+  const keys = options.keys ?? COMPONENT_KEYS
   const validSig = verifySignature(
     channelManifestSigningBytes(
       rawUnsigned as Omit<SignedNativePluginChannelManifest, 'signature'>,
@@ -1000,8 +948,9 @@ export function resolveChannelManifestUrls(
   const mirrors =
     route.mirrorSources && route.mirrorSources.length > 0
       ? route.mirrorSources.filter(isChannelMirrorSource)
-      : [{ id: 'kettu', url: DOWNLOADS_URL }]
-  const effectiveMirrors = mirrors.length > 0 ? mirrors : [{ id: 'kettu', url: DOWNLOADS_URL }]
+      : [{ id: 'kettu', url: COMPONENT_DOWNLOADS_URL }]
+  const effectiveMirrors =
+    mirrors.length > 0 ? mirrors : [{ id: 'kettu', url: COMPONENT_DOWNLOADS_URL }]
   const out: { source: 'mirror' | 'github'; url: string }[] = []
   const seen = new Set<string>()
   for (const mirror of effectiveMirrors) {
@@ -1727,7 +1676,7 @@ export async function installNativePluginBinary(
           entry.binaryName,
           bytes,
           entry.signature,
-          options.keys ?? RELEASE_KEYS,
+          options.keys ?? (entry.id === PROTOCOL_BRIDGE_PLUGIN_ID ? RELEASE_KEYS : COMPONENT_KEYS),
         )
         if (!ok) {
           throw new NativePluginError('untrusted', '原生插件二进制 Ed25519 签名校验失败')
@@ -1831,7 +1780,9 @@ export async function installNativePluginBinary(
     let finished = false
     try {
       const response = await raceWithAbort(
-        fetcher(candidate.url, { headers, signal: attempt.signal }),
+        candidate.url.startsWith(`${GITHUB_SOURCE.url}/`)
+          ? fetchReleaseAsset(fetcher, candidate.url, { headers, signal: attempt.signal })
+          : fetcher(candidate.url, { headers, signal: attempt.signal }),
         attempt.signal,
         (res) => {
           void res.body?.cancel().catch(() => {})

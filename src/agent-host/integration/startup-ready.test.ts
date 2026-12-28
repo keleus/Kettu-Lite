@@ -133,7 +133,7 @@ describe('AgentHost startup non-blocking ready', () => {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
 
-  it('does not block host:ready on legacy artifact ownership backfill or autofix/routine SQLite reads', async () => {
+  it('skips legacy artifact ownership changes and defers autofix and routine SQLite reads', async () => {
     await writeFile(
       path.join(dir, 'published-artifacts.json'),
       JSON.stringify({
@@ -177,16 +177,16 @@ describe('AgentHost startup non-blocking ready', () => {
     const host = outcome as AgentHost
     hosts.push(host)
 
-    // Backfill and routine active reconcile start right after host:ready without blocking it.
+    // Routine reconciliation starts after host:ready without blocking it.
     await vi.waitFor(() => {
-      expect(slow.ops).toContain('artifact.claimOwners')
+      expect(slow.ops).not.toContain('artifact.claimOwners')
       expect(slow.ops).toContain('routine.active')
     })
 
     slow.release()
     await vi.waitFor(() => {
       expect(slow.ops).toContain('autofix.all')
-      expect(sent.some((message) => message.type === 'host:artifacts-changed')).toBe(true)
+      expect(sent.some((message) => message.type === 'host:artifacts-changed')).toBe(false)
     })
   })
 

@@ -34,7 +34,6 @@ import {
   EMPTY_TASK_STEP_DRAFT,
   getTaskStepDraft,
   getTaskStepDraftVersion,
-  resolveFocusNeedDocumentId,
   resolveTaskComposerStepId,
   resolveTaskStepSendMode,
   resolveTaskWorkbenchLayout,
@@ -96,19 +95,12 @@ import { sendErrorMessage, sendOnce } from '@renderer/lib/send-once'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { layoutStorage } from '@renderer/lib/storage'
 import { cn } from '@renderer/lib/utils'
-import { useArtifactsStore } from '@renderer/stores/artifacts'
 import { loadReference } from '@renderer/stores/git'
 import { isAway, useOtherHost } from '@renderer/stores/hosts'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { retryTaskLists, useTaskAbsence } from '@renderer/stores/task-absence'
 import { useTasksStore } from '@renderer/stores/tasks'
-import {
-  openArtifact,
-  openArtifactTab,
-  openNewSession,
-  setTaskFlow,
-  taskPanel,
-} from '@renderer/stores/view'
+import { openNewSession, setTaskFlow } from '@renderer/stores/view'
 import { useWorkflowsStore, workflowsKey } from '@renderer/stores/workflows'
 import { DeliverableRows } from './deliverables'
 import { KeptWorktreesCard } from './kept-worktrees'
@@ -244,15 +236,6 @@ export default function TaskPage({ taskId, flow }: { taskId: string; flow: boole
       writeInspectorOpen(true)
     }
     setUserTab('step')
-    const docId = resolveFocusNeedDocumentId(view, firstNeed, useArtifactsStore.getState().hidden)
-    if (docId) {
-      const hasSidePanel = Boolean(task && (task.worktreePath ?? task.projectPath))
-      if (hasSidePanel) {
-        openArtifactTab(taskPanel(view.id), docId, { preview: true })
-      } else {
-        openArtifact(docId)
-      }
-    }
   }
 
   // The timeline opens at its end, as a thread does, where what waits for you is.
@@ -849,7 +832,6 @@ function TopDeliverablesCard({ view }: { view: TaskView }) {
         {deliverables.length > 0 && (
           <DeliverableRows
             deliverables={deliverables}
-            panel={taskPanel(view.id)}
             projectPath={view.worktreePath ?? view.projectPath}
             local={hostId === null}
           />

@@ -21,8 +21,7 @@ export function kettuSkillDirs(root: string, flags: GuideFlags): Map<string, str
 
 /**
  * Writes the skills for `flags` unless they are there, whole and then moved into place so an agent
- * never reads half of them, and removes everything else in `root` but the folders in `keep`, which
- * agents were handed and may still read.
+ * never reads half of them. Only prune generated directories no agent is still using.
  */
 export async function writeKettuSkills(
   root: string,
@@ -31,20 +30,14 @@ export async function writeKettuSkills(
 ): Promise<void> {
   const skills = kettuSkills(flags)
   await mkdir(root, { recursive: true })
-  if (skills.length === 0) {
-    for (const entry of await readdir(root)) {
-      if (!keep.has(entry)) {
-        await rm(path.join(root, entry), { recursive: true, force: true })
-      }
-    }
-    return
-  }
   const name = skillSetName(skills)
-  for (const entry of await readdir(root)) {
-    if (entry !== name && !keep.has(entry)) {
-      await rm(path.join(root, entry), { recursive: true, force: true })
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === name || keep.has(entry.name)) continue
+    if (/^(?:[0-9a-f]{12}|\.partial-[0-9a-f-]{36})$/.test(entry.name)) {
+      await rm(path.join(root, entry.name), { recursive: true, force: true })
     }
   }
+  if (skills.length === 0) return
   if (await exists(path.join(root, name))) return
   const partial = path.join(root, `${PARTIAL}${randomUUID()}`)
   try {

@@ -22,7 +22,11 @@ import {
   DEFAULT_IDLE_COMPACT_MIN_PERCENT,
   type IdleSessionsSettings,
 } from './idle-release'
-import type { KettuBuiltinGroup } from './kettu-builtin'
+import {
+  LITE_DEFAULT_GROUPS_OFF,
+  LITE_DEFAULT_TOOLS_OFF,
+  type KettuBuiltinGroup,
+} from './kettu-builtin'
 import type { ToolLoopAbortCap } from './tool-loop-guard'
 import type { LanguageSetting, Locale } from './locale'
 import type { MarketServer, MarketSkill } from './marketplace'
@@ -572,7 +576,7 @@ export interface SettingsFile {
   startedSessions: StartedSessionLimits
   // Host-wide Bot concurrency cap and agent handoff toggle.
   bots: BotGlobalSettings
-  // source: where updates come from; GitHub only never reaches Kettu's download service.
+  // source: where independent components download from. Lite app releases are pinned separately.
   // channel: machine-local release channel; excluded from cross-device config sync.
   updates: {
     automatic: 'download' | 'restart' | 'notify' | 'off'
@@ -1470,7 +1474,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     minimizeOnClose: false,
     trayIcon: true,
     sessionTitles: true,
-    promptSuggestions: true,
+    promptSuggestions: false,
     continueAfterLimit: true,
     autoResumeAfterUpdate: true,
     autoSwitchAccountOnLimit: false,
@@ -1482,7 +1486,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     strictPermissions: false,
     toolLoopAbortCap: null,
     documentProjectFiles: false,
-    replyCards: 'auto',
+    replyCards: 'ask',
     lightModel: { mode: 'small' },
     localizeUpstreamTitles: true,
     sessionTitleConstraints: '',
@@ -1594,7 +1598,14 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     newSessionWorkspace: DEFAULT_NEW_SESSION_WORKSPACE,
     autoFixMaxFailures: AUTOFIX_MAX_FAILURES,
   },
-  mcp: { kettu: { off: [], external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS } } },
+  mcp: {
+    kettu: {
+      off: [],
+      external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS },
+      disabledGroups: [...LITE_DEFAULT_GROUPS_OFF],
+      disabledTools: [...LITE_DEFAULT_TOOLS_OFF],
+    },
+  },
   cli: { agents: { ...DEFAULT_CLI_SETTINGS.agents } },
   marketplace: { mcp: [], skills: [] },
   startModes: {},
