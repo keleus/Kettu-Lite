@@ -26,7 +26,7 @@ for (const folder of readdirSync('artifacts', { withFileTypes: true })) {
   if (!folder.isDirectory() || !folder.name.startsWith('release-')) continue
   const dir = join('artifacts', folder.name)
   for (const file of readdirSync(dir, { withFileTypes: true })) {
-    // Merged feeds in release-metadata replace the builders' platform-specific files.
+    // Only release-metadata contains the final signed feed and release notes.
     if (file.isFile() && (folder.name === metadata || !files.has(file.name))) {
       files.set(file.name, join(dir, file.name))
     }
@@ -67,6 +67,17 @@ if (
   !/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(build.version)
 ) {
   throw new Error('The signed files do not belong to this run')
+}
+const expected = [
+  checksums,
+  signature,
+  'build-info.json',
+  'latest-mac.yml',
+  'latest-mac.yml.sig',
+  `Kettu-${build.version}-arm64.dmg`,
+]
+if (copied.size !== expected.length || expected.some((name) => !copied.has(name))) {
+  throw new Error('Expected only the Apple Silicon DMG and its signed release metadata')
 }
 for (const name of [checksums, signature]) copyFileSync(join(source, name), join('release', name))
 console.log(`Verified ${copied.size} files for Kettu Lite ${build.version} at ${commit}`)

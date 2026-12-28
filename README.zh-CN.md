@@ -23,9 +23,9 @@ pnpm dev
 
 Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEASES_URL` 指定私有 HTTP 或 HTTPS 镜像，下载时只允许同源跳转。Lite 会忽略继承的 GitHub 和 Kettu 下载服务地址。离线安装可用 `install.sh --local-archive`，同时提供已验签的 `KETTU_CHECKSUMS`。
 
-向 `main` 推送代码会自动运行 [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml)，签名包在 CI 中保留 14 天，不会自动发布。需要指定版本时，在 `main` 上手动运行 Package Lite，内测用 `X.Y.Z-beta.N`，正式版用 `X.Y.Z`。把成功的运行 ID 填入 [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml)，工作流会核对签名、提交和校验值，默认先创建草稿。
+目前只打包 macOS Apple Silicon（ARM64）的 DMG。其他平台、独立 Daemon、Web 客户端和协议桥暂不提供下载。向 `main` 推送代码会自动运行 [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml)，签名包在 CI 中保留 14 天，不会自动发布。需要指定版本时，在 `main` 上手动运行 Package Lite，内测用 `X.Y.Z-beta.N`，正式版用 `X.Y.Z`。把成功的运行 ID 填入 [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml)，工作流会核对签名、提交和校验值，默认先创建草稿。
 
-只有 `main` 分支可以使用 `lite-signing` 环境中的 Ed25519 发布密钥和固定的 macOS 签名证书。客户端会验证更新清单的签名。macOS 应用使用自签证书，未经 Apple 公证，通过 DMG 更新。Windows 安装包没有 Authenticode 签名。安装前可核对发布页的 `SHA256SUMS` 及其签名。
+只有 `main` 分支可以使用 `lite-signing` 环境中的 Ed25519 发布密钥和固定的 macOS 签名证书。客户端会验证更新清单的签名。macOS 应用使用自签证书，未经 Apple 公证，通过 DMG 更新。安装前可核对发布页的 `SHA256SUMS` 及其签名。
 
 ## 默认行为
 

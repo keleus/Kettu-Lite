@@ -60,27 +60,11 @@ jobs:
           echo "Kettu Lite $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   build:
-    name: ${{ matrix.os }}
+    name: Apple Silicon DMG
     needs: version
+    runs-on: macos-latest
     environment: lite-signing
-    timeout-minutes: 70
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: --mac --arm64
-          - os: macos-15-intel
-            target: --mac --x64
-          - os: windows-latest
-            target: --win --x64
-          - os: windows-11-arm
-            target: --win --arm64
-          - os: ubuntu-24.04
-            target: --linux --x64
-          - os: ubuntu-24.04-arm
-            target: --linux --arm64
-    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -91,7 +75,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Set the version for the app, daemon and update manifests
+      - name: Set the version before compiling the app
         shell: bash
         run: npm pkg set "version=$VERSION"
         env:
@@ -102,137 +86,29 @@ jobs:
         run: node tools/install/remote-desktop.mjs
       - run: pnpm build:only
         env:
-          MAIN_VITE_UPDATE_MODE: ${{ runner.os == 'macOS' && 'link' || 'install' }}
+          MAIN_VITE_UPDATE_MODE: link
           NODE_OPTIONS: --max-old-space-size=8192
-      # The hosted web client and the one a self-hosted relay serves are the same on every runner,
-      # so one of them builds both; the relay downloads its own and checks it against this list.
-      - name: Package the web clients
-        if: matrix.target == '--linux --x64'
-        run: |
-          pnpm build:web:hosted
-          tar -czf kettu-web.tar.gz -C out/web-hosted .
-          pnpm build:web:relay
-          tar -czf kettu-web-relay.tar.gz -C out/web-relay .
-          sha256sum kettu-web.tar.gz kettu-web-relay.tar.gz > kettu-web-sha256sums.txt
-      # The Icon Composer app icon compiles only with Xcode 26's actool or later, which the macOS 15
-      # image has but does not select.
       - name: Select Xcode 26 or later
-        if: runner.os == 'macOS'
         run: |
           if [ "$(xcodebuild -version | head -1 | cut -d' ' -f2 | cut -d. -f1)" -lt 26 ]; then
             sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           fi
           xcodebuild -version
-      # scrcpy's server for Android, checked by its SHA-256, the MCP bridge on every runner with the
-      # runner's Rust, and on macOS the iOS helpers and the notch island's, built from native/ with
-      # its Xcode; the package ships them as the helpers resource.
-      - name: Show the Rust toolchain
-        shell: bash
-        run: cargo --version || echo "::warning::No Rust on this runner; it ships without the MCP bridge"
-      - name: Fetch and build the device helpers
-        run: node tools/install/device-helpers.mjs
-      # Rebuild node-pty inside an AlmaLinux 8 (glibc 2.28) container so both the Linux daemon
-      # package (whose install script requires glibc >= 2.28) and the AppImage run on Ubuntu
-      # 20.04/22.04, WSL2, Debian 10/11 and RHEL 8+, not only the Ubuntu 24.04 runner's glibc 2.39.
-      - name: Build glibc 2.28 node-pty for Linux
-        if: runner.os == 'Linux'
-        run: node tools/daemon/build-pty-linux.mjs --node-out "$RUNNER_TEMP/daemon-node"
-      # After the helpers, which the daemon's package carries beside it.
-      # It has no Intel macOS package; the Intel build ships the desktop app only.
-      - name: Package the daemon
-        if: runner.os != 'Windows' && matrix.target != '--mac --x64'
-        shell: bash
+      - name: Build and verify the bundled helpers
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            node tools/daemon/package.mjs --out daemon-package --node "$RUNNER_TEMP/daemon-node"
-          else
-            node tools/daemon/package.mjs --out daemon-package
-          fi
-      - name: Package Linux or Windows
-        if: runner.os != 'macOS'
-        run: pnpm exec electron-builder ${{ matrix.target }} --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          node tools/install/device-helpers.mjs
+          test -x out/helpers/kettu-mcp-bridge
       - name: Package and verify the fixed macOS signature
-        if: runner.os == 'macOS'
         env:
           KETTU_MAC_CERT_P12: ${{ secrets.KETTU_MAC_CERT_P12 }}
           KETTU_MAC_CERT_PASSWORD: ${{ secrets.KETTU_MAC_CERT_PASSWORD }}
-          ARCH: ${{ matrix.target == '--mac --arm64' && '--arm64' || '--x64' }}
-        run: bash tools/workflow/sign-lite-mac.sh app "$ARCH"
+        run: bash tools/workflow/sign-lite-mac.sh app --arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-${{ matrix.os }}
+          name: release-macos-arm64
           path: |
-            dist/*.dmg
-            dist/*-setup.exe
-            dist/*.AppImage
-            dist/latest*.yml
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 14
-          compression-level: 0
-      # An artifact of its own, so the installers' keeps dist/ as its root.
-      - if: runner.os != 'Windows' && matrix.target != '--mac --x64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-daemon-${{ matrix.os }}
-          path: daemon-package/kettu-daemon-*
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 14
-          compression-level: 0
-      - if: matrix.target == '--linux --x64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-web
-          path: |
-            kettu-web.tar.gz
-            kettu-web-relay.tar.gz
-            kettu-web-sha256sums.txt
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 14
-          compression-level: 0
-
-  protocol-bridge:
-    name: Protocol bridge
-    needs: version
-    runs-on: macos-latest
-    environment: lite-signing
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: native/bridge/go.mod
-          cache-dependency-path: native/bridge/go.sum
-      - name: Build every target
-        shell: bash
-        run: |
-          version="$(node -p "require('./native/bridge/version.json').version")"
-          for target in darwin/arm64 darwin/x64 linux/arm64 linux/x64 win32/arm64 win32/x64; do
-            os="${target%/*}"
-            arch="${target#*/}"
-            name="kettu-protocol-bridge-$version-$os-$arch"
-            if [ "$os" = win32 ]; then name="$name.exe"; fi
-            node native/bridge/build.mjs protocol-bridge --os "$os" --arch "$arch" --name "$name"
-          done
-          ls -l protocol-bridge
-      - name: Sign and verify both macOS builds
-        env:
-          KETTU_MAC_CERT_P12: ${{ secrets.KETTU_MAC_CERT_P12 }}
-          KETTU_MAC_CERT_PASSWORD: ${{ secrets.KETTU_MAC_CERT_PASSWORD }}
-        run: bash tools/workflow/sign-lite-mac.sh bridge
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-protocol-bridge
-          path: protocol-bridge/kettu-protocol-bridge-*
+            dist/*-arm64.dmg
+            dist/latest-mac.yml
           if-no-files-found: error
           overwrite: true
           retention-days: 14
@@ -240,7 +116,7 @@ jobs:
 
   sign:
     name: Verify and sign Lite release files
-    needs: [checks, version, build, protocol-bridge]
+    needs: [checks, version, build]
     runs-on: ubuntu-24.04
     environment: lite-signing
     timeout-minutes: 20
@@ -255,54 +131,23 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: artifacts
-          pattern: release-*
-      - name: Assemble the release and check every package against its feed
+          name: release-macos-arm64
+          path: release
+      - name: Verify the disk image and its update feed
         env:
           NOTES: ${{ inputs.notes }}
-        shell: bash
         run: |
-          mkdir release
-          cp artifacts/*/*.dmg artifacts/*/*-setup.exe artifacts/*/*.AppImage release/
-          # The daemon's packages, with one list of their checksums for the install script.
-          cp artifacts/*/kettu-daemon-*.tar.gz tools/daemon/install.sh release/
-          cat artifacts/*/kettu-daemon-*.tar.gz.sha256 > release/kettu-daemon-sha256sums.txt
-          packages="$(wc -l < release/kettu-daemon-sha256sums.txt)"
-          if [ "$packages" -ne 3 ]; then
-            echo "The checksums list $packages daemon packages, expected 3" >&2
-            exit 1
+          if [ -n "$NOTES" ]; then
+            yq -i '.releaseNotes = strenv(NOTES)' release/latest-mac.yml
           fi
-          # The web clients, the hosted one and the relays', with their checksums.
-          cp artifacts/release-web/kettu-web.tar.gz artifacts/release-web/kettu-web-relay.tar.gz \
-            artifacts/release-web/kettu-web-sha256sums.txt release/
-          # The protocol bridge's build for every target, which the app downloads on demand.
-          find artifacts/release-protocol-bridge -name 'kettu-protocol-bridge-*' \
-            ! -name '*.meta.json' -exec cp {} release/ \;
-          bridges="$(find release -name 'kettu-protocol-bridge-*' | wc -l)"
-          if [ "$bridges" -ne 6 ]; then
-            echo "The release has $bridges protocol bridge builds, expected 6" >&2
-            exit 1
-          fi
-          (cd release && sha256sum -c kettu-daemon-sha256sums.txt && sha256sum -c kettu-web-sha256sums.txt)
-          for feed in latest.yml:2 latest-mac.yml:2 latest-linux.yml:1 latest-linux-arm64.yml:1; do
-            name="${feed%:*}"
-            yq eval-all '. as $item ireduce ({}; . *+ $item)' artifacts/*/"$name" > "release/$name"
-            if [ -n "$NOTES" ]; then
-              yq -i '.releaseNotes = strenv(NOTES)' "release/$name"
-            fi
-            yq -o=json '.' "release/$name" |
-              node tools/workflow/verify-lite-feed.mjs "$name" "${feed#*:}" "$VERSION"
-          done
+          yq -o=json '.' release/latest-mac.yml | node tools/workflow/verify-lite-feed.mjs "$VERSION"
           jq -n --arg version "$VERSION" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
             '{version: $version, sha: $sha, run: $run}' > release/build-info.json
-      - name: Sign manifests, daemon installer and release checksums
+      - name: Sign the update feed and checksums
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          node tools/workflow/sign-update-files.mjs release/latest*.yml \
-            release/install.sh release/kettu-daemon-sha256sums.txt
-          node tools/workflow/build-native-plugins-manifest.mjs --version "$VERSION" \
-            --bridge-dir artifacts/release-protocol-bridge --out release/native-plugins-manifest.json
+          node tools/workflow/sign-update-files.mjs release/latest-mac.yml
           (cd release && sha256sum * > ../SHA256SUMS)
           mv SHA256SUMS release/
           node tools/workflow/sign-update-files.mjs release/SHA256SUMS
@@ -310,11 +155,10 @@ jobs:
         with:
           name: release-metadata
           path: |
-            release/*.yml
-            release/*.sig
-            release/*.txt
-            release/install.sh
-            release/*.json
+            release/latest-mac.yml
+            release/latest-mac.yml.sig
+            release/build-info.json
+            release/SHA256SUMS.sig
             release/SHA256SUMS
           if-no-files-found: error
           overwrite: true

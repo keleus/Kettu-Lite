@@ -23,9 +23,9 @@ The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/re
 
 The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 
-Pushes to `main` that change code run [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml) and keep the signed build for 14 days. A push creates no release. To release a specific version, run Package Lite on `main` with `X.Y.Z-beta.N` for a pre-release or `X.Y.Z` for a stable release. Give [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml) the successful run ID. It checks the signature, commit and checksums and creates a draft by default.
+Packaging currently targets only the macOS Apple Silicon DMG. Other platforms and the separate daemon, web client and protocol bridge have no downloads in this release. Pushes to `main` that change code run [Package Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/release.yml) and keep the signed build for 14 days. A push creates no release. To release a specific version, run Package Lite on `main` with `X.Y.Z-beta.N` for a pre-release or `X.Y.Z` for a stable release. Give [Publish Lite](https://github.com/keleus/Kettu-Lite/actions/workflows/publish.yml) the successful run ID. It checks the signature, commit and checksums and creates a draft by default.
 
-The `lite-signing` environment on `main` holds the Ed25519 release key and fixed macOS signing identity. The app verifies signed update manifests. The macOS app is self-signed and has no Apple notarization, so updates use a DMG. Windows installers have no Authenticode signature. Check the release's signed `SHA256SUMS` before installing.
+The `lite-signing` environment on `main` holds the Ed25519 release key and fixed macOS signing identity. The app verifies signed update manifests. The macOS app is self-signed and has no Apple notarization, so updates use a DMG. Check the release's signed `SHA256SUMS` before installing.
 
 ## Defaults
 
