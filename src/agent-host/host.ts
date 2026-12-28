@@ -4880,6 +4880,9 @@ export class AgentHost {
         agentProviders: () => host.agentProvidersStore.load(),
         agentInbox: () => host.agentInbox.load(),
       })
+    host.projects.restoreLastAgents(host.sessions.allRecords(), (id) =>
+      host.sessions.isOwnSession(id),
+    )
     host.sessionsLoaded = true
     const { userDataPath, platform } = options
     await startup.run(
@@ -10403,8 +10406,14 @@ export class AgentHost {
           device ? { ...withHome, device: fromDevice(device) } : withHome,
           portId,
         )
-        // A backup account may have taken it over from one at its limit.
-        if (own && summary.agentId !== params.agentId) this.noteAgentUsed(summary.agentId)
+        if (own) {
+          // A backup account may have taken it over from one at its limit.
+          if (summary.agentId !== params.agentId) this.noteAgentUsed(summary.agentId)
+          // Creation registers new projects and resolves the owner of a shared folder.
+          if (!summary.scratch) {
+            this.projects.noteAgentUsed(summary.projectPath, summary.agentId, summary.projectOwner)
+          }
+        }
         return summary
       },
       'sessions.prepare': (params, { portId }) => sessions.prepare(params, portId),
@@ -10653,7 +10662,11 @@ export class AgentHost {
         const send = () => sessions.switchAgent(params, portId, fromDevice(device))
         const run = () => this.userSends.run(params.sessionId, send)
         await sessions.sends.onceVoid(params.sessionId, requestId, run)
-        if (sessions.isOwnSession(params.sessionId)) this.noteAgentUsed(params.agentId)
+        if (sessions.isOwnSession(params.sessionId)) {
+          this.noteAgentUsed(params.agentId)
+          const project = sessions.projectOf(params.sessionId)
+          if (project) this.projects.noteAgentUsed(project.path, params.agentId)
+        }
       },
       'sessions.delegateAgents': ({ sessionId }) =>
         sessions.delegateAgents(sessionId, this.agents.statuses(), (agentId, callerId) =>

@@ -1633,6 +1633,8 @@ export * from './pin-types'
 
 export interface Project {
   path: string
+  /** Last agent used for a personal session in this project, including its extra folders. */
+  lastUsedAgent?: AgentId
   name: string
   /** True when `name` is a user-defined display name rather than the folder basename. */
   customName?: true

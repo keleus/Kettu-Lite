@@ -496,6 +496,7 @@ const ENTRIES = {
     kind: 'choice',
     options: (ctx) => [
       { value: 'last', label: { key: 'general.defaultAgent.lastUsed' } },
+      { value: 'projectLast', label: { key: 'general.defaultAgent.projectLastUsed' } },
       { value: null, label: { key: 'general.defaultAgent.askEachTime' } },
       ...ctx.agents
         .filter((agent) => agent.id !== 'fake-agent')

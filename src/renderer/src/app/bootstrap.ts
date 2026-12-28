@@ -832,7 +832,12 @@ function finishLaunch(): void {
       // New session alone, with the target host's default agent, in the selected project.
       const selectedProject = useViewStore.getState().projectPath
       const targetHost = selectedProject !== null ? hostOfPath(selectedProject) : null
-      resetLayout(selectedProject, readHostDefaultAgent(targetHost, useAgentsStore.getState()))
+      resetLayout(
+        selectedProject,
+        readHostDefaultAgent(targetHost, useAgentsStore.getState(), {
+          projectPath: selectedProject,
+        }),
+      )
     }
   })
 }

@@ -61,7 +61,9 @@ export function addDefaultAgents(
     general.defaultAgent === null &&
     usableAgents(order, byId).length === 0
   ) {
-    if (general.defaultAgentUnset === 'last') patch.general = { lastUsedAgent: harnesses[0]! }
+    if (general.defaultAgentUnset === 'last' || general.defaultAgentUnset === 'projectLast') {
+      patch.general = { lastUsedAgent: harnesses[0]! }
+    }
     // An older host has no last used agent.
     else if (general.defaultAgentUnset === undefined) {
       patch.general = { defaultAgent: harnesses[0]! }

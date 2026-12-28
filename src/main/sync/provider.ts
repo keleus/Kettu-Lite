@@ -128,6 +128,7 @@ export const PORTABLE_SETTINGS_KEYS = [
   'general.language',
   'general.defaultAgent',
   'general.defaultAgentUnset',
+  'general.defaultAgentUnset.choice',
   'general.sendKey',
   'general.runningSend',
   'general.runningSend.choice',

@@ -375,7 +375,12 @@ export function NewSessionView({
   botId?: string | null
 }) {
   const { t } = useTranslation('session')
-  const chosenId = useViewStore((s) => (paneId ? paneAgent(s.layout, paneId) : null))
+  // The pane defers project changes. Reading a newer agent here could apply the old project's
+  // default to a draft whose agent was just cleared for the next project.
+  const pane = usePane()
+  const chosenId = useViewStore((s) =>
+    pane?.view.kind === 'new' ? pane.view.agentId : paneId ? paneAgent(s.layout, paneId) : null,
+  )
   const parent = useSessionsStore((s) => (parentId ? s.byId[parentId] : undefined))
   const effectiveBotId = parent ? null : botId
   const selectedBot = useBotsStore((s) =>
@@ -448,7 +453,7 @@ export function NewSessionView({
     onRejected: () =>
       toast(t('newSession.workflow.attachmentsDisabled'), undefined, { tone: 'warning' }),
   })
-  const cornered = usePane()?.cornered
+  const cornered = pane?.cornered
   const gutter = useScrollbarGutter()
 
   useEffect(() => {
@@ -625,7 +630,7 @@ function DraftComposer({
   const limits = useAgentNewestLimits(hostId, agentId)
   // Resolve the initial agent from the target host's own defaultAgent setting, safely falling back
   // to the host's first startable agent when its default is unavailable (or its sole agent when unset).
-  const hostDefault = useHostDefaultAgent(hostId)
+  const hostDefault = useHostDefaultAgent(hostId, noProject ? undefined : project?.lastUsedAgent)
   const resolvedDefaultAgent = useAgentsStore((s) =>
     resolveHostDefaultAgent(hostId, s, hostDefault),
   )

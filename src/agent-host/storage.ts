@@ -562,6 +562,7 @@ export class JsonFile<T> {
 
 export interface ProjectRecord {
   path: string
+  lastUsedAgent?: AgentId
   drivePath?: string
   name: string
   /** Set when `name` was chosen by the user rather than derived from the folder basename. */
@@ -1382,6 +1383,7 @@ export function parseProjectsFile(data: Record<string, unknown>): ProjectsFile |
       ...(rememberedRepositories.length > 0 ? { rememberedRepositories } : {}),
       addedAt: item.addedAt,
       lastOpenedAt: item.lastOpenedAt,
+      ...(isAgentId(item.lastUsedAgent) ? { lastUsedAgent: item.lastUsedAgent } : {}),
       ...(isTime(item.pinnedAt) ? { pinnedAt: item.pinnedAt } : {}),
       ...(isTime(item.pinnedAt) && item.pinScope === 'sidebar'
         ? { pinScope: 'sidebar' as const }

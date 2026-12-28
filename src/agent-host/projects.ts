@@ -6,7 +6,6 @@ import path from 'node:path'
 import {
   MAX_PINNED_BOT_ORDER,
   MAX_PINNED_PROJECT_ORDER,
-  MAX_SESSION_ORDER,
   PINNED_NO_PROJECT_KEY,
   type HostPinScope,
   type NoProject,
@@ -44,6 +43,7 @@ import {
   DEFAULT_WORKTREE_SETTINGS,
   type ProjectWorktreeSettings,
 } from '@shared/git'
+import type { AgentId } from '@shared/thread'
 import type { Platform } from '@shared/platform'
 import type { LinkFolderAdd } from '@shared/files'
 import { invalidParams, notFound } from './errors'
@@ -79,7 +79,8 @@ import { moveClientPath } from '@shared/client-moves'
 import { KeyedTurns, mergeDuplicateProjects } from './project-duplicates'
 import { folderGone } from './project-move/gone'
 import { newMoves, type ProjectFolderMove } from '@shared/project-move'
-import type { JsonFile, ProjectRecord, ProjectsFile } from './storage'
+import { normalizeBoundedOrder, normalizeOrder, sameOrder } from './project-order'
+import type { JsonFile, ProjectRecord, ProjectsFile, SessionRecord } from './storage'
 
 export const PROJECT_NAME_MAX = 200
 export const MAX_PROJECT_FOLDERS = 50
@@ -393,6 +394,7 @@ export class Projects {
       ...(missingFolders.length > 0 ? { missingFolders } : {}),
       missing: this.missing.get(key) ?? false,
       lastOpenedAt: record.lastOpenedAt,
+      ...(record.lastUsedAgent ? { lastUsedAgent: record.lastUsedAgent } : {}),
       ...(lastActivityAt > 0 ? { lastActivityAt } : {}),
       pinnedAt: record.pinnedAt ?? null,
       ...(record.pinnedAt !== undefined && record.pinScope === 'sidebar'
@@ -1451,6 +1453,28 @@ export class Projects {
     return this.toProject(record)
   }
 
+  /** Before project history was stored, only the most recently created personal session is known. */
+  restoreLastAgents(records: Iterable<SessionRecord>, own: (id: string) => boolean): void {
+    if (this.records.every((project) => project.lastUsedAgent)) return
+    const latest = new Map<string, SessionRecord>()
+    for (const record of records) {
+      if (record.scratch || record.side || !own(record.id)) continue
+      const key = this.key(record.projectOwner ?? record.projectPath)
+      if ((latest.get(key)?.createdAt ?? -1) < record.createdAt) latest.set(key, record)
+    }
+    for (const project of this.records) {
+      const last = latest.get(this.key(project.path))
+      if (last && !project.lastUsedAgent) project.lastUsedAgent = last.agentId
+    }
+  }
+
+  noteAgentUsed(folder: string, agentId: AgentId, owner?: string): void {
+    const record = this.projectWithin(owner, folder) ?? this.find(folder)
+    if (!record || record.lastUsedAgent === agentId) return
+    record.lastUsedAgent = agentId
+    this.changed()
+  }
+
   /** How the project names and prepares its sessions' worktrees, with the defaults filled in. */
   worktreeSettings(value: string): ProjectWorktreeSettings {
     const stored = this.find(value)?.worktree ?? {}
@@ -1971,30 +1995,4 @@ function isSpecialPinnedKey(entry: string): boolean {
     REMOTE_HOST_PATH_KEY.test(entry) ||
     PINNED_PROJECT_GROUP_KEY.test(entry)
   )
-}
-
-function normalizeBoundedOrder(order: readonly string[], max: number): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const id of order) {
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    out.push(id)
-    if (out.length >= max) break
-  }
-  return out
-}
-
-function normalizeOrder(order: readonly string[]): string[] {
-  return normalizeBoundedOrder(order, MAX_SESSION_ORDER)
-}
-
-function sameOrder(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
-  const listA = a ?? []
-  const listB = b ?? []
-  if (listA.length !== listB.length) return false
-  for (let i = 0; i < listA.length; i++) {
-    if (listA[i] !== listB[i]) return false
-  }
-  return true
 }

@@ -279,6 +279,7 @@ describe('the last used agent', () => {
   it('starts new sessions while no default agent was ever set, and never replaces a chosen one', async () => {
     await save({ version: 1, general: { defaultAgent: null } })
     const unset = await SettingsStore.load(dir)
+    expect(unset.get().general.defaultAgentUnset).toBe('projectLast')
     expect(startingAgent(unset.get().general)).toBeNull()
     unset.agentUsed('codex~work')
     expect(hostSettings(unset.get(), 'en').defaultAgent).toBe('codex~work')
@@ -305,6 +306,23 @@ describe('the last used agent', () => {
     expect(startingAgent(store.get().general)).toBe('codex')
     expect(() => validateSettingsPatch({ general: { defaultAgentUnset: 'other' } })).toThrow()
     await store.flush()
+    expect((await SettingsStore.load(dir)).get().general.defaultAgentUnset).toBe('last')
+  })
+
+  it('persists the project choice and falls back to the host when the project has no history', async () => {
+    const store = await SettingsStore.load(dir)
+    expect(store.get().general.defaultAgentUnset).toBe('projectLast')
+    store.agentUsed('pi')
+    store.update({ general: defaultAgentPatch('last', store.get().general) })
+    store.update({ general: defaultAgentPatch('projectLast', store.get().general) })
+    await store.flush()
+    const { general } = (await SettingsStore.load(dir)).get()
+    expect(general.defaultAgentUnset).toBe('projectLast')
+    expect(startingAgent(general, 'codex~work')).toBe('codex~work')
+    expect(startingAgent(general)).toBe('pi')
+    expect(startingAgent({ ...general, defaultAgent: 'opencode' }, 'pi')).toBe('opencode')
+    expect(startingAgent({ ...general, defaultAgentUnset: 'ask' }, 'pi')).toBeNull()
+    expect(startingAgent({ ...general, defaultAgentUnset: 'last' }, 'codex')).toBe('pi')
   })
 
   it('is kept by each computer for itself, and an older one goes on asking', () => {

@@ -1,8 +1,10 @@
-import { startingAgent } from '@shared/agent-availability'
+import { defaultAgentChoice, startingAgent } from '@shared/agent-availability'
 import type { AgentId } from '@shared/thread'
 import { agentsOn, usableAgents, type AgentsStore } from '@renderer/stores/agents'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import { cachedHostSettingsStateOf } from '@renderer/stores/host-scope'
+import { cachedHostSettingsStateOf } from '@renderer/stores/host-settings-cache'
+import { newSessionProject } from '@renderer/features/split/new-session-project'
+import { useProjectsStore } from '@renderer/stores/projects'
 import { canStart, menuAgents } from './start-options'
 
 export interface HostDefaultAgentSetting {
@@ -72,9 +74,18 @@ export function resolveHostDefaultAgent(
 export function readHostDefaultAgent(
   hostId: string | null,
   agentsState: Pick<AgentsStore, 'loaded' | 'order' | 'byId' | 'hosts'>,
+  target?: { projectPath: string | null; projectOwner?: string },
 ): AgentId | null {
   const { settings, loaded } = cachedHostSettingsStateOf(hostId)
-  const defaultAgent = startingAgent(settings.general)
+  const project =
+    target && defaultAgentChoice(settings.general) === 'projectLast'
+      ? newSessionProject(
+          { kind: 'new', agentId: null, hostId, noProject: false, ...target },
+          null,
+          useProjectsStore.getState().projects,
+        )
+      : null
+  const defaultAgent = startingAgent(settings.general, project?.lastUsedAgent)
   return resolveHostDefaultAgent(hostId, agentsState, {
     defaultAgent,
     chosen: settings.general.defaultAgent !== null,

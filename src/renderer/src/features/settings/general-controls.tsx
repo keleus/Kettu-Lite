@@ -87,7 +87,10 @@ export function DefaultAgent({ text }: { text: ReactNode }) {
   const options = [
     // An older host keeps no last used agent.
     ...(settings.general.defaultAgentUnset !== undefined
-      ? [{ value: 'last', label: t('general.defaultAgent.lastUsed') }]
+      ? [
+          { value: 'last', label: t('general.defaultAgent.lastUsed') },
+          { value: 'projectLast', label: t('general.defaultAgent.projectLastUsed') },
+        ]
       : []),
     { value: 'ask', label: t('general.defaultAgent.askEachTime') },
     ...state.options.map((agent) => ({

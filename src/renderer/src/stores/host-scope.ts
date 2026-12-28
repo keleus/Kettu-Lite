@@ -75,6 +75,7 @@ import { marketPublishedChanged } from './market-published'
 import { createMcpStore, useMcpStore, type McpStoreHook } from './mcp'
 import { useRemoteStore, type RemoteStore } from './remote'
 import { startingAgent } from '@shared/agent-availability'
+import { scopes } from './host-settings-cache'
 import { useSettingsStore, type SettingsStore } from './settings'
 import { createSharing, localSharing, type Sharing } from './sharing'
 import { receiveSshForwards, receiveSshLeases, receiveSshVault } from './ssh-vault'
@@ -258,7 +259,7 @@ interface HostThemesState {
   loaded: boolean
 }
 
-interface OtherScope {
+export interface OtherScope {
   scope: HostScope
   part: UseBoundStore<StoreApi<{ part: HostSettingsPart | null }>>
   remote: UseBoundStore<StoreApi<RemoteStore>>
@@ -275,7 +276,7 @@ interface OtherScope {
   adminListeners: Set<(event: HostAdminEvent) => void>
 }
 
-const scopes = new Map<string, OtherScope>()
+export { cachedHostSettingsStateOf } from './host-settings-cache'
 
 /** The scope of another host if already initialized, without triggering remote loads during render. */
 export function cachedHostScopeOf(hostId: string): HostScope | null {
@@ -505,26 +506,11 @@ export function useHostCloudOff(hostId: string | null): boolean {
   return scope.useSettingsStore((s) => !s.settings.cloud.enabled)
 }
 
-/**
- * Reads a host's currently cached settings without creating a new remote scope on demand.
- * Returns `loaded: false` when a remote host's scope has not been initialized yet.
- */
-export function cachedHostSettingsStateOf(hostId: string | null): {
-  settings: SettingsFile
-  loaded: boolean
-} {
-  if (hostId === null) {
-    const state = LOCAL_SCOPE.useSettingsStore.getState()
-    return { settings: state.settings, loaded: state.loaded }
-  }
-  const other = scopes.get(hostId)
-  if (!other) return { settings: DEFAULT_SETTINGS, loaded: false }
-  const state = other.scope.useSettingsStore.getState()
-  return { settings: state.settings, loaded: state.loaded }
-}
-
 /** Reactive read of the agent a target host's settings start new sessions with, and whether it is off. */
-export function useHostDefaultAgent(hostId: string | null): {
+export function useHostDefaultAgent(
+  hostId: string | null,
+  projectLastUsed?: AgentId,
+): {
   defaultAgent: AgentId | null
   chosen: boolean
   loaded: boolean
@@ -533,7 +519,7 @@ export function useHostDefaultAgent(hostId: string | null): {
   const scope = hostId === null ? LOCAL_SCOPE : hostScope(hostId)
   return scope.useSettingsStore(
     useShallow((s) => {
-      const defaultAgent = startingAgent(s.settings.general)
+      const defaultAgent = startingAgent(s.settings.general, projectLastUsed)
       return {
         defaultAgent,
         chosen: s.settings.general.defaultAgent !== null,

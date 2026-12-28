@@ -192,7 +192,7 @@ import {
   isSplit,
   paneWithSession,
 } from '@renderer/features/split/layout'
-import { newSessionPaneDraft } from '@renderer/features/split/new-session-project'
+import { keptProjectOwner, newSessionPaneDraft } from '@renderer/features/split/new-session-project'
 import {
   addPendingSession,
   clonePendingWorktree,
@@ -408,7 +408,9 @@ function newSessionStart(
           )?.path ?? null
         return [
           firstProject,
-          readHostDefaultAgent(defaultHost, useAgentsStore.getState()),
+          readHostDefaultAgent(defaultHost, useAgentsStore.getState(), {
+            projectPath: firstProject,
+          }),
           false,
           firstProject === null ? defaultHost : undefined,
         ]
@@ -417,7 +419,17 @@ function newSessionStart(
   }
   return [
     projectPath,
-    readHostDefaultAgent(targetHost, useAgentsStore.getState()),
+    readHostDefaultAgent(
+      targetHost,
+      useAgentsStore.getState(),
+      nextNoProject
+        ? undefined
+        : {
+            projectPath: effectiveProject,
+            projectOwner:
+              projectPath === null ? keptProjectOwner(draft, main, effectiveProject) : undefined,
+          },
+    ),
     noProject || inScratch,
     resolvedHost,
   ]

@@ -332,7 +332,7 @@ export function normalizeEffortStyle(value: unknown): EffortStyle | null {
   return isEffortStyle(value) ? value : null
 }
 
-export const DEFAULT_AGENT_UNSET = ['last', 'ask'] as const
+export const DEFAULT_AGENT_UNSET = ['last', 'projectLast', 'ask'] as const
 export type DefaultAgentUnset = (typeof DEFAULT_AGENT_UNSET)[number]
 
 export interface SettingsFile {
@@ -353,8 +353,8 @@ export interface SettingsFile {
     language: LanguageSetting
     defaultAgent: AgentId | null // the agent chosen for new sessions; null: see defaultAgentUnset
     /**
-     * What New session starts with while no default agent is chosen: the agent the user last used on
-     * this computer, or none, so they pick one each time. Absent from older hosts, which ask.
+     * With no fixed default, use the last agent on this host or in this project, or ask each time.
+     * Older hosts without this field ask each time.
      */
     defaultAgentUnset?: DefaultAgentUnset
     /**
@@ -1466,7 +1466,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
   general: {
     language: 'system',
     defaultAgent: null,
-    defaultAgentUnset: 'last',
+    defaultAgentUnset: 'projectLast',
     lastUsedAgent: null,
     sendKey: 'enter',
     runningSend: 'queue',

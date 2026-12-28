@@ -1700,6 +1700,43 @@ describe('the host files', () => {
     expect(store.file).toBe(path.join(dir, 'state', 'projects.json'))
   })
 
+  it('keeps the last agent with its owning project across reloads', async () => {
+    const project = { path: '/one', name: 'one', addedAt: 1, lastOpenedAt: 2, folders: ['/shared'] }
+    const file = projectsFile(dir, log)
+    file.save({ version: 1, projects: [project, { ...project, path: '/two' }] })
+    await file.flush()
+    const load = async () => {
+      const projects = new Projects({
+        file: projectsFile(dir, log),
+        platform: 'linux',
+        isDirectory: async () => false,
+      })
+      await projects.load()
+      return projects
+    }
+    const first = await load()
+    const history = [
+      { ...session, projectPath: '/shared', projectOwner: '/two', createdAt: 2 },
+      { ...session, projectPath: '/two', agentId: 'pi' as const, createdAt: 1 },
+      { ...session, projectPath: '/one', id: 'child', parentId: 's1' },
+    ]
+    first.restoreLastAgents(history, (id) => id !== 'child')
+    expect(first.findPrimary('/one')?.lastUsedAgent).toBeUndefined()
+    expect(first.findPrimary('/two')?.lastUsedAgent).toBe('claude-code')
+    first.noteAgentUsed('/one', 'pi')
+    first.noteAgentUsed('/shared', 'codex~work', '/two')
+    await first.flush()
+    const second = await load()
+    second.restoreLastAgents(history, () => true)
+    const restored = second.list()
+    expect(restored.find((p) => p.path === '/one')?.lastUsedAgent).toBe('pi')
+    expect(restored.find((p) => p.path === '/two')?.lastUsedAgent).toBe('codex~work')
+    expect(parseProjectsFile({ projects: [{ ...project, lastUsedAgent: 'bad id' }] })).toEqual({
+      version: 1,
+      projects: [project],
+    })
+  })
+
   it('keeps project pins across loads and ignores invalid stored pin times', async () => {
     const project = { path: '/repo', name: 'repo', addedAt: 1, lastOpenedAt: 2 }
     const file = projectsFile(dir, log)

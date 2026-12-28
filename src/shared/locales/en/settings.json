@@ -72,6 +72,7 @@
       "name": "Default agent",
       "description": "Which agent New session starts with.",
       "lastUsed": "Last used",
+      "projectLastUsed": "Last used in project",
       "askEachTime": "Ask each time",
       "disabledFallback": "Default agent is turned off. New sessions currently use {{fallback}}, and it will restore automatically once turned back on.",
       "disabledNoFallback": "Default agent is turned off and no other agent is available. It will restore automatically once turned back on."

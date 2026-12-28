@@ -244,7 +244,16 @@ describe('sync provider whitelist & sanitization', () => {
       extractPortableSettings({
         general: { defaultAgent: null, defaultAgentUnset: 'last', lastUsedAgent: 'codex' },
       }),
-    ).toEqual({ 'general.defaultAgent': null, 'general.defaultAgentUnset': 'last' })
+    ).toEqual({
+      'general.defaultAgent': null,
+      'general.defaultAgentUnset': 'last',
+      'general.defaultAgentUnset.choice': 'last',
+    })
+    expect(
+      extractPortableSettings({
+        general: { defaultAgent: null, defaultAgentUnset: 'projectLast', lastUsedAgent: 'pi' },
+      }),
+    ).toEqual({ 'general.defaultAgent': null, 'general.defaultAgentUnset.choice': 'projectLast' })
     expect(portable['general.lightModel']).toBeUndefined()
     expect(portable['general.openAtLogin']).toBeUndefined()
     expect(portable['general.agentPasswords']).toBeUndefined()

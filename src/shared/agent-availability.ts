@@ -158,8 +158,13 @@ type DefaultAgentSettings = Pick<
  * The agent new sessions start with on the computer these settings are of, before checking that it
  * can start there: the chosen one, else the last used one unless the user wants to be asked.
  */
-export function startingAgent(general: DefaultAgentSettings): AgentId | null {
+export function startingAgent(
+  general: DefaultAgentSettings,
+  projectLastUsed?: AgentId,
+): AgentId | null {
   if (general.defaultAgent !== null) return general.defaultAgent
+  if (general.defaultAgentUnset === 'projectLast')
+    return projectLastUsed ?? general.lastUsedAgent ?? null
   return general.defaultAgentUnset === 'last' ? (general.lastUsedAgent ?? null) : null
 }
 
@@ -173,7 +178,8 @@ export function defaultAgentPatch(
   choice: AgentId | DefaultAgentUnset,
   general: DefaultAgentSettings,
 ): Partial<DefaultAgentSettings> {
-  if (choice !== 'last' && choice !== 'ask') return { defaultAgent: choice }
+  if (choice !== 'last' && choice !== 'projectLast' && choice !== 'ask')
+    return { defaultAgent: choice }
   return {
     defaultAgent: null,
     ...(general.defaultAgentUnset !== undefined ? { defaultAgentUnset: choice } : {}),

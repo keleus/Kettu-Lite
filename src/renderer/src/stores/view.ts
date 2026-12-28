@@ -121,6 +121,7 @@ import { readJson, writeRaw } from '@renderer/lib/storage'
 import { dropFormDrafts, newBotDraftKey } from '@renderer/stores/form-drafts'
 import { detachPendingPane, reconcilePendingPanes } from '@renderer/stores/pending-sessions'
 import { useSettingsStore } from '@renderer/stores/settings-store'
+import { cachedHostSettingsStateOf } from '@renderer/stores/host-settings-cache'
 import {
   botOfPanel,
   botPanel,
@@ -3689,19 +3690,13 @@ function newSessionView(
     : nextProjectPath !== null
       ? hostOfPath(nextProjectPath)
       : (hostId ?? null)
-  const resolvedAgent = resolveNewSessionDraftAgent({
-    draft,
-    draftHost,
-    nextHost,
-    defaultAgentId: agentId,
-  })
   const keepTarget = projectPath === null && !noProject && requestedHostId === undefined
   const botId = target.botId ?? (keepTarget ? draft?.botId : undefined)
   const scratchFolder = target.scratchFolder ?? (keepTarget ? draft?.scratchFolder : undefined)
   const projectOwner = projectPath === null && keptProjectOwner(draft, s.main, nextProjectPath)
-  return {
+  const view: Extract<PaneView, { kind: 'new' }> = {
     kind: 'new',
-    ...resolvedAgent,
+    agentId,
     noProject: kept,
     projectPath: nextProjectPath,
     ...(projectOwner ? { projectOwner } : {}),
@@ -3709,6 +3704,28 @@ function newSessionView(
     ...(kept && scratchFolder ? { scratchFolder } : {}),
     ...(botId ? { botId } : {}),
   }
+  return {
+    ...view,
+    ...resolveNewSessionDraftAgent({
+      draft: draft?.agentChosen && changedAgentProject(draft, view, nextHost) ? null : draft,
+      draftHost,
+      nextHost,
+      defaultAgentId: agentId,
+    }),
+  }
+}
+
+function changedAgentProject(
+  before: Extract<PaneView, { kind: 'new' }>,
+  after: Extract<PaneView, { kind: 'new' }>,
+  hostId: string | null,
+): boolean {
+  const { settings } = cachedHostSettingsStateOf(hostId)
+  if (defaultAgentChoice(settings.general) !== 'projectLast') return false
+  const projects = useProjectsStore.getState().projects
+  const owner = (view: typeof before) =>
+    view.noProject ? null : (newSessionProject(view, null, projects)?.path ?? view.projectPath)
+  return owner(before) !== owner(after)
 }
 
 function chooseNewSession(change: {
@@ -3725,14 +3742,12 @@ function chooseNewSession(change: {
       : pane.view.projectPath !== null
         ? hostOfPath(pane.view.projectPath)
         : (pane.view.hostId ?? null)
-    // Switching hosts resets the chosen agent so the new host's own default agent resolves cleanly.
-    const view: Extract<PaneView, { kind: 'new' }> = {
-      ...pane.view,
-      ...change,
-      ...(change.hostId !== prevHost ? { agentId: null } : {}),
-    }
-    if (change.hostId !== prevHost) delete view.agentChosen
+    const view = { ...pane.view, ...change }
     if (!change.projectOwner) delete view.projectOwner
+    if (change.hostId !== prevHost || changedAgentProject(pane.view, view, change.hostId)) {
+      view.agentId = null
+      delete view.agentChosen
+    }
     delete view.botId
     delete view.scratchFolder
     const focused = pane.id === s.layout.focus

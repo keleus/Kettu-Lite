@@ -1714,7 +1714,11 @@ describe('the last used agent (#8054, #6874)', () => {
       const content = [{ type: 'text' as const, text: 'hello' }]
       const start = { projectPath: host.project, prompt: content }
 
+      const projectAgent = async () =>
+        (await window.request('projects.list', undefined)).find((p) => p.path === host.project)
+          ?.lastUsedAgent
       const own = await window.request('sessions.create', { ...start, agentId: 'pi' })
+      expect(await projectAgent()).toBe('pi')
       expect(used()).toEqual(['pi'])
       await phone.request('sessions.create', { ...start, agentId: 'opencode' })
       expect(used()).toEqual(['pi', 'opencode'])
@@ -1730,6 +1734,7 @@ describe('the last used agent (#8054, #6874)', () => {
         remoteStartedBy: { hostId: 'e'.repeat(32), sessionId: 's-elsewhere' },
       })
       expect(used()).toEqual(['pi', 'opencode'])
+      expect(await projectAgent()).toBe('opencode')
 
       await window.open(own.id)
       await window.open(child.id)
