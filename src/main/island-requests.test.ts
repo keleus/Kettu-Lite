@@ -64,7 +64,7 @@ function pending(tool: Partial<PendingTool>): PendingRequest {
   }
 }
 
-function build(request: PendingRequest, wholeText = false) {
+function build(request: PendingRequest, wholeText = false, lite = false) {
   const host: HostState = {
     key: 'local',
     host: null,
@@ -75,7 +75,7 @@ function build(request: PendingRequest, wholeText = false) {
     tasks: new Map(),
     botNames: new Map(),
   }
-  const { view, requests } = buildView([host], NOW, null, 'used', [], wholeText)
+  const { view, requests } = buildView([host], NOW, null, 'used', [], wholeText, lite)
   const card = view.requests[0]!
   return { card, sent: requests.get(card.key)!, line: view.rows[0]!.line }
 }
@@ -172,6 +172,23 @@ const ALL = ['deny', 'allow_once', 'allow_always']
 const run = (rawInput: string) => card({ rawInput })
 
 describe('a request on the island', () => {
+  it('binds Lite approvals to the whole request even when only a preview fits', () => {
+    const rawInput = 'echo ' + 'a'.repeat(25000)
+    const request = pending({ rawInput })
+    const { card, sent } = build(request, false, true)
+    expect(card.options.map((o) => o.style)).toEqual(ALL)
+    expect(card.shortened).toBe(true)
+    expect(sent.summarize).toBe(permission.requestId)
+    expect(mayStillAnswer(sent, 'p1', request)).toBe(true)
+    expect(mayStillAnswer(sent, 'p2', request)).toBe(true)
+    const changed = pending({ rawInput: rawInput + 'x' })
+    expect(mayStillAnswer(sent, 'p1', changed)).toBe(false)
+    expect(build(changed, false, true).card.key).not.toBe(card.key)
+    expect(
+      build(pending({ rawInput: 'echo a\u202eb' }), false, true).card.options.map((o) => o.style),
+    ).toEqual(['deny'])
+  })
+
   it('keeps its answers where the card shows the whole command', () => {
     expect(run('pnpm test')).toEqual({ title: 'Wants to run', lines: ['pnpm test'], answers: ALL })
     expect(run('cd app\n\nrm -r out\n  ls  -l').lines).toEqual(['cd app', 'rm -r out', '  ls  -l'])

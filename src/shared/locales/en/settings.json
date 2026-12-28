@@ -1140,7 +1140,7 @@
     },
     "island": {
       "name": "Dynamic Island",
-      "description": "Show items needing you in the top Dynamic Island to reply inline, replacing those system notifications.",
+      "description": "Show active and unread sessions at the top of the screen and answer requests inline.",
       "keywords": "notch menu bar",
       "retry": "Try again",
       "manage": "Manage in Marketplace",
@@ -1148,7 +1148,7 @@
       "openAria": "Manage Dynamic Island in Marketplace",
       "installAria": "Open Marketplace to install Dynamic Island",
       "status": {
-        "running": "Running · Replaces system notifications while active",
+        "running": "Shows active and unread sessions. Review requests here with long commands summarized by the lightweight model.",
         "starting": "Starting · System notifications stay active until ready",
         "off": "Off · System notifications are active",
         "notInstalled": "Not installed · Available in Marketplace › Discover › Plugins",

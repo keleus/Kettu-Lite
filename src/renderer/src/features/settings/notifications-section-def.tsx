@@ -149,14 +149,12 @@ export function useNotificationsSection(): SectionDef {
       render: (text) => <NotificationSoundRow text={text} />,
     },
   ]
-  // 灵动岛统一收口为指向 Marketplace 单一家园的克制状态行；哪些系统显示由设置目录决定。
   if (!isWeb) {
     rows.push({
       id: 'island',
       setting: 'notifications.island',
       group: how,
       description: islandDescription,
-      layout: 'custom',
       render: () => <IslandManageRow />,
     })
   }

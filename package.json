@@ -30,7 +30,7 @@
     "build:bridge": "node native/bridge/build.mjs out/native-plugins",
     "preview": "electron-vite preview",
     "build": "pnpm typecheck && pnpm build:only",
-    "build:only": "electron-vite build && vite build -c vite.daemon.config.mts && vite build -c vite.web.config.mts && vite build -c vite.viewers.config.mts",
+    "build:only": "node native/lite-island/build.mjs && electron-vite build && vite build -c vite.daemon.config.mts && vite build -c vite.web.config.mts && vite build -c vite.viewers.config.mts",
     "typecheck": "pnpm typecheck:node && pnpm typecheck:web && pnpm typecheck:tools && pnpm typecheck:shared && pnpm typecheck:plugin-api",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/node.tsbuildinfo",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/web.tsbuildinfo",

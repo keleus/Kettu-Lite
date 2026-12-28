@@ -639,6 +639,15 @@ export function sessionsValidators(
       const o = fields(params)
       return { sessionId: sessionId(o), entryId: string(o, 'entryId', ACP_ID_CHARS) }
     },
+    'sessions.approvalIntent': (params) => {
+      const o = fields(params)
+      return {
+        sessionId: sessionId(o),
+        entryId: string(o, 'entryId', ACP_ID_CHARS),
+        requestId: string(o, 'requestId', ACP_ID_CHARS),
+        language: languageTag(o),
+      }
+    },
     'sessions.requests': session,
     'sessions.outline': session,
     'sessions.modelRequests': (params) => {

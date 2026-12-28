@@ -23,6 +23,7 @@ extraResources:
     to: helpers
     filter:
       - '**/*'
+      - '!kettu-island*'
       - '!kettu-protocol-bridge*'
       - '!kettu-browser-host*'
 # The terminal host loads pty.node and starts spawn-helper from the real file system.

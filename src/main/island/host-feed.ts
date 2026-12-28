@@ -26,6 +26,7 @@ export const ISLAND_HOST_METHODS = [
   'agents.refreshLimits',
   'sessions.list',
   'sessions.requests',
+  'sessions.approvalIntent',
   // For the titles of the tasks whose steps' rows name them, and the tasks that wait.
   'tasks.list',
   // 读取各宿主 Bot 最新名称，确保 Bot 重命名后已有会话标题实时同步。

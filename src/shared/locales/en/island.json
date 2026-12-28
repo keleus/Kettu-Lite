@@ -1,5 +1,11 @@
 {
   "helper": {
+    "intent": "AI intent summary",
+    "noIntent": "Summary unavailable. Review the command before allowing.",
+    "more": "Show command",
+    "less": "Collapse",
+    "partial": "Preview truncated. Open Kettu Lite for the full request.",
+    "pendingIntent": "Summarizing intent…",
     "label": "Dynamic Island",
     "status": {
       "running": "Running",

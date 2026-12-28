@@ -96,6 +96,8 @@ export interface IslandRequest {
    * that allows it gives back as `seen` once the user had all of it on screen.
    */
   whole?: string
+  intent?: string | null
+  shortened?: boolean
   /** Whether `lines` is code, as a command is. */
   code: boolean
   options: { id: string; label: string; style: IslandOptionStyle }[]

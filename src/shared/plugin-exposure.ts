@@ -638,6 +638,7 @@ export const HOST_METHODS_CLOSED = {
     'sessions.discard',
     'sessions.registerImportConfigDir',
     'sessions.open',
+    'sessions.approvalIntent',
     'sessions.translateThought',
     'sessions.watch',
     'sessions.unwatch',

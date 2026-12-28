@@ -93,6 +93,7 @@ jobs:
       - name: Build and verify the bundled helpers
         run: |
           node tools/install/device-helpers.mjs
+          test -x out/helpers/kettu-lite-island
           test -x out/helpers/kettu-mcp-bridge
       - name: Package and verify the fixed macOS signature
         env:

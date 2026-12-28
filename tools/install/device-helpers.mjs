@@ -1,8 +1,7 @@
 // Puts the app's helpers in a folder, `out/helpers` by default: scrcpy's server for Android,
 // downloaded at a pinned version and checked by its SHA-256, the MCP bridge on every system, and
 // on macOS the two iOS helpers, all built from `native/`; beside the folder go macOS's Dock tile
-// plug-in and process addon. Dynamic Island (`sh.kettu.dynamic-island`)
-// lives and releases independently in `KettuAI/plugins`. The release run calls this before
+// plug-in and process addon. The app build adds the Lite island to the same folder before
 // packaging, which ships the folder as the app's `helpers` resource; `pnpm fetch:device-helpers`
 // does the same for development. The protocol bridge is no helper: it is downloaded when a provider
 // needs it, and `pnpm build:bridge` builds one for development.

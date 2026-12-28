@@ -256,6 +256,9 @@ export class IslandBridge {
   private sent: BuiltView = EMPTY_BUILT
   /** Whether the helper running now draws whole texts, as it said in its `ready`. */
   private wholeText = false
+  private lite = false
+  private readonly intents = new Map<string, string | null>()
+  private summarizing = 0
   /** Whether the helper panel is currently expanded; collapsed mode skips expanded-only diffs. */
   private expanded = false
   /** True when expanded-only changes were deferred while collapsed and must flush on open or pop. */
@@ -318,7 +321,12 @@ export class IslandBridge {
    * and a reminder, whose notification can put it off.
    */
   shows(message: HostAttention): boolean {
-    return this.showing() && !('taskId' in message) && !attentionReminder(message)
+    return (
+      !(this.lite && (message.kind === 'plan-limit' || message.kind === 'routine-paused')) &&
+      this.showing() &&
+      !('taskId' in message) &&
+      !attentionReminder(message)
+    )
   }
 
   state(): IslandState {
@@ -480,6 +488,7 @@ export class IslandBridge {
     }
     const { title, body } = attentionText(message)
     if (message.kind === 'plan-limit') {
+      if (this.lite) return
       const { sessionId } = message
       const row = sessionId ? this.rowKeyOf(hostKey, sessionId) : null
       const action: PopAction | null = row
@@ -508,6 +517,7 @@ export class IslandBridge {
       return
     }
     const row = message.kind === 'routine-paused' ? null : this.rowKeyOf(hostKey, message.sessionId)
+    if (this.lite && !row) return
     const fallbackAction =
       row === null && message.kind !== 'routine-paused'
         ? this.popAction({
@@ -537,7 +547,7 @@ export class IslandBridge {
    * island is not running or its switch is off, so a notification may say it instead.
    */
   updatePopped(ready: boolean, words: { title: string; body: string }): boolean {
-    if (this.phase !== 'running' || !this.deps.allowed('update')) return false
+    if (this.lite || this.phase !== 'running' || !this.deps.allowed('update')) return false
     this.send({
       type: 'pop',
       row: null,
@@ -857,6 +867,7 @@ export class IslandBridge {
         return
       }
       this.deps.log.info(`The island ${message.version} is ready`)
+      this.lite = message.features?.includes('liteApprovals') ?? false
       this.wholeText = message.features?.includes(WHOLE_TEXT_FEATURE) ?? false
       this.setPhase('running')
       if (
@@ -1151,6 +1162,8 @@ export class IslandBridge {
     this.popActions.clear()
     this.sent = EMPTY_BUILT
     this.wholeText = false
+    this.lite = false
+    this.intents.clear()
     this.expanded = false
     this.dirtyWhileCollapsed = false
     this.helloAppearance = null
@@ -1272,17 +1285,55 @@ export class IslandBridge {
     }, COALESCE_MS)
   }
 
+  private addIntents(built: BuiltView): void {
+    for (const key of this.intents.keys()) if (!built.requests.has(key)) this.intents.delete(key)
+    for (const card of built.view.requests) {
+      const sent = built.requests.get(card.key)
+      if (!sent?.summarize) continue
+      card.intent = islandT('helper.pendingIntent')
+      const key = card.key
+      const host = this.hosts.get(sent.hostKey)
+      if (!host || sent.hostKey !== LOCAL) {
+        card.intent = ''
+        continue
+      }
+      if (this.intents.has(key)) {
+        card.intent = this.intents.get(key) ?? card.intent
+        continue
+      }
+      if (this.summarizing >= 2) continue
+      this.intents.set(key, null)
+      this.summarizing++
+      void host
+        .request('sessions.approvalIntent', {
+          sessionId: sent.sessionId,
+          entryId: sent.entryId,
+          requestId: sent.summarize,
+          language: this.deps.locale(),
+        })
+        .catch(() => null)
+        .then((text) => {
+          this.summarizing--
+          if (this.intents.has(key)) this.intents.set(key, text ?? '')
+          this.changed()
+        })
+    }
+  }
+
   /** The view now; null when what a host sent could not be read into one. */
   private build(now = this.now()): BuiltView | null {
     try {
-      return buildView(
+      const built = buildView(
         this.hostStates(),
         now,
         this.deps.updateStatus(),
         this.limitView,
         this.lines,
         this.wholeText,
+        this.lite,
       )
+      if (this.lite) this.addIntents(built)
+      return built
     } catch (error) {
       this.deps.log.error(`Could not build the island's view: ${errorText(error)}`)
       return null

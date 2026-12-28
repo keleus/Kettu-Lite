@@ -1138,7 +1138,7 @@
     },
     "island": {
       "name": "灵动岛",
-      "description": "在屏幕顶部灵动岛展示待处理事项并就地回复；开启后替代同类系统通知。",
+      "description": "在屏幕顶部查看进行中和未读会话，直接回答询问和审批请求。",
       "keywords": "刘海 菜单栏 notch",
       "retry": "重试",
       "manage": "在市场中管理",
@@ -1146,7 +1146,7 @@
       "openAria": "在 Marketplace 中管理灵动岛",
       "installAria": "前往 Marketplace 安装灵动岛",
       "status": {
-        "running": "运行中 · 正在替代系统通知",
+        "running": "仅显示进行中和未读会话。长命令由辅助模型总结，可在岛上直接审批。",
         "starting": "正在启动 · 就绪前继续使用系统通知",
         "off": "已关闭 · 当前使用系统通知",
         "notInstalled": "未安装 · 可前往 Marketplace › 发现 › 插件 按需安装",

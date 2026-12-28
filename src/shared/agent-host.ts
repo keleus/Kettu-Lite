@@ -3823,6 +3823,10 @@ export interface HostContract
   // `suggestions`: the workflow suggestions that wait for Start or Do it here, which the count
   // includes, until answered or the session's next turn starts; `workflows.answerSuggestion`
   // answers them, and one a turn passed too. Absent from older hosts.
+  'sessions.approvalIntent': {
+    params: { sessionId: string; entryId: string; requestId: string; language: string }
+    result: string | null
+  }
   'sessions.requests': {
     params: { sessionId: string }
     result: {
@@ -5527,6 +5531,7 @@ export const HOST_METHODS = [
   'sessions.page',
   'sessions.pageWindow',
   'sessions.entry',
+  'sessions.approvalIntent',
   'sessions.requests',
   'sessions.outline',
   'sessions.modelRequests',

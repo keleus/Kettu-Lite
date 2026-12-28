@@ -126,6 +126,8 @@ export interface SentRequest {
   lines: readonly string[]
   /** The `whole` it was sent with; null for a request that was not sent whole. */
   whole: string | null
+  revision?: string
+  summarize?: string
 }
 
 export interface BuiltView {
@@ -337,6 +339,7 @@ export function mayStillAnswer(
 ): boolean {
   const answer = sent.answers.get(optionId)
   if (!answer) return false
+  if (sent.revision) return sent.revision === requestRevision(pending)
   if (pending.kind !== 'tool' || pending.permission.plan) return true
   if (!allows(pending.permission.options, answer)) return true
   if (sent.whole !== null && seen !== sent.whole) return false
@@ -347,6 +350,10 @@ export function mayStillAnswer(
     now.request.lines.length === sent.lines.length &&
     now.request.lines.every((line, i) => line === sent.lines[i])
   )
+}
+
+function requestRevision(pending: PendingRequest): string {
+  return createHash('sha256').update(JSON.stringify(pending)).digest('hex').slice(0, 32)
 }
 
 interface BuiltRequest {
@@ -365,8 +372,9 @@ function buildRequest(
   projectPath: string,
   askedAt: number | null,
   room: number,
+  revision?: string,
 ): BuiltRequest {
-  const key = `${rowKey}#${pending.entryId}`
+  const key = `${rowKey}#${pending.entryId}${revision ? '#' + revision : ''}`
   const answers = new Map<string, HostAnswer>()
   const base = { key, row: rowKey, task: null, askedAt }
   const make = (
@@ -438,14 +446,22 @@ function buildRequest(
         return make('plan', islandT('request.plan'), lines, false, options)
       }
       options.sort((a, b) => CARD_ORDER[a.style] - CARD_ORDER[b.style])
-      // The same rule as a notification's Allow once, for what this card draws: without all of
-      // the request to read, only its denial stays, beside the card's link to open it in Kettu.
+      // Lite binds the preview to a revision. Legacy helpers still require the entire text.
       const permit = (
         title: string,
         text: string | null,
         lines: string[],
         code: boolean,
       ): BuiltRequest => {
+        if (revision && text !== null && howShown(text, true) === 'whole') {
+          const preview = text.slice(0, Math.min(room, 4000))
+          const built = make('permission', title, [], code, options)
+          built.request.lines = wholeLines(preview)
+          if (preview.length < text.length) built.request.shortened = true
+          if (code && (text.length > 160 || text.split('\n').length > 3))
+            built.request.intent = null
+          return built
+        }
         if (text !== null && text.length <= room && howShown(text, true) === 'whole') {
           const built = make('permission', title, [], code, options)
           const all = wholeLines(text)
@@ -868,6 +884,7 @@ export function buildView(
   limitView: LimitView = 'used',
   lines: readonly PlacedEntry[] = [],
   wholeText = false,
+  lite = false,
 ): BuiltView {
   const owners = new Map<SessionSummary, HostState>()
   const hostsById = new Map<string, HostState>()
@@ -888,30 +905,39 @@ export function buildView(
   }
   const all = [...owners.keys()]
   const groups = groupSessions(all, {
-    finished: FINISHED_ROWS,
+    finished: lite ? all.length : FINISHED_ROWS,
     recent: 0,
     subagentCount: subagentCountOf,
     current: (summary) => !owners.get(summary)?.host?.offline,
   })
   const shown = [...groups.needsYou, ...groups.running, ...groups.background, ...groups.finished]
   const taken = new Set(shown)
-  const idle = all
-    .filter((s) => listed(s) && !taken.has(s) && s.parentId === null)
-    .filter((s) => now - s.updatedAt < IDLE_WITHIN_MS)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, IDLE_ROWS)
+  const idle = lite
+    ? []
+    : all
+        .filter((s) => listed(s) && !taken.has(s) && s.parentId === null)
+        .filter((s) => now - s.updatedAt < IDLE_WITHIN_MS)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, IDLE_ROWS)
   const rows: IslandRow[] = []
   const rowMap = new Map<string, { hostKey: string; sessionId: string }>()
   const requests: IslandRequest[] = []
   const sent = new Map<string, SentRequest>()
-  let room = wholeText ? MAX_WHOLE_TOTAL_CHARS : 0
+  let room = wholeText || lite ? MAX_WHOLE_TOTAL_CHARS : 0
   const requestOwners = new Map<string, RequestOwner>()
   const listedIn = new Map<SessionSummary, IslandGroup>()
   for (const s of groups.needsYou) listedIn.set(s, 'needs_you')
   for (const s of groups.running) listedIn.set(s, 'running')
+  if (lite) for (const s of groups.background) listedIn.set(s, 'running')
   for (const s of groups.finished) listedIn.set(s, 'finished')
   for (const summary of [...shown, ...idle]) {
     const state = owners.get(summary)!
+    if (
+      lite &&
+      (state.host?.offline ||
+        (listedIn.get(summary) === 'finished' && summary.attention !== 'unread'))
+    )
+      continue
     const waiting = needsYou(summary) ? state.requests.get(summary.id) : undefined
     const row = buildRow(
       { state, summary },
@@ -921,6 +947,8 @@ export function buildView(
       hostsById,
       subagentCountOf(summary),
     )
+    if (lite && listedIn.get(summary) === 'finished') row.status = 'unread'
+    if (lite && listedIn.get(summary) === 'running' && row.status === 'idle') row.status = 'running'
     rows.push(row)
     rowMap.set(row.key, { hostKey: state.key, sessionId: summary.id })
     // An offline host's requests cannot be answered until it is back.
@@ -930,15 +958,17 @@ export function buildView(
         pending.kind === 'tool' && pending.workSessionId
           ? (state.sessions.get(pending.workSessionId)?.projectPath ?? summary.projectPath)
           : summary.projectPath
+      const revision = lite ? requestRevision(pending) : undefined
       const built = buildRequest(
         pending,
         summary.id,
         row.key,
         requestProject,
         waiting.askedAt[pending.entryId] ?? null,
-        Math.min(room, MAX_WHOLE_CHARS),
+        Math.max(0, Math.min(room, MAX_WHOLE_CHARS)),
+        revision,
       )
-      if (built.request.whole) {
+      if (built.request.whole || lite) {
         room -= built.request.lines.reduce((sum, line) => sum + line.length + 1, 0)
       }
       requests.push(built.request)
@@ -950,6 +980,10 @@ export function buildView(
         projectPath: requestProject,
         lines: built.request.lines,
         whole: built.request.whole ?? null,
+        ...(revision ? { revision } : {}),
+        ...(built.request.intent === null && pending.kind === 'tool'
+          ? { summarize: pending.permission.requestId }
+          : {}),
       })
       requestOwners.set(built.request.key, {
         hostKey: state.key,
@@ -959,15 +993,18 @@ export function buildView(
       })
     }
   }
-  for (const state of hosts) {
-    for (const { request, taskId } of taskRequests(state)) {
-      requests.push(request)
-      requestOwners.set(request.key, { hostKey: state.key, taskId })
+  if (!lite)
+    for (const state of hosts) {
+      for (const { request, taskId } of taskRequests(state)) {
+        requests.push(request)
+        requestOwners.set(request.key, { hostKey: state.key, taskId })
+      }
     }
-  }
   // The oldest request first, as the island answers them in turn.
   requests.sort((a, b) => (a.askedAt ?? Infinity) - (b.askedAt ?? Infinity))
-  const notices = buildNotices(update, hosts, now, limitView, lines)
+  const notices = lite
+    ? { notices: [], actions: new Map<string, NoticeAction>() }
+    : buildNotices(update, hosts, now, limitView, lines)
   return {
     view: {
       rows,
@@ -1078,6 +1115,8 @@ function sameRequest(a: IslandRequest, b: IslandRequest): boolean {
     a.kind !== b.kind ||
     a.title !== b.title ||
     a.code !== b.code ||
+    a.intent !== b.intent ||
+    a.shortened !== b.shortened ||
     a.whole !== b.whole ||
     a.askedAt !== b.askedAt ||
     a.lines.length !== b.lines.length ||

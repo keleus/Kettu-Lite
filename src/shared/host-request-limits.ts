@@ -242,6 +242,7 @@ export const HOST_REQUEST_LIMITS: Readonly<Record<HostMethod, number | null>> = 
   'sessions.page': HOST_MS,
   'sessions.pageWindow': HOST_MS,
   'sessions.entry': HOST_MS,
+  'sessions.approvalIntent': AGENT_MS,
   'sessions.requests': HOST_MS,
   'sessions.outline': HOST_MS,
   'sessions.modelRequests': HOST_MS,

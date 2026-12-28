@@ -130,7 +130,7 @@ import {
   type HostBridgeCall,
 } from '@shared/host-dispatch'
 import { MAX_PINNED_MODELS, type HostEvent } from '@shared/agent-host'
-import { DYNAMIC_ISLAND_PLUGIN_ID, PROTOCOL_BRIDGE_PLUGIN_ID } from '@shared/native-plugins'
+import { PROTOCOL_BRIDGE_PLUGIN_ID } from '@shared/native-plugins'
 import { locale as currentLocale, islandHelperStrings, islandT, setLocale, t } from './i18n'
 import {
   enableMainExposeGcSwitch,
@@ -139,10 +139,9 @@ import {
 } from './idle-gc'
 import { IslandBridge } from './island/bridge'
 import { listIslandDisplays, watchIslandDisplays, watchWindowDisplay } from './island/displays'
-import { registerIslandDriver } from './island/driver'
 import { ISLAND_HOST_EVENTS } from './island/host-feed'
 import { appUpdate } from './island/notices'
-import { bundledIslandHelperFile, spawnIslandHelper } from './island/helper'
+import { spawnIslandHelper } from './island/helper'
 import { IslandHostPort } from './island/host-port'
 import { IslandSnapshotWriter, islandSnapshotPath } from './island/snapshot'
 import { ClientNativePluginHost } from './native-plugins/host'
@@ -965,13 +964,12 @@ async function start(): Promise<void> {
       init?: { headers?: Record<string, string>; signal?: AbortSignal },
     ) => Promise<NativePluginFetchResponse>,
     // A development run installs a bridge built by `pnpm build:bridge`; releases download it.
+    initialCatalog: [],
+    channelPluginIds: [],
     bundledSource: (id) =>
-      id === DYNAMIC_ISLAND_PLUGIN_ID
-        ? bundledIslandHelperFile()
-        : id === PROTOCOL_BRIDGE_PLUGIN_ID && !app.isPackaged
-          ? join(app.getAppPath(), 'out', 'native-plugins', protocolBridgeFile(process.platform))
-          : null,
-    legacyDynamicIslandEnabled: () => settings.get().notifications.island,
+      id === PROTOCOL_BRIDGE_PLUGIN_ID && !app.isPackaged
+        ? join(app.getAppPath(), 'out', 'native-plugins', protocolBridgeFile(process.platform))
+        : null,
     log: nativePluginsLog,
     recalls: recallReader({ call: callMarket, allowed: marketCatalogOn, log: logNativePlugins }),
     keptRecalls: () => keptRecalls(userDataPath, logNativePlugins),
@@ -980,17 +978,14 @@ async function start(): Promise<void> {
   // Every host signed in to an account says its plan limit notices; this computer says each once.
   const repeatedNotices = new RepeatedNotices()
   const colorMode = (): 'light' | 'dark' => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
-  // The notch island: macOS only, managed as Tier 3 native plugin, started once the first window shows.
+  // The notch island: macOS only, built into Lite, started once the first window shows.
   // The read-only sanitized JSON snapshot runs across all desktop platforms via the same multi-host feed.
   const islandSnapshot = new IslandSnapshotWriter({
     filePath: islandSnapshotPath(userDataPath),
     log: islandLog,
   })
   const island = new IslandBridge({
-    enabled: () =>
-      process.platform === 'darwin' &&
-      nativePlugins.isEnabled(DYNAMIC_ISLAND_PLUGIN_ID) &&
-      settings.get().notifications.island,
+    enabled: () => process.platform === 'darwin' && settings.get().notifications.island,
     allowed: (kind) =>
       kind === 'update'
         ? settings.get().notifications.updates
@@ -1004,10 +999,7 @@ async function start(): Promise<void> {
     locale: () => currentLocale(),
     limitView: () => settings.get().usage.limits,
     strings: () => islandHelperStrings(),
-    spawn: () =>
-      spawnIslandHelper({
-        resolveBinary: () => nativePlugins.getInstalledBinaryPath(DYNAMIC_ISLAND_PLUGIN_ID),
-      }),
+    spawn: () => spawnIslandHelper(),
     connectLocal: (onEvent, onClose) => {
       const port = agentHost.connectMain(ISLAND_HOST_EVENTS)
       if (!port) return null
@@ -1043,18 +1035,11 @@ async function start(): Promise<void> {
     },
     status: (state) => {
       broadcast('island:changed', state)
-      nativePlugins.notifyDriverStateChanged(DYNAMIC_ISLAND_PLUGIN_ID)
     },
     log: islandLog,
     localHostName: () => settings.get().remote.name?.trim() || hostname(),
     localPlatform: process.platform,
     snapshot: islandSnapshot,
-  })
-  const islandDriver = registerIslandDriver({
-    nativePlugins,
-    settings,
-    island,
-    log: nativePluginsLog,
   })
   registerProtocolBridge(nativePlugins, {
     appVersion: app.getVersion(),
@@ -2790,9 +2775,6 @@ async function start(): Promise<void> {
       globalToggleShortcut.sync(next.shortcuts.toggleWindow)
       syncCaptureShortcut(next.shortcuts)
     }
-    if (changed.has('notifications')) {
-      islandDriver.syncFromSettings(next.notifications.island)
-    }
     island.settingsChanged()
     // The agent host reads `general.sessionTitles`, `general.lightModel`,
     // `general.localizeUpstreamTitles`, `general.sessionTitleConstraints`,
@@ -3226,13 +3208,10 @@ async function start(): Promise<void> {
     startDeferredServices()
   }, 10_000)
   deferredServicesTimer.unref?.()
-  if (window.isVisible()) {
-    startDeferredServices()
-  }
-  window.once('show', () => {
-    startDeferredServices()
-    void nativePluginsReady.finally(() => island.firstWindowShown())
-  })
+  if (window.isVisible()) startDeferredServices()
+  else window.once('show', startDeferredServices)
+  // Hidden launches and restored windows can paint without a show event.
+  window.webContents.once('did-finish-load', () => island.firstWindowShown())
   ready = true
   deepLinks.markReady()
 

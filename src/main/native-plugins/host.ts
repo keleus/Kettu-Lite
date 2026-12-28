@@ -1036,6 +1036,7 @@ export class ClientNativePluginHost {
   applySignedManifest(manifest: SignedReleaseManifest): void {
     const byId = new Map<NativePluginId, NativePluginManifestEntry>()
     for (const entry of manifest.plugins) {
+      if (entry.id === DYNAMIC_ISLAND_PLUGIN_ID && !this.channelPluginIds.has(entry.id)) continue
       const picked = byId.get(entry.id)
       if (!picked || (!this.isEntryCompatible(picked) && this.isEntryCompatible(entry))) {
         byId.set(entry.id, entry)
@@ -1052,6 +1053,11 @@ export class ClientNativePluginHost {
   applySignedChannelManifest(
     manifest: SignedNativePluginChannelManifest,
   ): NativePluginManifestEntry | null {
+    if (
+      manifest.pluginId === DYNAMIC_ISLAND_PLUGIN_ID &&
+      !this.channelPluginIds.has(manifest.pluginId)
+    )
+      return null
     const selected = selectCompatibleChannelRelease(manifest, {
       platform: this.platform,
       arch: this.arch,

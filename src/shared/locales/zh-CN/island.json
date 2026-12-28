@@ -1,5 +1,11 @@
 {
   "helper": {
+    "intent": "AI 意图摘要",
+    "noIntent": "暂时无法总结，请核对命令后再授权。",
+    "more": "展开原文",
+    "less": "收起",
+    "partial": "仅显示部分内容，可在 Kettu Lite 查看完整请求。",
+    "pendingIntent": "正在总结执行意图…",
     "label": "灵动岛",
     "status": {
       "running": "正在运行",

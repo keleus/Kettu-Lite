@@ -1,3 +1,6 @@
+import { pendingRequests } from '@shared/pending-requests'
+import { askSmallModel } from './outline-titles'
+import { intentPrompt, cleanIntent } from './host/approval-intent'
 import { directModel, runConfiguredTask, type TaskTarget } from './providers/api-model'
 import { randomUUID as mcpId } from 'node:crypto'
 import { githubReferenceOf } from '@shared/git'
@@ -596,6 +599,7 @@ import {
   fromDevice,
   imagesFor,
   digestsFor,
+  QUESTION_HARNESSES,
 } from './host/helpers'
 import {
   renameSessionByAgentWithSync,
@@ -10450,6 +10454,58 @@ export class AgentHost {
       },
       'sessions.entry': ({ sessionId, entryId }, { device }) =>
         sessions.entry(sessionId, entryId, imagesFor(device)),
+      'sessions.approvalIntent': async (
+        { sessionId, entryId, requestId, language },
+        { device },
+      ) => {
+        if (device)
+          throw new HostError('restricted', 'Only the local island can summarize approvals.')
+        const { entries } = await sessions.requests(sessionId, imagesFor(device))
+        const item = pendingRequests(entries).find((p) => p.entryId === entryId)
+        if (
+          item?.kind !== 'tool' ||
+          item.permission.requestId !== requestId ||
+          item.permission.questions ||
+          item.permission.elicitation ||
+          item.permission.plan
+        )
+          return null
+        const prompt = intentPrompt(item.tool.rawInput, language)
+        if (!prompt) return null
+        const session = sessions.summary(sessionId)
+        const dir = path.join(this.options.userDataPath, 'agent-reports')
+        const { value } = await runConfiguredTask({
+          api: this.resolveApiModel,
+          setting: this.settings.lightModel,
+          preferredAgentId: session.agentId,
+          preferredModel: session.model,
+          candidates: this.lightCandidates(null),
+          inspect: (id) =>
+            QUESTION_HARNESSES.has(harnessOf(id)) ? this.inspectLightAgent(id) : null,
+          ensureReady: (id) => this.agents.ensureReady(id),
+          agentName: (id) => this.agents.name(id),
+          log: () => {},
+          run: async (runtime, target) => {
+            if (target.agentId !== null) await mkdir(dir, { recursive: true })
+            return this.runLightWithProvider(
+              target,
+              session.agentId,
+              session.provider ?? null,
+              (providerLaunch) =>
+                askSmallModel(runtime, {
+                  dir,
+                  model: target.model,
+                  prompt,
+                  name: 'approval intent',
+                  log: () => {},
+                  timeoutMs: 15000,
+                  providerLaunch,
+                }),
+            )
+          },
+        })
+        return cleanIntent(value.join(' '))
+      },
       'sessions.requests': async ({ sessionId }, { device }) => ({
         ...(await sessions.requests(sessionId, imagesFor(device))),
         suggestions: await this.workflowSuggestions.waitingFor(sessionId),
