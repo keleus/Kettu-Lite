@@ -78,6 +78,7 @@ interface CheckOptions {
   channel?: UpdateChannel
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   failUrls?: RegExp[]
+  bareHttpStatus?: number
 }
 
 function createProviderHarness(
@@ -98,6 +99,9 @@ function createProviderHarness(
       const cleanUrl = `${url.origin}${url.pathname}`
       const file = files.get(cleanUrl)
       if (file) return file
+      if (options.bareHttpStatus) {
+        throw new Error(`Cannot download "${url.href}", status ${options.bareHttpStatus}: `)
+      }
       throw Object.assign(new Error(`HttpError: 404 Not Found ${url.href}`), { statusCode: 404 })
     },
   }
@@ -169,26 +173,64 @@ describe('signed Lite feed', () => {
     expect(asked[1]?.headers).not.toHaveProperty('Cache-Control')
   })
 
-  it('does not fall back to upstream when Lite has no releases', async () => {
-    const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
-      fetch: async (url, init) => {
-        expect(url).toBe('https://api.github.com/repos/keleus/Kettu-Lite/releases/latest')
-        expect(init.redirect).toBe('error')
-        return new Response(null, { status: 404 })
-      },
+  it.each([undefined, 404])(
+    'recognizes an empty stable feed with HTTP error style %s',
+    async (bareHttpStatus) => {
+      const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
+        bareHttpStatus,
+        fetch: async (url, init) => {
+          expect(url).toBe(GITHUB + '/latest')
+          expect(init.redirect).toBe('manual')
+          expect(init.method).toBe('HEAD')
+          return Response.redirect(GITHUB)
+        },
+      })
+      expect(await harness.runCheck()).toMatchObject({ version: '0.1.20', downloads: [] })
+      expect(harness.asked.map(({ url }) => url.split('?')[0])).toEqual([
+        `${GITHUB}/latest/download/${NAME}`,
+      ])
+    },
+  )
+
+  it.each([GITHUB + '/tag/v0.1.21', 'https://github.com/KettuAI/Kettu/releases'])(
+    'reports a missing manifest for a nonempty or moved repository (%s)',
+    async (location) => {
+      const harness = createProviderHarness('0.1.20', new Map(), {
+        bareHttpStatus: 404,
+        fetch: async () => Response.redirect(location),
+      })
+      await expect(harness.runCheck()).rejects.toMatchObject({ githubUnreachable: false })
+    },
+  )
+
+  it('never treats a failed download as an empty stable feed', async () => {
+    const fetch = vi.fn(async () => Response.redirect(GITHUB))
+    await expect(check('0.1.20', new Map(), { bareHttpStatus: 503, fetch })).rejects.toMatchObject({
+      githubUnreachable: false,
     })
-    expect(await harness.runCheck()).toMatchObject({ version: '0.1.20', downloads: [] })
-    expect(harness.asked.map(({ url }) => url.split('?')[0])).toEqual([
-      `${GITHUB}/latest/download/${NAME}`,
-    ])
+    expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('surfaces a missing manifest on an existing stable release', async () => {
-    const harness = createProviderHarness('0.1.20', new Map(), {
-      fetch: async () => Response.json({ tag_name: 'v0.1.21' }),
-    })
-    await expect(harness.runCheck()).rejects.toThrow()
-  })
+  it.each([403, 429])(
+    'respects a GitHub API rate limit (%s) without trying stable',
+    async (status) => {
+      const fetch = vi.fn(
+        async () => new Response(null, { status, headers: { 'retry-after': '45' } }),
+      )
+      const harness = createProviderHarness('0.1.20', served({ [GITHUB]: '9.9.9' }), {
+        channel: 'beta',
+        fetch,
+      })
+      for (let i = 0; i < 2; i++) {
+        await expect(harness.runCheck()).rejects.toMatchObject({
+          githubUnreachable: false,
+          message: expect.stringMatching(/rate limit/i),
+        })
+      }
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(harness.asked).toHaveLength(0)
+    },
+  )
 
   it('does not fall back when GitHub is unreachable', async () => {
     const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {

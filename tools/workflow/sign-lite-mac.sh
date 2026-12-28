@@ -6,8 +6,18 @@ set -euo pipefail
 : "${KETTU_MAC_CERT_PASSWORD:?Missing Lite certificate password}"
 fingerprint=b50202716fc9bd6fabc0d93d09739858214dba06247a612c7c3fba7686c89b4c
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/lite-sign.XXXXXX")
+work=$(cd "$work" && pwd -P)
 keychain="$work/lite.keychain-db"
+# codesign also consults the user search list for certificate chains, even
+# with --keychain. Hosted macOS runners may start with an empty search list.
+previous=()
+while IFS= read -r path; do
+  [ -z "$path" ] || previous+=("$path")
+done < <(security list-keychains -d user | sed -n 's/^ *"\(.*\)" *$/\1/p')
 cleanup() {
+  if [ "${#previous[@]}" -gt 0 ]; then
+    security list-keychains -d user -s "${previous[@]}" >/dev/null || echo "Could not restore the keychain search list" >&2
+  fi
   security delete-keychain "$keychain" >/dev/null 2>&1 || true
   for file in "$work"/*; do
     if [ -f "$file" ]; then unlink "$file"; fi
@@ -25,7 +35,13 @@ security import "$work/lite.p12" -k "$keychain" -P "$KETTU_MAC_CERT_PASSWORD" \
 unset KETTU_MAC_CERT_PASSWORD KETTU_MAC_CERT_P12
 unlink "$work/lite.p12"
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+security unlock-keychain -p "$password" "$keychain"
 unset password
+if [ "${#previous[@]}" -gt 0 ]; then
+  security list-keychains -d user -s "$keychain" "${previous[@]}"
+else
+  security list-keychains -d user -s "$keychain"
+fi
 security find-certificate -c 'Kettu Lite Local Signing' -p "$keychain" > "$work/cert.pem"
 openssl x509 -in "$work/cert.pem" -checkend 0 -noout
 openssl x509 -in "$work/cert.pem" -outform der > "$work/cert.der"
@@ -38,6 +54,10 @@ check_certificate() {
 check_certificate "$work/cert.der"
 # codesign selects a certificate by the SHA-1 identifier used by Keychain.
 identity=$(openssl x509 -in "$work/cert.pem" -fingerprint -sha1 -noout | cut -d= -f2 | tr -d :)
+security find-identity -p codesigning "$keychain" | grep -F "$identity" || {
+  echo 'The imported Lite identity is unavailable for code signing' >&2
+  exit 1
+}
 export KETTU_MAC_KEYCHAIN="$keychain" KETTU_MAC_IDENTITY="$identity"
 check_signature() {
   codesign --verify --deep --strict "$1"

@@ -11,6 +11,7 @@ import {
   type SettingsFile,
 } from '@shared/settings'
 import { refuseRequests } from './request-filter'
+import { requestViaElectronNet, type SessionRequestDeps } from './session-request'
 
 export interface OnboardingSettingsTransition {
   nextModeSelected: boolean
@@ -38,7 +39,11 @@ export interface DesktopNetworkGate {
   sessionFetch: (
     target: Session,
     ready: () => Promise<void>,
-    options?: { extraUrls?: readonly string[]; publicMarketplace?: boolean },
+    options?: {
+      extraUrls?: readonly string[]
+      publicMarketplace?: boolean
+      manualRequest?: SessionRequestDeps['request']
+    },
   ) => (url: string, init?: RequestInit) => Promise<Response>
   /** Advances the tracked onboarding/cloud state and reports what transitioned. */
   observeChange: (next: SettingsFile) => OnboardingSettingsTransition
@@ -71,6 +76,13 @@ export function createDesktopNetworkGate(
       const guarded = guardKettuFetch(
         async (url, init) => {
           await ready()
+          if (init?.redirect === 'manual' && options?.manualRequest) {
+            return requestViaElectronNet(
+              { session: target, request: options.manualRequest },
+              url,
+              init,
+            )
+          }
           return target.fetch(url, init) as unknown as Promise<Response>
         },
         cloudOn,

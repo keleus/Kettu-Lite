@@ -617,6 +617,42 @@ describe('fresh onboarding network isolation in main process', () => {
     ).toBe(true)
   })
 
+  it('exposes a manual Lite release redirect without following it or sending credentials', async () => {
+    const store = await SettingsStore.load(dir)
+    const gate = createDesktopNetworkGate(() => store.get(), 'https://www.kettu.sh')
+    const redirect = 'https://github.com/keleus/Kettu-Lite/releases'
+    const target = { fetch: vi.fn() } as unknown as Electron.Session
+    const request = Object.assign(new EventEmitter(), {
+      abort: vi.fn(),
+      followRedirect: vi.fn(),
+      end() {
+        request.emit('redirect', 302, 'HEAD', redirect, {})
+      },
+    })
+    const manualRequest = vi.fn(() => request)
+    const fetcher = gate.sessionFetch(target, async () => {}, { manualRequest })
+    const response = await fetcher(redirect + '/latest', {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'User-Agent': 'Kettu/test' },
+    })
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe(redirect)
+    expect(manualRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'HEAD',
+        session: target,
+        url: redirect + '/latest',
+        headers: { 'user-agent': 'Kettu/test' },
+        credentials: 'omit',
+        redirect: 'manual',
+      }),
+    )
+    expect(request.abort).toHaveBeenCalledOnce()
+    expect(request.followRedirect).not.toHaveBeenCalled()
+    expect(target.fetch).not.toHaveBeenCalled()
+  })
+
   it('cancels Kettu service URLs at the Electron webRequest layer while onboarding mode is unselected', async () => {
     const store = await SettingsStore.load(dir)
     const gate = createDesktopNetworkGate(() => store.get(), 'https://www.kettu.sh')

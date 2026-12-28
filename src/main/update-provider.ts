@@ -9,10 +9,11 @@ import type {
   UpdateInfo,
 } from 'electron-updater'
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider'
-import { GITHUB_RELEASES_LIST_API_URL, type UpdateChannel } from '@shared/updates'
+import type { UpdateChannel } from '@shared/updates'
 import { parse } from 'yaml'
 import { t, tEnglish } from './i18n'
 import type { Logger } from './log'
+import { GitHubRateLimit } from './release-notes-range'
 import { latestPrerelease, type PrereleaseCache } from './update-prerelease'
 import type { DownloadFile } from './update-dmg'
 import { compareVersions, errorMessage } from './update-state'
@@ -39,6 +40,7 @@ export interface FeedDeps {
   /** Active release channel (`'stable'` or `'beta'`); defaults to `'stable'` when omitted. */
   channel?(): UpdateChannel
   now?(): number
+  githubRateLimit?: GitHubRateLimit
   /** Proxy-aware fetch for GitHub prerelease discovery. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** A check found the update on `run.current`; downloads start there. */
@@ -85,9 +87,18 @@ function sourceError(
   return new SourceError((t as Say)(key, params), reached, (tEnglish as Say)(key, params))
 }
 
-/** Whether electron-updater's executor failed on an HTTP status, which its HttpError carries. */
-function isHttpError(error: unknown): boolean {
-  return typeof (error as { statusCode?: unknown } | null)?.statusCode === 'number'
+// downloadToBuffer reports a plain Error while request() reports a typed HttpError.
+function httpStatus(error: unknown): number | undefined {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode
+  if (typeof status === 'number') return status
+  const match =
+    error instanceof Error && /^Cannot download "[^"]+", status (\d{3}):/.exec(error.message)
+  return match ? Number(match[1]) : undefined
+}
+
+function rateLimited(status: number): SourceError {
+  const key = 'updater.releaseNotesRateLimited'
+  return new SourceError(t(key, { status }), true, tEnglish(key, { status }), status)
 }
 
 function isFileInfo(value: unknown): value is UpdateFileInfo {
@@ -121,6 +132,7 @@ export function sourcesProvider(
   deps: FeedDeps,
 ) {
   const { log } = deps
+  const limit = deps.githubRateLimit ?? new GitHubRateLimit(deps.now ?? Date.now)
   const betaCache: PrereleaseCache = { etag: null, version: null }
 
   return class SourcesProvider extends Base<UpdateInfo> {
@@ -195,7 +207,7 @@ export function sourcesProvider(
       try {
         return await fetcher(url, {
           ...init,
-          redirect: 'error',
+          redirect: init.redirect ?? 'error',
           headers: { ...init.headers, 'User-Agent': deps.userAgent },
           signal: AbortSignal.timeout(timeoutMs),
         })
@@ -213,10 +225,17 @@ export function sourcesProvider(
       let file: Buffer
       let version: string
       if (beta) {
-        const prerelease = await latestPrerelease(
-          (url, init) => this.fetchMetadata(url, init, timeoutMs),
-          betaCache,
-        )
+        const limited = limit.active()
+        if (limited) throw rateLimited(limited)
+        const prerelease = await latestPrerelease(async (url, init) => {
+          const response = await this.fetchMetadata(url, init, timeoutMs)
+          if (response.status === 403 || response.status === 429) {
+            void response.body?.cancel()
+            limit.note(response)
+            throw rateLimited(response.status)
+          }
+          return response
+        }, betaCache)
         if (!prerelease) return null
         version = prerelease
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)
@@ -224,16 +243,16 @@ export function sourcesProvider(
         try {
           file = await this.fetchSmall(latestFileUrl(source, name), timeoutMs, { noCache: true })
         } catch (error) {
-          // A repository with only prereleases has no latest endpoint. A missing
-          // manifest on a published stable release must still fail the check.
+          // With no stable release GitHub redirects /latest to the release index.
+          // Keep stable checks independent of the anonymous API quota.
           if (error instanceof SourceError && error.statusCode === 404) {
             const latest = await this.fetchMetadata(
-              GITHUB_RELEASES_LIST_API_URL + '/latest',
-              {},
+              source.url + '/latest',
+              { method: 'HEAD', redirect: 'manual' },
               timeoutMs,
             )
             void latest.body?.cancel()
-            if (latest.status === 404) return null
+            if (latest.status === 302 && latest.headers.get('location') === source.url) return null
           }
           throw error
         }
@@ -291,7 +310,7 @@ export function sourcesProvider(
         }
         if (error instanceof SourceError) throw error
         // An HTTP status, such as 404 for a release from before signing, means it was reached.
-        const status = isHttpError(error) ? (error as { statusCode: number }).statusCode : undefined
+        const status = httpStatus(error)
         throw new SourceError(errorMessage(error), status !== undefined, undefined, status)
       } finally {
         clearTimeout(timer)

@@ -2828,6 +2828,7 @@ export class Updater {
             log,
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
             now: this.now,
+            githubRateLimit: this.githubRateLimit,
             fetch:
               this.deps.fetchReleaseNotes ??
               ((url, init) =>

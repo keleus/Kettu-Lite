@@ -994,10 +994,9 @@ async function start(): Promise<void> {
       downloadSource: settings.get().updates.source,
       cloudEnabled: cloudOn(),
     }),
-    fetcher: networkGate.sessionFetch(
-      nativePluginsSession,
-      () => nativePluginsProxy,
-    ) as unknown as (
+    fetcher: networkGate.sessionFetch(nativePluginsSession, () => nativePluginsProxy, {
+      manualRequest: (options) => net.request(options),
+    }) as unknown as (
       url: string,
       init?: { headers?: Record<string, string>; signal?: AbortSignal },
     ) => Promise<NativePluginFetchResponse>,
@@ -2490,7 +2489,9 @@ async function start(): Promise<void> {
     userDataDir: userDataPath,
     beforeCacheCleanup: waitForRunningMarked,
     releaseNotesCachePath: join(userDataPath, RELEASE_NOTES_CACHE_FILE),
-    fetchReleaseNotes: networkGate.sessionFetch(releaseNotesSession, () => releaseNotesProxy),
+    fetchReleaseNotes: networkGate.sessionFetch(releaseNotesSession, () => releaseNotesProxy, {
+      manualRequest: (options) => net.request(options),
+    }),
     changed: (status) => {
       hostAdmin?.updatesChanged(status)
       island.updatesChanged()

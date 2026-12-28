@@ -1,13 +1,23 @@
 // The icons links in replies show. A site is recorded when a session's page or a link in Kettu
 // opens it, and keeps the icon its page names; a link to a site never opened takes its icon from
-// Google's favicon service. Both load through the browser's own partition, without cookies.
+// Google's favicon service. Both load through the link icon session without cookies.
 
 import dns from 'node:dns'
 import http from 'node:http'
 import https from 'node:https'
 import type { LookupFunction } from 'node:net'
 import { join } from 'node:path'
-import type { ClientRequestConstructorOptions, Session } from 'electron'
+import type { Session } from 'electron'
+import {
+  requestViaElectronNet,
+  abortError,
+  toHeaders,
+  HEADER_CONTROL_RE,
+  REDIRECT_STATUSES,
+  NULL_BODY_STATUSES,
+  RedirectBlockedError,
+  type SessionRequestDeps,
+} from '../session-request'
 import { parse } from 'tldts'
 import type { SiteIconEvent, SiteIconMap } from '@shared/ipc'
 import { classifyHost, isPublicIpAddress, normalizeHostName } from '@shared/network-host'
@@ -16,6 +26,11 @@ import { createLogger, describeError } from '../log'
 import { holdUnread } from '../unread-files'
 import { readBody } from '../read-body'
 import { originOf } from './origins'
+
+export type {
+  SessionRequest as NetIconRequest,
+  SessionResponse as NetIconResponse,
+} from '../session-request'
 
 const log = createLogger('site-icons')
 
@@ -34,9 +49,6 @@ const TIMEOUT_MS = 10_000
 const WRITE_DELAY_MS = 2_000
 /** Maximum 3xx redirect hops followed while loading a site icon. */
 export const MAX_ICON_REDIRECTS = 5
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308])
-// eslint-disable-next-line no-control-regex -- reject control characters in Location headers
-const HEADER_CONTROL_RE = /[\u0000-\u001f\u007f]/
 // Percent-encoding takes up to three characters a byte, so no fit icon's address is longer.
 const MAX_DATA_URL_LENGTH = MAX_ICON_BYTES * 3 + 256
 const IMAGE_TYPE = /^image\/[a-z0-9.+-]+$/
@@ -75,38 +87,7 @@ export type DirectIconRequest = (
   },
 ) => Promise<Response>
 
-/** Minimal subset of Electron's `IncomingMessage` consumed by `createNetIconFetch`. */
-export interface NetIconResponse {
-  statusCode: number
-  headers: Record<string, string | string[]>
-  on(event: 'data', listener: (chunk: Buffer) => void): unknown
-  on(event: 'end', listener: () => void): unknown
-  on(event: 'aborted', listener: () => void): unknown
-  on(event: 'error', listener: (error: Error) => void): unknown
-}
-
-/** Minimal subset of Electron's `ClientRequest` consumed by `createNetIconFetch`. */
-export interface NetIconRequest {
-  on(
-    event: 'redirect',
-    listener: (
-      statusCode: number,
-      method: string,
-      redirectUrl: string,
-      responseHeaders: Record<string, string[]>,
-    ) => void,
-  ): unknown
-  on(event: 'response', listener: (response: NetIconResponse) => void): unknown
-  on(event: 'error', listener: (error: Error) => void): unknown
-  on(event: 'abort', listener: () => void): unknown
-  followRedirect(): void
-  abort(): void
-  end(): unknown
-}
-
-export interface NetIconFetchDeps {
-  request(options: ClientRequestConstructorOptions): NetIconRequest
-  session: Session
+export interface NetIconFetchDeps extends SessionRequestDeps {
   beforeRequest?: () => Promise<void>
   /**
    * DNS lookup used for public-address verification and direct pinned-IP connections
@@ -120,13 +101,6 @@ export interface NetIconFetchDeps {
   directRequest?: DirectIconRequest
 }
 
-class RedirectBlockedError extends Error {
-  constructor() {
-    super('Redirect blocked by icon SSRF guard')
-    this.name = 'RedirectBlockedError'
-  }
-}
-
 class IconTargetBlockedError extends Error {
   readonly code = 'EACCES'
 
@@ -134,35 +108,6 @@ class IconTargetBlockedError extends Error {
     super(`Icon target blocked by private-network guard: ${target}`)
     this.name = 'IconTargetBlockedError'
   }
-}
-
-const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304])
-
-function abortError(signal?: AbortSignal | null): Error {
-  if (signal?.reason instanceof Error) return signal.reason
-  return new DOMException('Aborted', 'AbortError')
-}
-
-function toHeaders(raw: Record<string, string | string[] | undefined>): Headers {
-  const headers = new Headers()
-  for (const [key, value] of Object.entries(raw)) {
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        try {
-          headers.append(key, item)
-        } catch {
-          // Ignore malformed response headers from third-party hosts.
-        }
-      }
-    } else if (typeof value === 'string') {
-      try {
-        headers.set(key, value)
-      } catch {
-        // Ignore malformed response headers from third-party hosts.
-      }
-    }
-  }
-  return headers
 }
 
 /**
@@ -522,209 +467,6 @@ function defaultDirectIconRequest(
   })
 }
 
-function requestViaElectronNet(
-  deps: NetIconFetchDeps,
-  url: string,
-  init: IconFetchInit,
-  allowPrivate: boolean,
-  signal?: AbortSignal,
-): Promise<Response> {
-  return new Promise<Response>((resolve, reject) => {
-    let settled = false
-    let blocked = false
-    let streamController: ReadableStreamDefaultController<Uint8Array> | null = null
-    let streamClosed = false
-    let req: NetIconRequest | null = null
-
-    const detachAbort = (): void => {
-      signal?.removeEventListener('abort', onAbort)
-    }
-
-    const finishReject = (error: unknown): void => {
-      if (settled) return
-      settled = true
-      streamClosed = true
-      detachAbort()
-      reject(error)
-    }
-
-    const closeStreamWithError = (error: unknown): void => {
-      if (streamClosed) return
-      streamClosed = true
-      detachAbort()
-      try {
-        streamController?.error(error)
-      } catch {
-        // Stream may already be errored or cancelled.
-      }
-    }
-
-    const onAbort = (): void => {
-      const err = abortError(signal)
-      req?.abort()
-      if (!settled) {
-        finishReject(err)
-      } else {
-        closeStreamWithError(err)
-      }
-    }
-
-    if (signal) {
-      signal.addEventListener('abort', onAbort, { once: true })
-    }
-
-    try {
-      req = deps.request({
-        method: 'GET',
-        url,
-        session: deps.session,
-        credentials: init.credentials ?? 'omit',
-        cache: init.cache ?? 'force-cache',
-        redirect: 'manual',
-      })
-    } catch (error) {
-      finishReject(error)
-      return
-    }
-
-    const activeReq = req
-
-    activeReq.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
-      if (settled || signal?.aborted) {
-        activeReq.abort()
-        return
-      }
-      if (!allowPrivate) {
-        // Never follow public redirects synchronously inside Electron `net.request`: return the
-        // 3xx hop so `SiteIcons.fetchIcon` validates the target host and re-runs proxy + DNS/IP
-        // pinning guards on every hop. Fail closed unless the caller opted into `redirect: 'manual'`.
-        if (
-          init.redirect === 'manual' &&
-          REDIRECT_STATUSES.has(statusCode) &&
-          typeof redirectUrl === 'string' &&
-          redirectUrl.length > 0 &&
-          !HEADER_CONTROL_RE.test(redirectUrl)
-        ) {
-          const headers = toHeaders(responseHeaders ?? {})
-          try {
-            headers.set('location', redirectUrl)
-          } catch {
-            blocked = true
-            activeReq.abort()
-            finishReject(new RedirectBlockedError())
-            return
-          }
-          settled = true
-          streamClosed = true
-          detachAbort()
-          activeReq.abort()
-          resolve(new Response(null, { status: statusCode, headers }))
-          return
-        }
-        blocked = true
-        activeReq.abort()
-        finishReject(new RedirectBlockedError())
-        return
-      }
-      // Fail closed: follow local redirects only when the synchronous guard explicitly allows them.
-      let allowed = false
-      try {
-        allowed = typeof init.onRedirect === 'function' && init.onRedirect(redirectUrl) === true
-      } catch {
-        // Keep allowed = false if the redirect guard throws.
-      }
-      if (allowed) {
-        activeReq.followRedirect()
-        return
-      }
-      blocked = true
-      activeReq.abort()
-      finishReject(new RedirectBlockedError())
-    })
-
-    activeReq.on('response', (res) => {
-      if (settled) return
-      const status = res.statusCode
-      if (!Number.isInteger(status) || status < 200 || status > 599) {
-        activeReq.abort()
-        finishReject(new Error(`Invalid HTTP status code: ${String(status)}`))
-        return
-      }
-      const headers = toHeaders(res.headers)
-      if (NULL_BODY_STATUSES.has(status)) {
-        settled = true
-        streamClosed = true
-        detachAbort()
-        res.on('error', () => {})
-        resolve(new Response(null, { status, headers }))
-        return
-      }
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          streamController = controller
-          // Attach 'end' before 'data' as required by Electron's IncomingMessage contract.
-          res.on('end', () => {
-            if (streamClosed) return
-            streamClosed = true
-            detachAbort()
-            try {
-              controller.close()
-            } catch {
-              // Already closed or cancelled.
-            }
-          })
-          res.on('error', (error) => {
-            closeStreamWithError(error)
-          })
-          res.on('aborted', () => {
-            closeStreamWithError(abortError(signal))
-          })
-          res.on('data', (chunk) => {
-            if (streamClosed) return
-            try {
-              controller.enqueue(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength))
-            } catch {
-              // Stream cancelled or closed concurrently.
-            }
-          })
-        },
-        cancel() {
-          if (streamClosed) return
-          streamClosed = true
-          detachAbort()
-          activeReq.abort()
-        },
-      })
-      settled = true
-      resolve(new Response(body, { status, headers }))
-    })
-
-    // Keep an 'error' listener attached for the request's full lifetime so post-abort errors
-    // from Chromium's SimpleURLLoader never become unhandled EventEmitter exceptions.
-    activeReq.on('error', (error) => {
-      if (!settled) {
-        finishReject(blocked ? new RedirectBlockedError() : error)
-      } else if (!streamClosed) {
-        closeStreamWithError(error)
-      }
-    })
-
-    activeReq.on('abort', () => {
-      if (!settled) {
-        finishReject(blocked ? new RedirectBlockedError() : abortError(signal))
-      }
-    })
-
-    // No 'close' listener: Electron's ClientRequest is a Writable, and a GET ends its write side at
-    // once, so 'close' comes before the response and says nothing about the connection.
-    try {
-      activeReq.end()
-    } catch (error) {
-      finishReject(error)
-    }
-  })
-}
-
 /**
  * Adapts icon loading into an SSRF-hardened `IconFetch`:
  * - Public-page direct fetches pin DNS resolution through `createPublicIconLookup` on `node:http`
@@ -769,7 +511,13 @@ export function createNetIconFetch(deps: NetIconFetchDeps): IconFetch {
       if (signal?.aborted) throw abortError(signal)
     }
 
-    return requestViaElectronNet(deps, parsedUrl.href, init, allowPrivate, signal)
+    return requestViaElectronNet(deps, parsedUrl.href, {
+      cache: init.cache ?? 'force-cache',
+      credentials: init.credentials,
+      redirect: init.redirect,
+      signal,
+      ...(allowPrivate && { onRedirect: init.onRedirect ?? (() => false) }),
+    })
   }
 }
 
