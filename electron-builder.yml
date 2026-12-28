@@ -1,7 +1,7 @@
 appId: sh.kettu.app
-productName: Kettu
+productName: Kettu Lite
 protocols:
-  - name: Kettu
+  - name: Kettu Lite
     schemes:
       - kettu
 directories:
@@ -153,7 +153,7 @@ mac:
     - '!out/process-control{,/**/*}'
     - '!node_modules/node-pty/prebuilds/win32-*{,/**/*}'
 dmg:
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  artifactName: Kettu-Lite-${version}-${arch}.${ext}
   # The volume and its window carry the name alone; the file name has the version and architecture.
   title: ${productName}
   # electron-builder sizes the window from the background and ignores dmg.window, so the background
@@ -189,7 +189,7 @@ win:
     - '!out/dock-tile{,/**/*}'
     - '!node_modules/node-pty/prebuilds/darwin-*{,/**/*}'
 nsis:
-  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+  artifactName: Kettu-Lite-${version}-${arch}-setup.${ext}
   # The assisted installer, so people can pick the folder; updates skip its pages and install in
   # place. The install mode page stays, defaulting to the current user.
   oneClick: false
@@ -228,4 +228,4 @@ linux:
     - '!node_modules/node-pty/prebuilds{,/**/*}'
 appImage:
   # No version in the name: an update replaces the file a launcher already points at.
-  artifactName: ${productName}-${arch}.${ext}
+  artifactName: Kettu-Lite-${arch}.${ext}

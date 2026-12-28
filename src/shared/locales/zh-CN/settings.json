@@ -539,7 +539,7 @@
       "syncBundleDescription": "让访达、应用中心、聚焦搜索和通知也显示所选图标。会修改应用包签名元数据，更新后自动补刷，关闭后还原。",
       "syncBundleKeywords": "访达 应用中心 启动台 应用程序 安装包 图标 同步 finder applications launchpad spotlight app bundle icon",
       "bundleUnwritableTitle": "无法写入应用包图标，当前仅在程序坞生效",
-      "bundleUnwritableHint": "Kettu.app 所在位置不可写（如磁盘映像），请先移到「应用程序」再试。",
+      "bundleUnwritableHint": "Kettu Lite.app 所在位置不可写（如磁盘映像），请先移到「应用程序」再试。",
       "bundleFailedTitle": "未能更新应用包图标，当前仅在程序坞生效",
       "bundleFailedHint": "系统未接受本次应用包图标写入，可尝试重新切换开关或重启 Kettu 后再试。",
       "legacyDockPinTitle": "退出后若恢复默认图标，请重新固定到程序坞",

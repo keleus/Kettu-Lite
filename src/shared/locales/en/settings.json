@@ -541,7 +541,7 @@
       "syncBundleDescription": "Show the chosen icon in Finder, Applications, Spotlight, and notifications. Modifies app bundle metadata (breaks strict codesign), reapplies after updates, and resets when off.",
       "syncBundleKeywords": "finder applications launchpad spotlight app bundle icon sync",
       "bundleUnwritableTitle": "Could not write the app bundle icon — Dock only",
-      "bundleUnwritableHint": "Kettu.app is not writable (for example, inside a disk image). Move it to Applications and try again.",
+      "bundleUnwritableHint": "Kettu Lite.app is not writable (for example, inside a disk image). Move it to Applications and try again.",
       "bundleFailedTitle": "Could not update the app bundle icon — Dock only",
       "bundleFailedHint": "macOS did not accept the app bundle icon update. Try toggling this option again or restarting Kettu.",
       "legacyDockPinTitle": "Re-pin Kettu to the Dock to keep this icon after quitting",

@@ -69,7 +69,7 @@ case "$1" in
   app)
     shift
     CSC_IDENTITY_AUTO_DISCOVERY=false pnpm exec electron-builder --mac "$@" --publish never
-    for app in dist/mac*/Kettu.app; do check_signature "$app"; done
+    for app in dist/mac*/"Kettu Lite.app"; do check_signature "$app"; done
     ;;
   bridge)
     for binary in protocol-bridge/kettu-protocol-bridge-*-darwin-*; do

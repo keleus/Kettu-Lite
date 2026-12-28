@@ -74,7 +74,7 @@ const expected = [
   'build-info.json',
   'latest-mac.yml',
   'latest-mac.yml.sig',
-  `Kettu-${build.version}-arm64.dmg`,
+  `Kettu-Lite-${build.version}-arm64.dmg`,
 ]
 if (copied.size !== expected.length || expected.some((name) => !copied.has(name))) {
   throw new Error('Expected only the Apple Silicon DMG and its signed release metadata')

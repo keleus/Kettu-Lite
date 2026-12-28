@@ -364,6 +364,12 @@ const devUserData = devUserDataPath({
   override: process.env['KETTU_USER_DATA'],
   cwd: process.cwd(),
 })
+if (app.isPackaged && !userDataSwitch) {
+  // Keep the same sessions and single-instance lock across the product rename.
+  const profile = join(app.getPath('appData'), 'Kettu')
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
+}
 if (devUserData) {
   app.setPath('userData', devUserData)
   log.info(`Development run: data in ${devUserData}`)

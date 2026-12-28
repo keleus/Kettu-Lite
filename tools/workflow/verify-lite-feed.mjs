@@ -17,7 +17,7 @@ if (
   throw new Error('Unexpected version or file count for latest-mac.yml')
 }
 const [{ url, size, sha512 }] = feed.files
-if (url !== `Kettu-${version}-arm64.dmg`) throw new Error(`Unexpected disk image: ${url}`)
+if (url !== `Kettu-Lite-${version}-arm64.dmg`) throw new Error(`Unexpected disk image: ${url}`)
 const file = join('release', url)
 if (!size || statSync(file).size !== size) throw new Error(`Size mismatch for ${file}`)
 const hash = createHash('sha512')

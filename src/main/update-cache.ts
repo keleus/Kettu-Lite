@@ -16,8 +16,8 @@ const UPDATER_CACHE_DIR_NAME = 'kettu-lite-updater'
 // Matches versioned desktop installer filenames such as Kettu-0.1.49-x64-setup.exe,
 // Kettu-0.1.49-beta.1-x64-setup.exe, Kettu-0.1.49-arm64-mac.zip, and Kettu-0.1.49-arm64.dmg.
 const VERSION_BEFORE_ARTIFACT_SUFFIX =
-  /Kettu-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)*?)-(?:x64|arm64|ia32|universal|amd64|setup|mac)(?=[-.]|$)/
-const VERSION_IN_FILENAME = /Kettu-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-/
+  /Kettu-(?:Lite-)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)*?)-(?:x64|arm64|ia32|universal|amd64|setup|mac)(?=[-.]|$)/
+const VERSION_IN_FILENAME = /Kettu-(?:Lite-)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-/
 
 /** 返回当前平台下 electron-updater 使用的缓存目录。 */
 export function updaterCacheDir(
