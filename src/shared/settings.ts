@@ -217,8 +217,8 @@ export type AutoExpandTools = (typeof AUTO_EXPAND_TOOLS)[number]
 export const AUTO_EXPAND_DEPTHS = ['groups', 'details', 'full'] as const
 export type AutoExpandDepth = (typeof AUTO_EXPAND_DEPTHS)[number]
 
-/** Whether thinking blocks in a thread start collapsed or expanded. */
-export const THOUGHT_EXPAND_MODES = ['collapsed', 'expanded'] as const
+/** Whether to open thoughts never, only for text beyond the title, or always. */
+export const THOUGHT_EXPAND_MODES = ['collapsed', 'withBody', 'expanded'] as const
 export type ThoughtExpandMode = (typeof THOUGHT_EXPAND_MODES)[number]
 
 /**
@@ -408,6 +408,7 @@ export interface SettingsFile {
     autoHideFloatingBoard: boolean // temporarily collapse the floating board rail while the right side panel is open
     restorePromptOnCancel: boolean // restore the last sent prompt into the composer when stopping a turn
     restoreAttachmentsOnCancel: boolean // also restore the last sent attachments when restoring on cancel
+    autoExpandSteps: boolean // open step lists independently of the cards inside them
     autoExpandTools: AutoExpandTools // which tool steps and runs open by default
     autoExpandDepth: AutoExpandDepth // how far auto-expanded steps open
     thoughtExpand: ThoughtExpandMode // whether thinking blocks start collapsed or expanded
@@ -1507,9 +1508,10 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     autoHideFloatingBoard: true,
     restorePromptOnCancel: false,
     restoreAttachmentsOnCancel: false,
+    autoExpandSteps: false,
     autoExpandTools: 'none',
     autoExpandDepth: 'details',
-    thoughtExpand: 'collapsed',
+    thoughtExpand: 'withBody',
     autoCollapseAfterTurn: false,
     confirmLinks: true,
     openLinksIn: 'browser',

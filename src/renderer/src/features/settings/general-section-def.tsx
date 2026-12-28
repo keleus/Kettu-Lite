@@ -10,13 +10,13 @@ import { useLoginItemStatus } from './use-login-item'
 import { sendKeyDescription } from './send-key-text'
 import { systemHas, type RowDef, type SectionDef } from './model'
 import {
-  AutoCollapseAfterTurn,
   AutoExpandDepthChoice,
   AutoExpandToolsChoice,
   OutlineSummaries,
   RunningSend,
   SendKey,
   WebLinkPreviews,
+  StepDisplaySwitch,
   ThoughtExpandChoice,
 } from './conversation-controls'
 import { CloseWindowChoice, CloseWindowNote } from './close-window'
@@ -185,6 +185,12 @@ export function useGeneralSection(): SectionDef {
         render: () => <OutlineSummaries label={t('general.outlineSummaries.name')} />,
       },
       {
+        id: 'auto-expand-steps',
+        setting: 'general.auto-expand-steps',
+        group: thread,
+        render: () => <StepDisplaySwitch field="autoExpandSteps" />,
+      },
+      {
         id: 'thought-expand',
         setting: 'general.thought-expand',
         group: thread,
@@ -210,7 +216,7 @@ export function useGeneralSection(): SectionDef {
         id: 'auto-collapse-after-turn',
         setting: 'general.auto-collapse-after-turn',
         group: thread,
-        render: () => <AutoCollapseAfterTurn label={t('general.autoCollapseAfterTurn.name')} />,
+        render: () => <StepDisplaySwitch field="autoCollapseAfterTurn" />,
       },
       {
         id: 'web-link-previews',

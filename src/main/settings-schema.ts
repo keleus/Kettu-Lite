@@ -1018,6 +1018,7 @@ const SECTION_FIELDS = {
     autoHideFloatingBoard: isBoolean,
     restorePromptOnCancel: isBoolean,
     restoreAttachmentsOnCancel: isBoolean,
+    autoExpandSteps: isBoolean,
     autoExpandTools: oneOf(...AUTO_EXPAND_TOOLS),
     autoExpandDepth: oneOf(...AUTO_EXPAND_DEPTHS),
     thoughtExpand: oneOf(...THOUGHT_EXPAND_MODES),

@@ -62,6 +62,7 @@ import { TurnDots } from '../turn-dots'
 import { replicaWritingId } from '../turn-phase'
 import { useEntry, useEntryAnimation } from '../use-thread'
 import { ConfigWarningEntry } from './config-warning'
+import { shouldExpandThought } from './use-opened'
 import { CutTurnEnd } from './cut-turn'
 import {
   FailedTurnActions,
@@ -393,7 +394,7 @@ export const AgentEntry = memo(function AgentEntry({ sessionId, entryId }: Entry
         streaming={false}
         textLineage={entryTextLineage(entry)}
         maxHeight={90}
-        defaultOpen={thoughtExpand === 'expanded'}
+        defaultOpen={shouldExpandThought(thoughtExpand, leadingThought)}
         resetKey={thoughtExpand}
         forceOpenNonce={revealNonce}
         className={hasBody ? undefined : animation}
@@ -525,7 +526,7 @@ export const ThoughtEntry = memo(function ThoughtEntry({ sessionId, entryId }: E
       streaming={entry.streaming}
       textLineage={entryTextLineage(entry)}
       maxHeight={90}
-      defaultOpen={thoughtExpand === 'expanded'}
+      defaultOpen={shouldExpandThought(thoughtExpand, entry)}
       resetKey={thoughtExpand}
       forceOpenNonce={revealNonce}
       className={animation}

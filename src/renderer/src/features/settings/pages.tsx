@@ -385,7 +385,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
             ])
           : []),
         ...under(display, [
-          ...take(general, ['thought-expand']),
+          ...take(general, ['auto-expand-steps', 'thought-expand']),
           ...take(conversation, ['thinking-translation-model', 'auto-translate-thoughts']),
           ...take(general, [
             'auto-expand-tools',

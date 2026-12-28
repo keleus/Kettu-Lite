@@ -199,17 +199,21 @@ export function AutoExpandDepthChoice({ label }: { label: string }) {
   )
 }
 
-export function AutoCollapseAfterTurn({ label }: { label: string }) {
-  const checked =
-    useSettings().thread.autoCollapseAfterTurn ?? DEFAULT_SETTINGS.thread.autoCollapseAfterTurn
+export function StepDisplaySwitch({
+  field,
+}: {
+  field: 'autoExpandSteps' | 'autoCollapseAfterTurn'
+}) {
+  const { t } = useTranslation('settings')
+  const checked = useSettings().thread[field] ?? DEFAULT_SETTINGS.thread[field]
   const [apply, error] = useApply()
   return (
     <>
       <ControlError error={error} />
       <SettingSwitch
-        label={label}
+        label={t(`general.${field}.name`)}
         checked={checked}
-        onChange={(v) => apply({ thread: { autoCollapseAfterTurn: v } })}
+        onChange={(v) => apply({ thread: { [field]: v } })}
       />
     </>
   )

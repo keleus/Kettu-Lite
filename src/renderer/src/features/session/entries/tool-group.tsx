@@ -10,12 +10,7 @@ import { groupLabel, toolStep } from './helpers'
 import { RowThumbs } from './row-thumbs'
 import { StepCard, StepStub } from './tool-call'
 import { runPictures, stackedGlyphs, stepFacts, useToolCallLabels } from './tool-call-model'
-import {
-  expandPrefsKey,
-  shouldAutoExpandGroup,
-  useAutoExpand,
-  useThreadExpandPrefs,
-} from './use-opened'
+import { useGroupExpansion, useThreadExpandPrefs } from './use-opened'
 
 /** A run of completed lookups as one line ("Read a.ts and 2 more"), opening to a card for each. */
 export const ToolGroup = memo(function ToolGroup({
@@ -41,11 +36,7 @@ export const ToolGroup = memo(function ToolGroup({
   const label = groupLabel(tools.map(toolStep))
   const prefs = useThreadExpandPrefs()
   const revealNonce = useFindRevealGroupNonce(sessionId, entryIds)
-  const { open, opened, onOpenChange } = useAutoExpand(
-    shouldAutoExpandGroup(prefs),
-    expandPrefsKey(prefs),
-    revealNonce,
-  )
+  const { open, opened, onOpenChange } = useGroupExpansion(prefs, revealNonce)
   return (
     <ToolCallGroup
       className={cn('min-w-0', animation)}

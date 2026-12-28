@@ -12,12 +12,7 @@ import { sshStepFacts } from './ssh-call'
 import { StepCard, StepStub } from './tool-call'
 import { ToolCard } from './tool-card'
 import { stackedGlyphs, stepFacts, useToolCallLabels } from './tool-call-model'
-import {
-  expandPrefsKey,
-  shouldAutoExpandGroup,
-  useAutoExpand,
-  useThreadExpandPrefs,
-} from './use-opened'
+import { useGroupExpansion, useThreadExpandPrefs } from './use-opened'
 
 interface SshRunGroupProps {
   sessionId: string
@@ -66,11 +61,7 @@ function SshCommands({ sessionId, entryIds, projectPath }: SshRunGroupProps) {
   }, [execs])
   const prefs = useThreadExpandPrefs()
   const revealNonce = useFindRevealGroupNonce(sessionId, entryIds)
-  const { open, opened, onOpenChange } = useAutoExpand(
-    shouldAutoExpandGroup(prefs),
-    expandPrefsKey(prefs),
-    revealNonce,
-  )
+  const { open, opened, onOpenChange } = useGroupExpansion(prefs, revealNonce)
   const label = t('ssh.exec.ran', {
     count: commands,
     servers: t('ssh.exec.servers', { count: servers }),

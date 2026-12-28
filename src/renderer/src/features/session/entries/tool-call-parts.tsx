@@ -31,7 +31,12 @@ import { toolCallStatus, useToolCallLabels } from './tool-call-model'
 import { ToolFileSection } from './tool-file-section'
 import { ContentBlock, ToolMedia } from './tool-parts'
 import { useDiffStats } from './use-diff-stats'
-import { expandPrefsKey, shouldAutoExpandFull, useThreadExpandPrefs } from './use-opened'
+import {
+  expandPrefsKey,
+  shouldAutoExpandFull,
+  shouldExpandThought,
+  useThreadExpandPrefs,
+} from './use-opened'
 
 type ContentPart = { item: ToolContent; index: number }
 
@@ -322,7 +327,8 @@ export const ThoughtBody = memo(function ThoughtBody({
   const prefs = useThreadExpandPrefs()
   const revealNonce = useFindRevealNonce(sessionId, entryId)
   if (!entry) return null
-  const fullThought = prefs.thoughtExpand === 'expanded' || prefs.autoExpandDepth === 'full'
+  const fullThought =
+    shouldExpandThought(prefs.thoughtExpand, entry) || prefs.autoExpandDepth === 'full'
   return (
     <ThoughtSummaryView
       sessionId={sessionId}

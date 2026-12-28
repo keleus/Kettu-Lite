@@ -234,11 +234,17 @@
       "description": "Show a notice after a turn when measured prompt cache hits drop sharply.",
       "keywords": "prompt cache hit miss drop notice warning tokens cost"
     },
+    "autoExpandSteps": {
+      "name": "Expand step lists by default",
+      "description": "Show each group’s steps. Thinking blocks and tool details follow their own settings.",
+      "keywords": "process steps list groups auto expand thinking reasoning collapse tools"
+    },
     "thoughtExpand": {
       "name": "Thinking blocks",
-      "description": "Whether reasoning and thinking blocks start collapsed or expanded.",
-      "keywords": "thinking reasoning thought expand collapse initial state",
+      "description": "Choose “With details” to expand a thought only when it adds information beyond its title.",
+      "keywords": "thinking reasoning thought expand collapse initial state body details title",
       "collapsed": "Collapsed",
+      "withBody": "With details",
       "expanded": "Expanded"
     },
     "autoExpandTools": {

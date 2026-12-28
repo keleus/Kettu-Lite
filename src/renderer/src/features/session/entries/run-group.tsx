@@ -43,12 +43,7 @@ import { BLOCK_STEPS, holdsReader, WINDOWED_STEPS } from './step-window'
 import { StepCard, StepStub } from './tool-call'
 import { useToolCallLabels, type StepFacts } from './tool-call-model'
 import { cachedStats, useDiffStats } from './use-diff-stats'
-import {
-  expandPrefsKey,
-  shouldAutoExpandRun,
-  useAutoExpand,
-  useThreadExpandPrefs,
-} from './use-opened'
+import { useGroupExpansion, useThreadExpandPrefs } from './use-opened'
 
 interface RunGroupProps {
   sessionId: string
@@ -103,6 +98,7 @@ function useRunSnapshot(
   projectPath: string,
   entryIds: readonly string[],
   latest: boolean,
+  checkThoughtBody: boolean,
 ): RunSnapshot {
   const cache = useRef<CachedRunSelection | undefined>(undefined)
   const key = useMemo(
@@ -117,6 +113,7 @@ function useRunSnapshot(
       entryIds,
       latest,
       byId: s.replicas[sessionId]?.state?.byId,
+      checkThoughtBody,
       localPrev: cache.current,
     })
     cache.current = next
@@ -194,15 +191,23 @@ export const RunGroup = memo(function RunGroup({
   const { t } = useTranslation('session')
   const labels = useToolCallLabels()
   const animation = useEntryAnimation(sessionId, entryIds[0]!)
-  const snapshot = useRunSnapshot(sessionId, projectPath, entryIds, latest)
+  const prefs = useThreadExpandPrefs()
+  const snapshot = useRunSnapshot(
+    sessionId,
+    projectPath,
+    entryIds,
+    latest,
+    prefs.thoughtExpand === 'withBody',
+  )
   // Loads the counts of every edit's diffs, which the line then reads from the cache.
   useDiffStats(snapshot.diffs)
-  const prefs = useThreadExpandPrefs()
   const revealNonce = useFindRevealGroupNonce(sessionId, entryIds)
   const hasRows = (fold?.rows.length ?? 0) > 0
   const grouped = snapshot.items.length > 1 || (hasRows && snapshot.items.length > 0)
-  const autoOpen = !fold && grouped && shouldAutoExpandRun(snapshot.items, prefs)
-  const auto = useAutoExpand(autoOpen, expandPrefsKey(prefs), revealNonce)
+  const auto = useGroupExpansion(prefs, revealNonce, {
+    items: snapshot.items,
+    enabled: !fold && grouped,
+  })
   const { opening } = auto
   const groupOpen = fold ? fold.open : auto.open
   // Steps stay mounted once shown, so a fold restored open still animates when it closes.
@@ -226,6 +231,7 @@ export const RunGroup = memo(function RunGroup({
     snapshot.items.length > WINDOWED_STEPS &&
     prefs.autoExpandTools === 'none' &&
     prefs.thoughtExpand !== 'expanded' &&
+    !snapshot.items.some((item) => item.hasThoughtBody) &&
     themedTool === null &&
     themedThought === null
   // A first open mounts the steps a window can show, with their entrance; the rest follow in a

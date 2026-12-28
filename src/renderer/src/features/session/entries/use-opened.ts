@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { AutoExpandDepth, AutoExpandTools, ThoughtExpandMode } from '@shared/settings'
 import type { ThreadEntry } from '@shared/thread'
 import type { ToolCallStatus } from '@renderer/components/affect/tool-call-card'
+import { thoughtHasBody } from '@renderer/lib/thought-title'
 import { useSettingsStore } from '@renderer/stores/settings'
 
 // Longer than an opening's entrance plays (session.css), so its class outlasts it.
@@ -28,30 +29,48 @@ export function expandPrefsKey(prefs: ThreadExpandPrefs): string {
   return `${prefs.autoExpandTools}:${prefs.autoExpandDepth}:${prefs.thoughtExpand}`
 }
 
-export function shouldAutoExpandRun(
-  entries: readonly { kind: ThreadEntry['kind']; facts?: { status: ToolCallStatus } | null }[],
-  prefs: ThreadExpandPrefs,
+export function shouldExpandThought(
+  mode: ThoughtExpandMode,
+  thought: { markdown: string } | string,
 ): boolean {
-  let hasThought = false
-  let hasNonThought = false
-  let hasFailedTool = false
-  for (const entry of entries) {
-    if (entry.kind === 'notice') continue
-    if (entry.kind === 'thought') hasThought = true
-    else {
-      hasNonThought = true
-      if (entry.kind === 'tool' && entry.facts?.status === 'error') hasFailedTool = true
-    }
-  }
-  return (
-    (prefs.thoughtExpand === 'expanded' && hasThought) ||
-    (prefs.autoExpandTools === 'failed' && hasFailedTool) ||
-    (prefs.autoExpandTools === 'all' && hasNonThought)
-  )
+  return mode === 'expanded' || (mode === 'withBody' && thoughtHasBody(thought))
 }
 
-export function shouldAutoExpandGroup(prefs: ThreadExpandPrefs): boolean {
-  return prefs.autoExpandTools === 'all'
+type RunItem = {
+  kind: ThreadEntry['kind']
+  facts?: { status: ToolCallStatus } | null
+  hasThoughtBody: boolean
+}
+
+function shouldAutoExpandRun(entries: readonly RunItem[], prefs: ThreadExpandPrefs): boolean {
+  return entries.some((entry) => {
+    if (entry.kind === 'notice') return false
+    if (entry.kind === 'thought') {
+      return (
+        prefs.thoughtExpand === 'expanded' ||
+        (prefs.thoughtExpand === 'withBody' && entry.hasThoughtBody)
+      )
+    }
+    return (
+      prefs.autoExpandTools === 'all' ||
+      (prefs.autoExpandTools === 'failed' &&
+        entry.kind === 'tool' &&
+        entry.facts?.status === 'error')
+    )
+  })
+}
+
+// Only the group responds to the list preference. A manually opened card keeps its state.
+export function useGroupExpansion(
+  prefs: ThreadExpandPrefs,
+  revealNonce: number,
+  run?: { items: readonly RunItem[]; enabled: boolean },
+) {
+  const expandSteps = useSettingsStore((s) => s.settings.thread.autoExpandSteps)
+  const autoOpen = run
+    ? run.enabled && (expandSteps || shouldAutoExpandRun(run.items, prefs))
+    : expandSteps || prefs.autoExpandTools === 'all'
+  return useAutoExpand(autoOpen, `${expandPrefsKey(prefs)}:${expandSteps}`, revealNonce)
 }
 
 export function shouldAutoExpandStep(
@@ -59,7 +78,7 @@ export function shouldAutoExpandStep(
   status: ToolCallStatus,
   prefs: ThreadExpandPrefs,
 ): boolean {
-  if (entry.kind === 'thought') return prefs.thoughtExpand === 'expanded'
+  if (entry.kind === 'thought') return shouldExpandThought(prefs.thoughtExpand, entry)
   if (entry.kind !== 'tool') return false
   if (prefs.autoExpandTools === 'none' || prefs.autoExpandDepth === 'groups') return false
   return prefs.autoExpandTools === 'all' || status === 'error'

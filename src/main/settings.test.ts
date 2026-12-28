@@ -4086,19 +4086,28 @@ describe('host remote read-only vs writable setting split', () => {
 describe('thread auto-expand settings', () => {
   it('uses defaults and keeps valid stored values on load', async () => {
     const fresh = (await SettingsStore.load(dir)).get().thread
+    expect(fresh.autoExpandSteps).toBe(false)
     expect(fresh.autoExpandTools).toBe('none')
     expect(fresh.autoExpandDepth).toBe('details')
-    expect(fresh.thoughtExpand).toBe('collapsed')
+    expect(fresh.thoughtExpand).toBe('withBody')
+
+    await save({ version: 1, thread: { autoExpandTools: 'none' } })
+    expect((await SettingsStore.load(dir)).get().thread.thoughtExpand).toBe('withBody')
+
+    await save({ version: 1, thread: { thoughtExpand: 'collapsed' } })
+    expect((await SettingsStore.load(dir)).get().thread.thoughtExpand).toBe('collapsed')
 
     await save({
       version: 1,
       thread: {
+        autoExpandSteps: true,
         autoExpandTools: 'all',
         autoExpandDepth: 'full',
         thoughtExpand: 'expanded',
       },
     })
     const loaded = (await SettingsStore.load(dir)).get().thread
+    expect(loaded.autoExpandSteps).toBe(true)
     expect(loaded.autoExpandTools).toBe('all')
     expect(loaded.autoExpandDepth).toBe('full')
     expect(loaded.thoughtExpand).toBe('expanded')
@@ -4106,54 +4115,39 @@ describe('thread auto-expand settings', () => {
     await save({
       version: 1,
       thread: {
+        autoExpandSteps: 'true',
         autoExpandTools: 'errors',
         autoExpandDepth: 'deep',
         thoughtExpand: true,
       },
     })
     const fallback = (await SettingsStore.load(dir)).get().thread
+    expect(fallback.autoExpandSteps).toBe(false)
     expect(fallback.autoExpandTools).toBe('none')
     expect(fallback.autoExpandDepth).toBe('details')
-    expect(fallback.thoughtExpand).toBe('collapsed')
+    expect(fallback.thoughtExpand).toBe('withBody')
   })
 
   it('validates, merges, persists and keeps thread expand settings on the client', async () => {
-    const patch = validateSettingsPatch({
-      thread: {
-        autoExpandTools: 'failed',
-        autoExpandDepth: 'groups',
-        thoughtExpand: 'expanded',
-      },
-    })
-    expect(patch).toEqual({
-      thread: {
-        autoExpandTools: 'failed',
-        autoExpandDepth: 'groups',
-        thoughtExpand: 'expanded',
-      },
-    })
+    const thread = {
+      autoExpandSteps: true,
+      autoExpandTools: 'failed',
+      autoExpandDepth: 'groups',
+      thoughtExpand: 'withBody',
+    }
+    const patch = validateSettingsPatch({ thread })
+    expect(patch).toEqual({ thread })
     const next = mergeSettings(DEFAULT_SETTINGS, patch)
-    expect(next.thread).toMatchObject({
-      autoExpandTools: 'failed',
-      autoExpandDepth: 'groups',
-      thoughtExpand: 'expanded',
-    })
+    expect(next.thread).toMatchObject(thread)
     expect(splitSettingsPatch(patch)).toEqual({ host: null, client: patch })
-    expect(withHostSettings(next, hostSettingsPart(DEFAULT_SETTINGS)).thread).toMatchObject({
-      autoExpandTools: 'failed',
-      autoExpandDepth: 'groups',
-      thoughtExpand: 'expanded',
-    })
+    expect(withHostSettings(next, hostSettingsPart(DEFAULT_SETTINGS)).thread).toMatchObject(thread)
 
     const store = await SettingsStore.load(dir)
     store.update(patch)
     await store.flush()
-    expect((await SettingsStore.load(dir)).get().thread).toMatchObject({
-      autoExpandTools: 'failed',
-      autoExpandDepth: 'groups',
-      thoughtExpand: 'expanded',
-    })
+    expect((await SettingsStore.load(dir)).get().thread).toMatchObject(thread)
 
+    expect(() => validateSettingsPatch({ thread: { autoExpandSteps: 1 } })).toThrow()
     expect(() => validateSettingsPatch({ thread: { autoExpandTools: 'some' } })).toThrow()
     expect(() => validateSettingsPatch({ thread: { autoExpandDepth: 'all' } })).toThrow()
     expect(() => validateSettingsPatch({ thread: { thoughtExpand: true } })).toThrow()

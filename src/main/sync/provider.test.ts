@@ -224,6 +224,9 @@ describe('sync provider whitelist & sanitization', () => {
     expect(portable['appearance.sidebarArrangement']).toBe('flat')
     expect(portable['appearance.sidebarActivityTime']).toBe(false)
     expect(portable['thread.promptCacheExpiryNotice']).toBe(false)
+    expect(extractPortableSettings({ thread: { thoughtExpand: 'withBody' } })).toEqual({
+      'thread.thoughtExpand.choice': 'withBody',
+    })
     expect(portable['terminal.fontSize']).toBe(13)
     expect(portable['git.backgroundFetch']).toBe(true)
     expect(portable['git.newSessionWorkspace']).toBe('worktree')

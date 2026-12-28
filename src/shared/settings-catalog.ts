@@ -436,6 +436,23 @@ function startedLimit(
   }
 }
 
+function threadDisplaySwitch(
+  row: string,
+  key: 'autoExpandSteps' | 'autoCollapseAfterTurn' | 'outlineSummaries' | 'webLinkPreviews',
+): CatalogEntry {
+  return {
+    section: 'conversation',
+    row,
+    group: 'conversation.groups.display',
+    name: `general.${key}.name`,
+    description: `general.${key}.description`,
+    keywords: `general.${key}.keywords`,
+    part: 'desktop',
+    access: 'change',
+    ...flag('thread', key, (file) => file.thread[key]),
+  }
+}
+
 const ENTRIES = {
   // ---- General
   'general.language': {
@@ -722,17 +739,7 @@ const ENTRIES = {
     get: (file) => closeBehavior(file),
     patch: (value, file) => chooseCloseBehavior(value as CloseBehavior, file),
   },
-  'general.outline-summaries': {
-    section: 'conversation',
-    row: 'outline-summaries',
-    group: 'conversation.groups.display',
-    name: 'general.outlineSummaries.name',
-    description: 'general.outlineSummaries.description',
-    keywords: 'general.outlineSummaries.keywords',
-    part: 'desktop',
-    access: 'change',
-    ...flag('thread', 'outlineSummaries', (file) => file.thread.outlineSummaries),
-  },
+  'general.outline-summaries': threadDisplaySwitch('outline-summaries', 'outlineSummaries'),
   'general.prompt-cache-drop-notice': {
     section: 'notifications',
     row: 'prompt-cache-drop-notice',
@@ -744,6 +751,7 @@ const ENTRIES = {
     access: 'change',
     ...flag('thread', 'promptCacheDropNotice', (file) => file.thread.promptCacheDropNotice),
   },
+  'general.auto-expand-steps': threadDisplaySwitch('auto-expand-steps', 'autoExpandSteps'),
   'general.thought-expand': {
     section: 'conversation',
     row: 'thought-expand',
@@ -792,28 +800,11 @@ const ENTRIES = {
       choices(AUTO_EXPAND_DEPTHS, (depth) => `general.autoExpandDepth.${depth}`),
     ),
   },
-  'general.auto-collapse-after-turn': {
-    section: 'conversation',
-    row: 'auto-collapse-after-turn',
-    group: 'conversation.groups.display',
-    name: 'general.autoCollapseAfterTurn.name',
-    description: 'general.autoCollapseAfterTurn.description',
-    keywords: 'general.autoCollapseAfterTurn.keywords',
-    part: 'desktop',
-    access: 'change',
-    ...flag('thread', 'autoCollapseAfterTurn', (file) => file.thread.autoCollapseAfterTurn),
-  },
-  'general.web-link-previews': {
-    section: 'conversation',
-    row: 'web-link-previews',
-    group: 'conversation.groups.display',
-    name: 'general.webLinkPreviews.name',
-    description: 'general.webLinkPreviews.description',
-    keywords: 'general.webLinkPreviews.keywords',
-    part: 'desktop',
-    access: 'change',
-    ...flag('thread', 'webLinkPreviews', (file) => file.thread.webLinkPreviews),
-  },
+  'general.auto-collapse-after-turn': threadDisplaySwitch(
+    'auto-collapse-after-turn',
+    'autoCollapseAfterTurn',
+  ),
+  'general.web-link-previews': threadDisplaySwitch('web-link-previews', 'webLinkPreviews'),
   ...replyCardEntries,
   ...modelLineEntries,
   'general.open-at-login': {

@@ -5,6 +5,7 @@ import {
   type AnyToolContent,
   type ThreadEntry,
 } from '@shared/thread'
+import { thoughtHasBody } from '@renderer/lib/thought-title'
 import { onMediaCacheInvalidate } from '../media/grants'
 import { thoughtTitle, toolStep, type RunStep } from './helpers'
 import { drawnTiles, trailingPictures, type DrawnTile, type RowPicture } from './row-pictures'
@@ -21,6 +22,7 @@ export interface RunItemSnapshot {
   kind: ThreadEntry['kind']
   facts: StepFacts | null
   step: RunStep | null
+  hasThoughtBody: boolean
 }
 
 /**
@@ -143,6 +145,7 @@ export function sameRunSnapshot(a: RunSnapshot, b: RunSnapshot): boolean {
     if (
       ia.id !== ib.id ||
       ia.kind !== ib.kind ||
+      ia.hasThoughtBody !== ib.hasThoughtBody ||
       !sameStepFacts(ia.facts, ib.facts) ||
       !sameRunStep(ia.step, ib.step)
     ) {
@@ -157,6 +160,7 @@ export function buildRunSnapshot(
   entries: readonly (ThreadEntry | undefined)[],
   latest: boolean,
   projectPath?: string | null,
+  checkThoughtBody = false,
 ): RunSnapshot {
   const shown: ThreadEntry[] = []
   for (const entry of entries) {
@@ -176,7 +180,13 @@ export function buildRunSnapshot(
     } else if (entry.kind === 'memory' && isMemoryStep(entry)) {
       step = { kind: 'memory' }
     }
-    items.push({ id: entry.id, kind: entry.kind, facts, step })
+    items.push({
+      id: entry.id,
+      kind: entry.kind,
+      facts,
+      step,
+      hasThoughtBody: checkThoughtBody && entry.kind === 'thought' && thoughtHasBody(entry),
+    })
   }
 
   const pictures = trailingPictures(shown, projectPath)
@@ -339,9 +349,11 @@ export function selectCachedRunSnapshot(params: {
   entryIds: readonly string[]
   latest: boolean
   byId: Readonly<Record<string, ThreadEntry>> | undefined
+  checkThoughtBody?: boolean
   localPrev?: CachedRunSelection
 }): CachedRunSelection {
-  const { key, sessionId, projectPath, entryIds, latest, byId, localPrev } = params
+  const { sessionId, projectPath, entryIds, latest, byId, localPrev, checkThoughtBody } = params
+  const key = checkThoughtBody ? `${params.key}\0body` : params.key
   const exact = localPrev?.key === key ? localPrev : readCachedRunSelection(key)
   const exactMatchesIds =
     exact !== undefined &&
@@ -367,7 +379,7 @@ export function selectCachedRunSnapshot(params: {
   }
 
   const rawEntries = entryIds.map((id) => byId?.[id])
-  const candidate = buildRunSnapshot(sessionId, rawEntries, latest, projectPath)
+  const candidate = buildRunSnapshot(sessionId, rawEntries, latest, projectPath, checkThoughtBody)
   const prevSnapshot = (exactMatchesIds ? exact.snapshot : undefined) ?? localPrev?.snapshot
   if (prevSnapshot && sameRunSnapshot(prevSnapshot, candidate)) {
     const kept: CachedRunSelection = {

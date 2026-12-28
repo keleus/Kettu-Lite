@@ -233,11 +233,17 @@
       "description": "回合结束后，若实测提示词缓存命中率明显下降，则显示提醒。",
       "keywords": "提示词 缓存 命中 下降 提醒 警告 费用 prompt cache hit miss drop notice"
     },
+    "autoExpandSteps": {
+      "name": "默认展开过程步骤",
+      "description": "展开每组步骤的列表。思考正文和工具调用详情按各自的设置显示。",
+      "keywords": "过程 步骤 列表 分组 展开 思考 折叠 工具调用"
+    },
     "thoughtExpand": {
       "name": "思考过程默认状态",
-      "description": "推理与思考块在对话中默认折叠还是展开。",
-      "keywords": "思考 推理 初始状态 默认展开 折叠 展开 thinking reasoning",
+      "description": "选择“有正文时展开”后，仅当思考内容与标题不同时才自动展开。",
+      "keywords": "思考 推理 初始状态 默认展开 折叠 展开 标题 正文 thinking reasoning",
       "collapsed": "折叠",
+      "withBody": "有正文时展开",
       "expanded": "展开"
     },
     "autoExpandTools": {

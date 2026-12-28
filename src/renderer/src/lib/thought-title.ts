@@ -40,7 +40,7 @@ function findCodeSpanEnd(text: string, from: number, run: number): number {
  * 提取行首领先加粗标题（`**...**`、`__...__`、`***...***`、`___...___`）。
  * 扫描闭合标记时跳过反引号行内代码，并避免将 `__init__.py` 这类带扩展名的标识符误判为加粗标题。
  */
-function extractLeadingBold(line: string): string | null {
+function extractLeadingBold(line: string): { text: string; end: number } | null {
   const candidates: string[] = []
   if (line.startsWith('***')) candidates.push('***', '**')
   else if (line.startsWith('**')) candidates.push('**')
@@ -69,7 +69,7 @@ function extractLeadingBold(line: string): string | null {
         // 下划线定界符后紧跟单词字符或 `.ext`（如 `__init__.py`）时属于标识符而非强调闭合
         if (isUnderscore && /^(?:[\p{L}\p{N}_]|\.\w)/u.test(after)) continue
         const inner = line.slice(markerLen, i)
-        if (inner.trim() !== '') return inner
+        if (inner.trim() !== '') return { text: inner, end: i + markerLen }
         break
       }
     }
@@ -209,17 +209,47 @@ function stripInlineMarkdown(text: string): string {
   return cleaned.trim()
 }
 
-/**
- * 提取思考条目的纯文本标题：优先使用首行领先的加粗文本，否则提取首行第一句。
- */
-export function thoughtTitle(markdown: string): string | null {
+function thoughtHeading(markdown: string) {
   const start = markdown.trimStart()
-  if (start === '') return null
   const nl = start.indexOf('\n')
-  const rawLine = (nl === -1 ? start : start.slice(0, nl)).replace(/\r$/, '')
-  const line = stripBlockPrefix(rawLine.trimStart())
-  if (line === '') return null
-  const first = extractLeadingBold(line) ?? firstSentence(line)
-  const title = stripInlineMarkdown(first)
-  return title === '' ? null : title
+  const line = stripBlockPrefix(nl === -1 ? start : start.slice(0, nl).replace(/\r$/, ''))
+  const bold = extractLeadingBold(line)
+  const first = bold?.text ?? firstSentence(line)
+  return {
+    title: stripInlineMarkdown(first),
+    rest: line.slice(bold?.end ?? first.length),
+    following: nl === -1 ? '' : start.slice(nl + 1),
+  }
+}
+
+export function thoughtTitle(markdown: string): string | null {
+  return thoughtHeading(markdown).title || null
+}
+
+/** Compare visible text so a formatted title or a repeated heading stays folded. */
+function hasDistinctBody(markdown: string): boolean {
+  const { title, rest, following } = thoughtHeading(markdown)
+  const normalized = title.replace(/\s+/g, ' ')
+  const distinct = (line: string): boolean => {
+    const text = stripInlineMarkdown(stripBlockPrefix(line.trim())).replace(/\s+/g, ' ')
+    return text !== '' && text !== normalized
+  }
+  if (rest && distinct(rest)) return true
+  for (const match of following.matchAll(/[^\r\n]+/g)) {
+    if (distinct(match[0])) return true
+  }
+  return false
+}
+
+// The group, card and body share immutable thought entries, including during streaming.
+type Thought = { readonly markdown: string }
+const hasBody = new WeakMap<Thought, boolean>()
+
+export function thoughtHasBody(thought: Thought | string): boolean {
+  if (typeof thought === 'string') return hasDistinctBody(thought)
+  const cached = hasBody.get(thought)
+  if (cached !== undefined) return cached
+  const result = hasDistinctBody(thought.markdown)
+  hasBody.set(thought, result)
+  return result
 }
