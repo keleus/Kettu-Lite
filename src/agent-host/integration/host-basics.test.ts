@@ -1759,21 +1759,19 @@ describe('the last used agent (#8054, #6874)', () => {
 })
 
 describe('listing translation', () => {
-  it('says that no agent can translate, and logs it without the text', async () => {
-    // Without deletion no session can be hidden, so nothing may run in the background.
-    const host = await startTestHost({ agentEnv: { FAKE_AGENT_WITHOUT: 'delete,close' } })
+  it('rejects marketplace translation in Lite without logging the listing', async () => {
+    const host = await startTestHost()
     try {
       const text = 'Builds the private quarterly numbers page.'
       await expect(
         host.connect().request('market.translateListing', { text, language: 'zh-CN' }),
       ).rejects.toMatchObject({
         code: 'unavailable',
-        message: expect.stringContaining('lightweight tasks') as string,
+        message: 'This feature is unavailable in Kettu Lite.',
       })
       const { diagnostics } = host.host as unknown as { diagnostics: Diagnostics }
-      const logged = diagnostics.logEntries().filter((entry) => entry.level === 'warn')
-      expect(logged.map((entry) => entry.message)).toContainEqual(
-        expect.stringMatching(/could not translate a listing: no-(?:hidden-)?agent/),
+      expect(diagnostics.logEntries().map((entry) => entry.message)).not.toContainEqual(
+        expect.stringContaining('could not translate a listing'),
       )
       expect(JSON.stringify(diagnostics.logEntries())).not.toContain('quarterly')
     } finally {
