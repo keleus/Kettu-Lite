@@ -1,6 +1,11 @@
 import { createHash, randomInt } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  LITE_DEFAULT_GROUPS_OFF,
+  LITE_DEFAULT_TOOLS_OFF,
+  KETTU_BUILTIN_GROUPS,
+} from '@shared/kettu-builtin'
 import { sameComputerAppId } from '@shared/computer-use'
 import {
   FIGMA_LOCAL_MCP_URL,
@@ -546,6 +551,20 @@ export class SettingsStore {
     // sharing and git names masked with no way to show them.
     const clearedHide = settings.privacy.hideAccount
     if (clearedHide) settings.privacy.hideAccount = false
+    // Recognize only the unmodified previous Lite preset. Keep custom tool and skill choices.
+    const kettu = settings.mcp.kettu
+    const previousGroups = KETTU_BUILTIN_GROUPS.filter(
+      (group) =>
+        group === 'computer' || group === 'genui' || LITE_DEFAULT_GROUPS_OFF.includes(group),
+    )
+    const migratedLite =
+      JSON.stringify(kettu.disabledGroups) === JSON.stringify(previousGroups) &&
+      JSON.stringify(kettu.disabledTools) ===
+        JSON.stringify(LITE_DEFAULT_TOOLS_OFF.filter((tool) => tool !== 'save_card'))
+    if (migratedLite) {
+      kettu.disabledGroups = [...LITE_DEFAULT_GROUPS_OFF]
+      kettu.disabledTools = [...LITE_DEFAULT_TOOLS_OFF]
+    }
     // 远程访问已取消单独的终端开关，旧配置中遗留的 false 在加载时统一迁移为 true
     const migratedTerminal = !settings.remote.terminal
     if (migratedTerminal) settings.remote.terminal = true
@@ -636,6 +655,7 @@ export class SettingsStore {
       needsDirect ||
       needsUsageLogs ||
       clearedHide ||
+      migratedLite ||
       migratedTerminal ||
       needsStartedSessionsMigration ||
       migratedFigmaMcp ||

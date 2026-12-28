@@ -35,7 +35,7 @@ export const GENUI_TOOLS: Tool[] = [
     name: RENDER_UI_TOOL,
     title: 'Render interactive UI in session',
     description:
-      'Renders an inline interactive card from a native spec or offline HTML. Pass id to update or resume waiting.',
+      'Use for interactive diagrams, summaries, visual comparisons and charts in Kettu. See kettu-genui for static cards. Takes a native spec or offline HTML. Pass id to update or resume waiting.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -32,11 +32,13 @@ export const REMOVED_GROUPS: ReadonlySet<string> = new Set([
   'computer',
 ])
 
-/** New profiles start with session lookup, dispatch and optional progress. */
+/** New profiles start with inline visualizations, session coordination and progress. */
 export const LITE_DEFAULT_GROUPS_OFF = KETTU_BUILTIN_GROUPS.filter(
-  (group) => group !== 'sessions' && group !== 'plan' && !REMOVED_GROUPS.has(group),
+  (group) =>
+    group !== 'sessions' && group !== 'genui' && group !== 'plan' && !REMOVED_GROUPS.has(group),
 )
 export const LITE_DEFAULT_TOOLS_OFF = [
+  'save_card',
   'archive_completed_subsessions',
   'archive_session',
   'mark_session_read',

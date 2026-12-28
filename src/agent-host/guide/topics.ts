@@ -765,13 +765,12 @@ export const SKILL_SPECS: readonly SkillSpec[] = [
     name: 'kettu-genui',
     topic: 'genui',
     description: () =>
-      'Render an interactive UI card inline in the conversation (configurator, live calculator, ' +
-      'filterable table, chart, multi-field form) using render_ui, or make a card replies can ' +
-      'draw again with save_card.',
+      'Use when drawing diagrams, comparing results, summarizing work or test outcomes, or explaining trends in Kettu. Choose a native summary card, chart, Mermaid diagram or interactive render_ui view.',
     body: (flags) =>
       [
         '# Inline cards',
-        'Show a result once. A Markdown image or table is enough for static output. Keep verification screenshots private unless requested.',
+        'For a summary with several findings, use a fenced `ui points` Markdown table with Point | Why | Figure. For verification results use `ui checks` with Name | State | Detail. Put the conclusion in a title line above the table. Keep short replies in prose. Keep verification screenshots private unless requested.',
+        'For a flow or architecture diagram, draw a fenced Mermaid diagram. For a static comparison or trend, prefer a native chart. Use render_ui when the reader can filter, adjust or explore the result.',
         'A fenced `ui chart` takes a title, kind (bar or line), then a Markdown table. A fenced `ui app` takes a self-contained offline HTML page.',
         toolOn(flags, 'genui', 'render_ui') &&
           'For interactive input, `render_ui` takes a title and a spec with a body of nodes (text, metric, chart, table, slider, select, button). For example `{"title":"Count","state":{"n":1},"spec":{"body":[{"type":"slider","label":"Count","bind":"n","min":1,"max":10,"step":1}]}}`. For custom layouts use mode "html" with offline HTML and window.kettuGenUi.submit(action, options). Use blocking only with a submit control. Pass the same id to update or resume waiting.',

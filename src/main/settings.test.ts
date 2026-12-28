@@ -5385,7 +5385,7 @@ describe('Kettu 内置 MCP 能力组与单工具裁剪配置校验与合并', ()
   })
 
   it('starts quiet and distinguishes an explicit empty filter from a missing filter', async () => {
-    expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).toContain('genui')
+    expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).not.toContain('genui')
     expect(DEFAULT_SETTINGS.mcp.kettu.disabledGroups).not.toContain('sessions')
     expect(DEFAULT_SETTINGS.mcp.kettu.disabledTools).toContain('post_inbox')
     expect(DEFAULT_SETTINGS.general.promptSuggestions).toBe(false)
