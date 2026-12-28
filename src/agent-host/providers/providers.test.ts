@@ -237,6 +237,30 @@ describe('provider preset manifest signing and merging', () => {
     }
   })
 
+  it('keeps API-only credentials out of harnesses across restarts', async () => {
+    const userDataPath = await makeTempDir()
+    const options = { userDataPath, saveSecretKey: async () => {} }
+    const library = new ProviderLibrary(options)
+    await library.load()
+    const input = {
+      name: 'Translator',
+      endpoints: { chat: 'https://example.org/v1' },
+      apiOnly: true,
+    }
+    const created = await library.create(input)
+    await library.flush()
+    const next = new ProviderLibrary(options)
+    await next.load()
+    const provider = next.get(created.id)!
+    expect(provider.apiOnly).toBe(true)
+    expect(resolveProviderRoute('codex', provider).kind).toBe('unavailable')
+    const port = createHostProviderLibraryPort(next)
+    expect(await port.listProviders()).toEqual([])
+    expect(await port.getProvider(created.id)).toBeNull()
+    expect(port.getProviderSync?.(created.id)).toBeNull()
+    expect(await port.readProviderKey(created.id)).toBeNull()
+  })
+
   it('merges preset updates while preserving user-modified models and disabled toggles', async () => {
     const dir = await makeTempDir()
     const storedSecrets = new Map<string, string>()

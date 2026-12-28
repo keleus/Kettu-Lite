@@ -77,6 +77,7 @@ export interface StoredProvider {
   status: ProviderStatus
   models: ProviderModel[]
   modelsPicked?: boolean
+  apiOnly?: boolean
   disabled?: boolean
   newModels?: ProviderNewModels
   createdAt: number
@@ -404,6 +405,7 @@ export function sanitizeStoredProvider(
       budget,
       status,
       models,
+      ...(raw.apiOnly === true ? { apiOnly: true } : {}),
       ...(raw.modelsPicked === true ? { modelsPicked: true } : {}),
       ...(raw.disabled === true ? { disabled: true } : {}),
       ...(PROVIDER_NEW_MODELS.includes(raw.newModels as ProviderNewModels)

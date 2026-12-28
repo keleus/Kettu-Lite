@@ -250,6 +250,7 @@ export interface HostSyncModelProviderItem {
   models: HostSyncProviderModel[]
   /** True once the user has ticked or unticked a model (see `ModelProvider.modelsPicked`). */
   modelsPicked?: boolean
+  apiOnly?: boolean
   /** What the user edited of the models (see `ProviderModel`); 0.1.99 and earlier omit it. */
   modelEdits?: SyncedModelEdits[]
   /** The user chose this version: it applies whole. Set on this computer only, never synced. */

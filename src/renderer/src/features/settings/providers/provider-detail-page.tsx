@@ -360,7 +360,11 @@ function ProviderDetailBody({
         )
       )}
 
-      <ProviderAgentsSection provider={provider} onError={setError} />
+      {provider.apiOnly ? (
+        <p className="kmp-sec text-secondary">{t('general.lightModel.apiHint')}</p>
+      ) : (
+        <ProviderAgentsSection provider={provider} onError={setError} />
+      )}
 
       <ProviderModelsSection
         provider={provider}

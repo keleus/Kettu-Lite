@@ -685,6 +685,7 @@ export interface PortableModelProviderItem {
   models: PortableProviderModel[]
   /** True once the user has ticked or unticked a model (see `ModelProvider.modelsPicked`). */
   modelsPicked?: boolean
+  apiOnly?: boolean
   /** What the user edited of the models (see `ProviderModel`); 0.1.99 and earlier omit it. */
   modelEdits?: SyncedModelEdits[]
   needsCredentials: boolean
@@ -1973,6 +1974,7 @@ export function sanitizeModelProviderStructure(provider: ModelProvider): Portabl
     currency: provider.currency,
     budget: provider.budget ? cloneJson(provider.budget) : null,
     models,
+    ...(provider.apiOnly === true ? { apiOnly: true } : {}),
     ...(provider.modelsPicked ? { modelsPicked: true } : {}),
     modelEdits: syncedModelEdits(provider.models),
     needsCredentials: provider.authKind !== 'none',

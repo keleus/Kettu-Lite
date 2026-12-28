@@ -745,7 +745,7 @@ function conversionPlan(
 export function resolveProviderRoute(
   agent: AgentId | HarnessId,
   provider: Pick<ModelProvider, 'endpoints'> &
-    Partial<Pick<ModelProvider, 'authKind' | 'headers'>> & {
+    Partial<Pick<ModelProvider, 'authKind' | 'headers' | 'apiOnly'>> & {
       status?: Pick<ProviderStatus, 'protocols'> | null
     },
   binding?: Pick<AgentProviderBinding, 'convert'> | null,
@@ -753,7 +753,7 @@ export function resolveProviderRoute(
 ): ProviderRoute {
   const harnessId = harnessOf(agent)
   const supported = protocolsForModel(harnessId, model?.id)
-  const available = usableProviderProtocols(provider, model)
+  const available = provider.apiOnly ? [] : usableProviderProtocols(provider, model)
 
   if (supported.length === 0) {
     return {

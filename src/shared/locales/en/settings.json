@@ -149,6 +149,9 @@
       "keywords": "password sudo ssh sign in login test account code"
     },
     "lightModel": {
+      "api": "API only",
+      "apiHint": "Use for lightweight tasks and translation. Never add these models to an agent.",
+      "apiMissing": "API model unavailable",
       "name": "Model for lightweight tasks",
       "description": "Writes titles, branch names, commit messages, report drafts and thinking translations, on that agent’s plan.",
       "keywords": "model small title branch outline commit report translate translation thought thinking reasoning credits plan",

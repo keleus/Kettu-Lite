@@ -93,7 +93,7 @@ export function AgentModelProvidersSection({ status }: { status: AgentStatus }) 
   const { config } = sources
   // One that is off everywhere is on the providers page only.
   const providers = useMemo(
-    () => sources.providers.filter((provider) => !provider.disabled),
+    () => sources.providers.filter((provider) => !provider.disabled && !provider.apiOnly),
     [sources.providers],
   )
   const pendingRows = useAgentProviderPendingRows(hostId, status.id)

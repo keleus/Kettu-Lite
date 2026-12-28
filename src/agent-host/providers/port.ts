@@ -82,22 +82,25 @@ export function createHostProviderLibraryPort(
 ): ProviderLibraryPort {
   return {
     async listProviders() {
-      return library.list().map(usableView)
+      return library
+        .list()
+        .filter((provider) => !provider.apiOnly)
+        .map(usableView)
     },
     async getProvider(providerId) {
       const provider = library.get(providerId)
-      return provider && usableView(provider)
+      return provider && !provider.apiOnly ? usableView(provider) : null
     },
     getProviderSync(providerId) {
       const provider = library.get(providerId)
-      return provider && usableView(provider)
+      return provider && !provider.apiOnly ? usableView(provider) : null
     },
     async listPresets() {
       const state = await library.presets()
       return state.presets
     },
     async readProviderKey(providerId) {
-      return library.getSecretKey(providerId)
+      return library.get(providerId)?.apiOnly ? null : library.getSecretKey(providerId)
     },
     async importProvider(input) {
       return library.create(toCreateInput(input))

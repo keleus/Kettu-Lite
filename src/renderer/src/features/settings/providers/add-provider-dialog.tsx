@@ -23,6 +23,7 @@ import {
   Link01Icon,
   SquareLock02Icon,
 } from '@hugeicons/core-free-icons'
+import { Switch } from '@renderer/components/ui/switch'
 import { useTranslation } from 'react-i18next'
 import { isProviderKeyQuota } from '@shared/agent-providers'
 import {
@@ -265,6 +266,7 @@ export function AddProviderDialog({
     start.kind === 'preset' ? presetModels(start.preset) : [],
   )
   const [modelsPicked, setModelsPicked] = useState(false)
+  const [apiOnly, setApiOnly] = useState(false)
   const [chosenAgents, setChosenAgents] = useState<readonly AgentId[]>([])
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -319,6 +321,7 @@ export function AddProviderDialog({
     setTestResult(null)
     setModels(next.kind === 'preset' ? presetModels(next.preset) : [])
     setModelsPicked(false)
+    setApiOnly(false)
     setChosenAgents([])
     setSaveError(null)
     setPendingBind(null)
@@ -913,12 +916,15 @@ export function AddProviderDialog({
               models,
               ...(modelsPicked ? { modelsPicked } : {}),
             }
+      if (apiOnly && !fromAgentId) input.apiOnly = true
       const shouldDisableOfficial =
         canOfferDisableOfficial &&
         (Boolean(pendingBind) || testPassed || canSubmit) &&
         disableOfficial
       // Another address may have left out an agent chosen before.
-      const agentIds = offeredAgents.flatMap(({ id }) => (chosenAgents.includes(id) ? [id] : []))
+      const agentIds = input.apiOnly
+        ? []
+        : offeredAgents.flatMap(({ id }) => (chosenAgents.includes(id) ? [id] : []))
       const createOptions: AddProviderCreateOptions = {
         ...(canOfferDisableOfficial ? { disableOfficial: shouldDisableOfficial } : {}),
         ...(pendingBind
@@ -1464,7 +1470,16 @@ export function AddProviderDialog({
                 )}
               </div>
 
-              {(connectionAccepted || unverified) && (
+              {!fromAgentId && (connectionAccepted || unverified) && (
+                <label className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 flex-col">
+                    {t('general.lightModel.api')}
+                    <small className="text-tertiary">{t('general.lightModel.apiHint')}</small>
+                  </span>
+                  <Switch checked={apiOnly} onCheckedChange={setApiOnly} disabled={saving} />
+                </label>
+              )}
+              {!apiOnly && (connectionAccepted || unverified) && (
                 <ProviderAgentsField
                   agents={offeredAgents}
                   chosen={chosenAgents}

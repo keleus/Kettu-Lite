@@ -162,7 +162,9 @@ export function AddAgentDialog({
   const busyRef = useRef(false)
   const rollingBackRef = useRef(false)
   const hostSources = useHostModelProviders(hostId)
-  const hostProviders = hostSources.providers.filter((provider) => !provider.disabled)
+  const hostProviders = hostSources.providers.filter(
+    (provider) => !provider.disabled && !provider.apiOnly,
+  )
   const globalProxy = useSettingsStore((s) => s.settings.proxy ?? DEFAULT_SETTINGS.proxy)
   const checkpoint = flowState.checkpoint
   const hasPartialFailure = checkpoint !== null && flowState.lastErrorPhase !== null

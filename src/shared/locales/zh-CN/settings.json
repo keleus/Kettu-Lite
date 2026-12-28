@@ -148,6 +148,9 @@
       "keywords": "密码 登录 验证码 测试账号 password sudo ssh sign in login test account code"
     },
     "lightModel": {
+      "api": "仅通过 API 调用",
+      "apiHint": "用于辅助任务和翻译，不会添加到任何智能体。",
+      "apiMissing": "API 模型不可用",
       "name": "轻量任务的模型",
       "description": "用来写标题、分支名、提交信息、问题报告草稿和思考翻译，用掉这个智能体的套餐额度。",
       "keywords": "模型 小模型 标题 分支 大纲 提交信息 问题报告 思考翻译 思考 推理 翻译 译文 额度 model small title branch outline commit translate translation thought thinking reasoning",

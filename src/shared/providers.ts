@@ -383,6 +383,7 @@ export interface ModelProvider {
    * a provider nobody picked from, whose unticked models are still offered.
    */
   modelsPicked?: boolean
+  apiOnly?: boolean
   /** Switched off by the user: no menu and nothing automatic offers its models. */
   disabled?: boolean
   /** The user's choice for models added later; absent while the catalog's size decides. */
@@ -475,6 +476,7 @@ export interface ProviderCreateInput {
   models?: readonly ProviderModel[]
   /** The user ticked or unticked a model while adding it (see `ModelProvider.modelsPicked`). */
   modelsPicked?: boolean
+  apiOnly?: boolean
   newModels?: ProviderNewModels
 }
 
