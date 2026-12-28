@@ -150,6 +150,7 @@ import { registerCaretIpc } from './caret-ipc'
 import { registerUnreadFilesIpc } from './unread-files-ipc'
 import { notifyTest, previewNotificationSound } from './notifications'
 import { locateOutsideItem, openLocalFile, showLocalItem } from './open-file'
+import { requestComputerPermission } from './computer-use'
 import { registerQuitConfirmationIpc, type QuitFlow } from './quit'
 import type { HostMedia } from './host-media'
 import type { HostSessions } from './host-sessions'
@@ -158,8 +159,6 @@ import {
   mergeSettings,
   validateSettingsPatch,
 } from './settings-schema'
-import { registerPageClipboardIpc } from './remote-desktop/clipboard'
-import { registerScreenWindowIpc, type ScreenWindows } from './remote-desktop/screen-windows'
 import type { HostPairingListener, RemoteHost } from './remote-host'
 import { listenChoices } from '../remote-host/addresses'
 import type { RemoteOffers } from './remote-offer'
@@ -189,7 +188,6 @@ import {
   type GlobalShortcutStatus,
 } from '@shared/shortcuts'
 import type { MarketKeys } from './market-keys'
-import { registerComputerIpc } from './computer-ipc'
 import {
   fullDiskAccessStatus,
   openFullDiskAccessSettings,
@@ -250,8 +248,6 @@ export interface IpcDeps {
   agentHost: AgentHost
   terminalHost: TerminalHost
   deviceHost: DeviceHost
-  connectRemoteDesktop(sender: WebContents): void
-  screenWindows: ScreenWindows
   genUiFrames: GenUiFrames
   siteIcons: SiteIcons
   mediaGrants: MediaGrants
@@ -962,8 +958,6 @@ export function registerIpcHandlers({
   agentHost,
   terminalHost,
   deviceHost,
-  connectRemoteDesktop,
-  screenWindows,
   genUiFrames,
   siteIcons,
   mediaGrants,
@@ -2137,7 +2131,6 @@ export function registerIpcHandlers({
     return manageWsl(id, { kind: 'uninstall', data })
   })
 
-  registerComputerIpc(handle, absolutePath)
   const globalShortcut = (id: unknown) => {
     if (!isGlobalShortcutId(id)) throw new Error('The shortcut must be a global one')
     return globalShortcuts[id]
@@ -2149,6 +2142,11 @@ export function registerIpcHandlers({
     void areaCapture.start()
   })
   handle('area-capture:take', 0, () => areaCapture.take())
+  // Screen recording is requested only from the composer's explicit screenshot action.
+  handle('computer:request-permission', 1, (_, kind) => {
+    if (kind !== 'screen-recording') throw new Error('Unsupported permission')
+    return requestComputerPermission(kind)
+  })
   handle('file-access:status', 0, () => fullDiskAccessStatus())
   handle('file-access:start-recovery', 1, (_, error) => {
     if (typeof error !== 'string') throw new Error('The error must be a string')
@@ -2166,25 +2164,6 @@ export function registerIpcHandlers({
   on('agent-host:connect', (event) => agentHost.connect(event.sender))
   on('terminal-host:connect', (event) => terminalHost.connect(event.sender))
   on('device-host:connect', (event) => deviceHost.connect(event.sender))
-  on('remote-desktop:connect', (event) => connectRemoteDesktop(event.sender))
-  on('remote-desktop:open-viewer', (event, sessionId, hostId, params) => {
-    if (
-      !Number.isSafeInteger(sessionId) ||
-      typeof hostId !== 'string' ||
-      hostId.trim().length === 0 ||
-      hostId.length > 128
-    ) {
-      return
-    }
-    remoteHost.openRemoteDesktopViewer(
-      event.sender,
-      sessionId as number,
-      hostId,
-      params && typeof params === 'object' ? (params as Record<string, unknown>) : undefined,
-    )
-  })
-  registerPageClipboardIpc(handle, clipboard)
-  registerScreenWindowIpc(handle, on, screenWindows)
   on('host-sessions:connect', (event) => {
     hostSessions.connect(event.sender)
     remoteHost.connectWindowEvents(event.sender)

@@ -91,7 +91,13 @@ it('offers session coordination and progress without appending a behavior prompt
 it('excludes removed groups even after enabling all optional tools', async () => {
   const { attach, service, port, id } = await start(undefined, true)
   const { server, list, call } = attach()
-  const removed = ['browser_navigate', 'create_artifact', 'remember', 'list_memories']
+  const removed = [
+    'computer_get_window_state',
+    'browser_navigate',
+    'create_artifact',
+    'remember',
+    'list_memories',
+  ]
   const options = (await list()).filter(({ name }) =>
     ['request_decision', 'post_inbox'].includes(name),
   )

@@ -515,29 +515,6 @@ function MultiRelayCard({ extras }: { extras?: ReactNode }) {
                     ))}
                   </span>
                 </div>
-                <div className="k-relay-preview__line">
-                  <span className="k-relay-preview__tag">{t('remote.relay.combo.previewRd')}</span>
-                  <span className="k-relay-preview__chain">
-                    <span className="k-relay-preview__node k-relay-preview__node--base">
-                      {t('remote.relay.combo.directP2pFirst')}
-                    </span>
-                    {preview.remoteDesktop.map((step) => (
-                      <span key={step.slot} className="k-relay-preview__seg">
-                        <span className="k-relay-preview__arrow" aria-hidden>
-                          →
-                        </span>
-                        <span className="k-relay-preview__node">
-                          <span>{stepLabel(step)}</span>
-                        </span>
-                      </span>
-                    ))}
-                    {preview.skippedCommunityForRd && (
-                      <span className="k-relay-preview__skip">
-                        {t('remote.relay.combo.rdSkipsCommunity')}
-                      </span>
-                    )}
-                  </span>
-                </div>
               </div>
             </div>
           </RowShell>

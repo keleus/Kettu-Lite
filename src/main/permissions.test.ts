@@ -8,6 +8,7 @@ const own = { url: APP_URL, isMainFrame: true }
 
 // 除应用明确放行的权限外，其余 Electron 45 权限名称均应保持拒绝。
 const DENIED = [
+  'keyboardLock',
   'ar',
   'automatic-fullscreen',
   'background-fetch',
@@ -52,33 +53,12 @@ const DENIED = [
 ]
 
 describe('isPermissionAllowed', () => {
-  it.each([
-    'clipboard-read',
-    'clipboard-sanitized-write',
-    'local-fonts',
-    'fullscreen',
-    'keyboardLock',
-  ])('grants %s to the app', (permission) => {
-    expect(isPermissionAllowed(permission, own, isOwnUrl)).toBe(true)
-  })
-
-  it("grants a window with another computer's screen full screen and its keys, nothing else", () => {
-    const screen = { url: `${APP_URL}screen.html`, isMainFrame: true }
-    const isScreenUrl = (url: string | undefined): boolean => url === screen.url
-    const allowed = (permission: string, context = screen): boolean =>
-      isPermissionAllowed(permission, context, isOwnUrl, true, isScreenUrl)
-    expect(allowed('fullscreen')).toBe(true)
-    expect(allowed('keyboardLock')).toBe(true)
-    for (const permission of [
-      'clipboard-read',
-      'clipboard-sanitized-write',
-      'local-fonts',
-      ...DENIED,
-    ]) {
-      expect(allowed(permission), permission).toBe(false)
-    }
-    expect(allowed('fullscreen', { ...screen, isMainFrame: false })).toBe(false)
-  })
+  it.each(['clipboard-read', 'clipboard-sanitized-write', 'local-fonts', 'fullscreen'])(
+    'grants %s to the app',
+    (permission) => {
+      expect(isPermissionAllowed(permission, own, isOwnUrl)).toBe(true)
+    },
+  )
 
   it('仅对主窗口主帧放行 fullscreen，拒绝子帧、Artifact 与外部网页', () => {
     expect(isPermissionAllowed('fullscreen', { url: APP_URL, isMainFrame: false }, isOwnUrl)).toBe(
@@ -138,42 +118,6 @@ describe('isPermissionAllowed', () => {
     const unknown = { url: undefined, isMainFrame: true }
     expect(isPermissionAllowed('clipboard-read', unknown, isOwnUrl)).toBe(false)
   })
-
-  it('lets the app capture a window only while an agent uses the computer', () => {
-    const capture = { ...own, mediaTypes: [] }
-    expect(isPermissionAllowed('display-capture', own, isOwnUrl, true)).toBe(true)
-    expect(isPermissionAllowed('display-capture', own, isOwnUrl, false)).toBe(false)
-    expect(isPermissionAllowed('media', capture, isOwnUrl, true)).toBe(true)
-    expect(isPermissionAllowed('media', capture, isOwnUrl, false)).toBe(false)
-  })
-
-  it('never grants a camera or a microphone, even while an agent uses the computer', () => {
-    for (const mediaTypes of [['video'], ['audio'], ['audio', 'video']]) {
-      expect(isPermissionAllowed('media', { ...own, mediaTypes }, isOwnUrl, true)).toBe(false)
-    }
-    expect(isPermissionAllowed('media', own, isOwnUrl, true)).toBe(false)
-  })
-
-  it('denies a capture to any other page and to a frame inside the app', () => {
-    for (const context of [
-      { url: 'https://example.com/', isMainFrame: true, mediaTypes: [] },
-      { url: 'kettu-artifact://0123456789abcdef0123456789/', isMainFrame: true, mediaTypes: [] },
-      { url: 'kettu-artifact://0123456789abcdef0123456789/', isMainFrame: false, mediaTypes: [] },
-      { url: APP_URL, isMainFrame: false, mediaTypes: [] },
-    ]) {
-      expect(isPermissionAllowed('display-capture', context, isOwnUrl, true)).toBe(false)
-      expect(isPermissionAllowed('media', context, isOwnUrl, true)).toBe(false)
-    }
-  })
-
-  it('grants nothing more while an agent uses the computer', () => {
-    const capture = { ...own, mediaTypes: [] }
-    for (const permission of DENIED.filter(
-      (name) => name !== 'media' && name !== 'display-capture',
-    )) {
-      expect(isPermissionAllowed(permission, capture, isOwnUrl, true)).toBe(false)
-    }
-  })
 })
 
 interface Handlers {
@@ -182,17 +126,14 @@ interface Handlers {
   device: () => boolean
 }
 
-function installed(
-  isFramed: (webContents: WebContents) => boolean = () => false,
-  capturing?: () => boolean,
-): Handlers {
+function installed(isFramed: (webContents: WebContents) => boolean = () => false): Handlers {
   const handlers: Partial<Handlers> = {}
   const session = {
     setPermissionRequestHandler: (handler: Handlers['request']) => (handlers.request = handler),
     setPermissionCheckHandler: (handler: Handlers['check']) => (handlers.check = handler),
     setDevicePermissionHandler: (handler: Handlers['device']) => (handlers.device = handler),
   }
-  restrictPermissions(session as unknown as Session, isOwnUrl, isFramed, capturing)
+  restrictPermissions(session as unknown as Session, isOwnUrl, isFramed)
   return handlers as Handlers
 }
 
@@ -226,9 +167,8 @@ describe('restrictPermissions', () => {
     expect(check(null, 'clipboard-read', APP_URL, details)).toBe(false)
   })
 
-  it('answers a capture by its devices and whether an agent uses the computer', () => {
-    let holding = false
-    const { request, check } = installed(undefined, () => holding)
+  it('denies capture including empty media device lists', () => {
+    const { request, check } = installed()
     const answers: boolean[] = []
     const askMedia = (mediaTypes: string[]) =>
       request(webContents, 'media', (granted: boolean) => answers.push(granted), {
@@ -243,11 +183,8 @@ describe('restrictPermissions', () => {
       })
     askMedia([])
     askDisplay()
-    holding = true
-    askMedia([])
-    askDisplay()
     askMedia(['video'])
-    expect(answers).toEqual([false, false, true, true, false])
+    expect(answers).toEqual([false, false, false])
     const details = { isMainFrame: true, requestingUrl: APP_URL }
     expect(check(webContents, 'media', APP_URL, details)).toBe(false)
     expect(check(webContents, 'display-capture', APP_URL, details)).toBe(false)

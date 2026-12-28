@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { KeyboardIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { defaultStopShortcut } from '@shared/computer-use'
 import {
   CUSTOMIZABLE_SHORTCUTS,
   customStopSessionBinding,
@@ -52,7 +51,6 @@ export function useShortcutsSection(): SectionDef {
   const stopSession = useSettingsStore((s) =>
     sanitizeStopSessionShortcut(s.settings.shortcuts?.stopSession),
   )
-  const rawStopShortcut = useSettingsStore((s) => s.settings.computerUse.stopShortcut)
   const shown = useViewStore((s) => s.settings.open && s.settings.section === 'shortcuts')
   const [recordingId, setRecordingId] = useState<RecordingTarget>(null)
   const [filter, setFilter] = useState('')
@@ -63,7 +61,7 @@ export function useShortcutsSection(): SectionDef {
   const globalStatus = statuses.toggleWindow
 
   const desktop = !isWeb
-  const stopShortcut = desktop ? rawStopShortcut || defaultStopShortcut(platform) : undefined
+  const stopShortcut = undefined
   const activeToggleWindow = desktop && toggleWindow ? toggleWindow : undefined
   const capturesArea = desktop && systemHas('shortcuts.captureArea')
   const activeCaptureArea = capturesArea && captureArea ? captureArea : undefined

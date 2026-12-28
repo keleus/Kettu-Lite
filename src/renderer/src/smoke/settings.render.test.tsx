@@ -292,7 +292,6 @@ describe('Settings links', () => {
         ],
         ['workflows', 'workflow-custom-models', 'agents', 'codex', 'workflow-custom-models'],
         ['agents', 'workflow-custom-models', 'agents', 'codex', 'workflow-custom-models'],
-        ['computer-use', 'no-allowed-apps', 'permissions', null, 'always-allow-apps'],
       ] as const) {
         act(() => openSettingsRow(from, null, row))
         await settle()

@@ -3,10 +3,8 @@ import {
   BotIcon,
   ComputerPhoneSyncIcon,
   ComputerTerminal01Icon,
-  Cursor01Icon,
   HardDriveIcon,
   LayoutLeftIcon,
-  Shield01Icon,
   SquareLock02Icon,
   WorkflowSquare03Icon,
 } from '@hugeicons/core-free-icons'
@@ -21,7 +19,6 @@ import { useWebHostStore } from '@renderer/stores/web-host'
 import type { Platform } from '@shared/platform'
 import type { SettingId } from '@shared/settings-catalog'
 import { useAdvancedSection } from './advanced-section'
-import { useComputerUseSection } from './computer-section'
 import { useDevicesSection } from './devices-section'
 import { useMigrationSection } from './migration-section'
 import { HOST_SECTIONS } from './host-sections'
@@ -288,7 +285,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
   const git = useGitSection()
   const terminal = useTerminalSection()
   const sshServers = useSshServersSection()
-  const computerUse = useComputerUseSection()
   const systemPermissions = useSystemPermissionsSection()
   const projectConfig = useProjectConfigSection()
   const archived = useArchivedSection()
@@ -528,28 +524,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
       [git, terminal],
     )
 
-    const allowedAppsRows = computerUse.rows.filter((row) => row.group?.id === 'allowed-apps')
-    const allowedAppsCount = allowedAppsRows.filter((row) => row.id.startsWith('app-')).length
-    const allowedAppsPage: SectionDef = {
-      id: 'always-allow-apps' as SectionDef['id'],
-      title: t('permissions.alwaysAllow.apps.name'),
-      description: t('permissions.alwaysAllow.apps.description'),
-      icon: Cursor01Icon,
-      rows: allowedAppsRows,
-    }
-
-    const blockedAppsRows = computerUse.rows.filter((row) => row.group?.id === 'blocked-apps')
-    const blockedAppsCount = blockedAppsRows.filter((row) =>
-      row.id.startsWith('blocked-app-'),
-    ).length
-    const blockedAppsPage: SectionDef = {
-      id: 'blocked-apps' as SectionDef['id'],
-      title: t('computer.groups.blockedApps'),
-      description: t('computer.blockedApps.pageDescription'),
-      icon: Shield01Icon,
-      rows: blockedAppsRows,
-    }
-
     const allowedDevicesCount = devices.rows.filter((row) => row.id.startsWith('device-')).length
     const allowedDevicesPage: SectionDef = {
       ...devices,
@@ -602,51 +576,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
       ),
     })
 
-    const computerUseBaseRows = computerUse.rows.filter(
-      (row) =>
-        row.group?.id !== 'allowed-apps' &&
-        row.group?.id !== 'blocked-apps' &&
-        !(systemPermissions && (row.id === 'accessibility' || row.id === 'screen-recording')),
-    )
-    const computerUseGroup = computerUseBaseRows.find(
-      (row) => row.group?.id === 'computer-use',
-    )?.group
-    const blockedAppsNavRow: RowDef[] =
-      blockedAppsRows.length > 0 && computerUseGroup
-        ? [
-            {
-              id: 'blocked-apps',
-              setting: 'computer-use.blocked-apps',
-              group: computerUseGroup,
-              layout: 'custom',
-              item: {
-                name: blockedAppsPage.title,
-                description: blockedAppsPage.description,
-              },
-              open: () => openSettingsItem('permissions', blockedAppsPage.id),
-              render: () => (
-                <ItemRow
-                  item="blocked-apps"
-                  label={blockedAppsPage.title}
-                  tile={<Icon icon={blockedAppsPage.icon} size={18} />}
-                  name={blockedAppsPage.title}
-                  right={
-                    <span className="k-always-allow-count k-num">
-                      {blockedAppsCount > 0 ? blockedAppsCount : t('permissions.alwaysAllow.none')}
-                    </span>
-                  }
-                  onOpen={() => openSettingsItem('permissions', blockedAppsPage.id)}
-                >
-                  {blockedAppsPage.description && (
-                    <ItemLine wrap>{blockedAppsPage.description}</ItemLine>
-                  )}
-                </ItemRow>
-              ),
-            },
-          ]
-        : []
-    const computerUseMainRows = [...computerUseBaseRows, ...blockedAppsNavRow]
-
     const permissionsPage = joined(
       {
         id: 'permissions',
@@ -665,7 +594,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
               headed(systemPermissions.rows, 'system', systemPermissions.title),
             )
           : []),
-        ...part(computerUse, headed(computerUseMainRows, 'computer-use', computerUse.title)),
         ...under(
           group('agents', t('permissions.groups.agents')),
           take(agents, ['agent-passwords']),
@@ -686,24 +614,16 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
           true,
         ),
         alwaysAllowRow(
-          'always-allow-apps',
-          'computer-use.allowed-apps',
-          allowedAppsPage,
-          allowedAppsCount,
-        ),
-        alwaysAllowRow(
           'always-allow-project-config',
           'project-config.permissions',
           projectConfigPage,
           projectConfigCount,
         ),
         ...here(pageRows('permissions', allowedDevicesPage)),
-        ...pageRows('permissions', allowedAppsPage),
-        ...pageRows('permissions', blockedAppsPage),
         ...pageRows('permissions', projectConfigPage),
       ],
-      [systemPermissions, computerUse, projectConfig, devices],
-      [allowedDevicesPage, allowedAppsPage, blockedAppsPage, projectConfigPage],
+      [systemPermissions, projectConfig, devices],
+      [allowedDevicesPage, projectConfigPage],
     )
 
     const sessionsGroup = group('sessions', t('storage.groups.sessions'))
@@ -813,7 +733,6 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     git,
     terminal,
     sshServers,
-    computerUse,
     systemPermissions,
     projectConfig,
     archived,

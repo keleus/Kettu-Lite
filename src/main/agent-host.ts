@@ -101,7 +101,6 @@ import usageWorkerPath from '../agent-host/usage/worker?modulePath'
 import { processControl, stopTrees, type ProcessId } from '../agent-host/process-tree'
 import { ContentCache } from './artifacts/content-cache'
 import type { BrowserOriginStore } from './browser/origins'
-import { computerHostOptions } from './computer-use'
 import { copyProtectedAttachmentInMain, fullDiskAccessStatus, pickAndCopyFile } from './file-access'
 import { saveFileAccessReopen } from '../agent-host/file-access/reopen'
 import type { AgentId } from '@shared/thread'
@@ -633,7 +632,6 @@ export class AgentHost {
         appImagePath:
           app.isPackaged && process.platform === 'linux' ? (process.env.APPIMAGE ?? null) : null,
         settings: deps.settings(),
-        computer: computerHostOptions(),
         userAgent: updaterUserAgent(app.getVersion(), process.platform, process.arch),
         accountId: deps.accountId?.() ?? null,
         canResolveSystemProxy: deps.resolveSystemProxy !== undefined,

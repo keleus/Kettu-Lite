@@ -14,18 +14,20 @@ const removedMethods = [
 
 export type RemovedHostMethod = Extract<
   HostMethod,
-  `${'artifacts' | 'browser' | 'memory'}.${string}` | (typeof removedMethods)[number]
+  `${'artifacts' | 'browser' | 'memory' | 'computer'}.${string}` | (typeof removedMethods)[number]
 >
 
 export function isRemovedHostMethod(method: string): method is RemovedHostMethod {
   return (
-    /^(?:artifacts|browser|memory|sharing)\./.test(method) ||
+    /^(?:artifacts|browser|memory|sharing|computer)\./.test(method) ||
     removedMethods.some((item) => item === method)
   )
 }
 
 export function isRemovedSection(section: string): boolean {
   return (
+    section === 'computer-use' ||
+    section === 'remoteDesktop' ||
     section === 'browser' ||
     section === 'artifacts' ||
     section === 'memory' ||
@@ -43,6 +45,11 @@ export interface LiteProfileStatus {
 }
 
 const removedRows = new Set([
+  'accessibility',
+  'screen-recording',
+  'always-allow-apps',
+  'blocked-apps',
+  'sidebar-remote-desktop',
   'sidebar-artifacts',
   'always-allow-artifacts',
   'domain-memory',
@@ -51,6 +58,17 @@ const removedRows = new Set([
   'remembered-sites',
 ])
 
-export function isRemovedSetting(entry: { section: string; row: string; store?: string }): boolean {
-  return isRemovedSection(entry.section) || entry.store === 'memory' || removedRows.has(entry.row)
+export function isRemovedSetting(entry: {
+  section: string
+  row: string
+  store?: string
+  part?: string
+}): boolean {
+  return (
+    (entry.section === 'remote' && entry.part === 'desktop') ||
+    entry.row.startsWith('remote-desktop') ||
+    isRemovedSection(entry.section) ||
+    entry.store === 'memory' ||
+    removedRows.has(entry.row)
+  )
 }

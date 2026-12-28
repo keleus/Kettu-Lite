@@ -80,10 +80,6 @@ jobs:
         run: npm pkg set "version=$VERSION"
         env:
           VERSION: ${{ needs.version.outputs.version }}
-      - name: Fetch Cua Driver
-        run: node tools/install/cua-driver.mjs
-      - name: Fetch Remote Desktop's program
-        run: node tools/install/remote-desktop.mjs
       - run: pnpm build:only
         env:
           MAIN_VITE_UPDATE_MODE: link

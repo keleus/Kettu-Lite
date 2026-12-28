@@ -668,10 +668,18 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
     expect(h.readFile().bots.maxConcurrent).toBe(10)
   })
 
+  it('rejects the removed computer control even in Auto', async () => {
+    const h = makeBotSettingsTools({ directAccess: true, tier: 'auto', isBotWork: true })
+    const res = await h.tools.call(caller, CHANGE_SETTINGS, {
+      changes: [{ id: 'computer-use.enabled', value: true }],
+    })
+    expect(res.isError).toBe(true)
+    expect(h.applySpy).not.toHaveBeenCalled()
+  })
+
   it('still requires confirmation card for high-risk security boundary settings even when directAccess is true', async () => {
     const highRiskCases: Array<{ id: string; value: boolean | string }> = [
       { id: 'general.agent-passwords', value: true },
-      { id: 'computer-use.enabled', value: true },
       { id: 'agents.start-mode:codex', value: 'agent-full-access' },
       { id: 'agents.pi-permission-modes:pi', value: true },
       { id: 'remote.remote', value: true },
@@ -715,7 +723,6 @@ describe('SettingsTools direct-config fast-path, high-risk confirmation, and bot
   it('applies the high-risk security boundary settings directly in Auto with an Undo line', async () => {
     const rows: Array<{ id: string; value: boolean | string }> = [
       { id: 'general.agent-passwords', value: true },
-      { id: 'computer-use.enabled', value: true },
       { id: 'agents.start-mode:codex', value: 'agent-full-access' },
       { id: 'remote.remote', value: true },
     ]
@@ -830,7 +837,6 @@ describe('SettingsTools for a plugin, which asks nobody', () => {
       ['remote.discoverable', true],
       ['remote.relay', false],
       ['general.strict-permissions', false],
-      ['computer-use.enabled', true],
       ['general.cloud', false],
       ['about.source', 'github'],
     ] as const) {

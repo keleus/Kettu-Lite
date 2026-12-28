@@ -106,7 +106,6 @@ const PreviewFloatingChat = lazyPart(() =>
   })),
 )
 const DevicesPane = lazyPart(() => import('@renderer/features/devices/devices-pane'))
-const ComputerPane = lazyPart(() => import('@renderer/features/computer/computer-pane'))
 const RequestsPane = lazyPart(() => import('@renderer/features/requests/requests-pane'))
 const BoardPane = lazyPart(() => import('@renderer/features/board/board-pane'))
 const SwarmPane = lazyPart(() => import('@renderer/features/swarm/swarm-pane'))
@@ -942,12 +941,6 @@ export function SidePanelArea({
                           )
                         ) : held === 'surfaces' ? (
                           <SurfacesPane panel={renderPanel} projectPath={renderProjectPath} />
-                        ) : held === 'computer' ? (
-                          panelSession(renderPanel) ? (
-                            <ComputerPane panel={renderPanel} />
-                          ) : (
-                            <UnavailablePane kind="computer" reason="firstMessage" />
-                          )
                         ) : held === 'requests' ? (
                           panelSession(renderPanel) ? (
                             <RequestsPane key={renderPanel} panel={renderPanel} />

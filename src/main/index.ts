@@ -6,7 +6,6 @@ import {
   BrowserWindow,
   dialog,
   globalShortcut,
-  MessageChannelMain,
   nativeTheme,
   net,
   powerMonitor,
@@ -16,7 +15,6 @@ import {
   session,
   shell,
   systemPreferences,
-  type MessagePortMain,
 } from 'electron'
 import { ATTENTION_SETTING } from '@shared/attention'
 import { rawSessionId } from '@shared/session-keys'
@@ -58,7 +56,6 @@ import type {
 import type { PluginSlotKey } from '@shared/plugin-slot-key'
 import { parsePluginSyncBackendId } from '@shared/plugin-sync'
 import { protocolBridgeFile } from '@shared/protocol-bridge'
-import type { ComputerHold } from '@shared/computer-use'
 import type { SettingFacts } from '@shared/host-control'
 import {
   DEFAULT_INBOX_DIR_NAME,
@@ -134,7 +131,6 @@ import {
 } from '@shared/host-dispatch'
 import { MAX_PINNED_MODELS, type HostEvent } from '@shared/agent-host'
 import { DYNAMIC_ISLAND_PLUGIN_ID, PROTOCOL_BRIDGE_PLUGIN_ID } from '@shared/native-plugins'
-import type { PortChannel } from '@shared/port-channel'
 import { locale as currentLocale, islandHelperStrings, islandT, setLocale, t } from './i18n'
 import {
   enableMainExposeGcSwitch,
@@ -154,16 +150,9 @@ import type { NativePluginFetchResponse } from './native-plugins/manifest'
 import { ensureProtocolBridge, registerProtocolBridge } from './native-plugins/protocol-bridge'
 import { keptRecalls, recallReader } from './native-plugins/recalls'
 import type { LogFn } from '../agent-host/storage'
-import {
-  RemoteDesktopHostService,
-  type RemoteDesktopLanePortMessage,
-} from './remote-desktop/host-service'
-import { followScreenLock, hostSystem } from './remote-desktop/host-system'
 import { retireFormerPlugin } from './remote-desktop/former-plugin'
-import { bundledProgram } from './remote-desktop/program'
 import { mainDiagnostics } from './diagnostics'
 import { appInfo, launchToInteractive, registerIpcHandlers, registerTrayIpc } from './ipc'
-import { closePortWithPage } from './page-cleanup'
 import { configurePageRecovery } from './page-recovery'
 import { hasPageRecoveryFlag } from '@shared/page-recovery'
 import { RELEASE_NOTES_CACHE_FILE } from './release-notes-cache'
@@ -194,8 +183,6 @@ import { createDesktopNetworkGate, reconcileDesktopAccountChange } from './onboa
 import { restrictPermissions } from './permissions'
 import { QuitFlow } from './quit'
 import { loadStoredDevices } from './remote-devices'
-import { ScreenWindows } from './remote-desktop/screen-windows'
-import { watchWindowDrag } from './remote-desktop/window-drag'
 import { RemoteHost } from './remote-host'
 import { RemoteOffers } from './remote-offer'
 import {
@@ -237,8 +224,6 @@ import {
 import { installDiscoveredMcp } from './mcp-install'
 import { MarketUnauthorized, runMarketCall } from './market-api'
 import { computerModelForRun, readComputerModel as readSystemComputerModel } from './system-model'
-import { ComputerOverlay } from './computer-overlay'
-import { computerAppIcon, computerUseStatus, serveComputerCapture } from './computer-use'
 import { devicePlatformForRun, systemReleaseForRun } from './system-name'
 import { isBuiltRenderer, rendererPage, rendererRoot, switchToAppScheme } from './renderer'
 import { SettingsStore } from './settings'
@@ -470,15 +455,11 @@ async function start(): Promise<void> {
   electronApp.setAppUserModelId(APP_USER_MODEL_ID)
   const wasOpenedAtLogin =
     process.platform === 'darwin' ? app.getLoginItemSettings().wasOpenedAtLogin : false
-  // The session holding the computer, which the overlay draws and the Computer pane shows.
-  let computerHold: ComputerHold | null = null
   // The window's page only: the menu bar panel's needs no clipboard.
   restrictPermissions(
     session.defaultSession,
     (url) => rendererPage(url) === 'index',
     (contents) => isRevoked(contents) || hasPendingFrame(contents),
-    () => !!computerHold?.window,
-    (url) => rendererPage(url) === 'screen',
   )
   allowCallStacks(session.defaultSession, (url) => rendererPage(url) !== null)
   const windowHangs = createWindowHangWatch(app.commandLine.hasSwitch('remote-debugging-port'))
@@ -602,7 +583,6 @@ async function start(): Promise<void> {
   let hostAdmin: HostAdmin | null = null
   let agentFoldersRef: AgentFolders | null = null
   // The overlays follow the themes as the window does; they are made after them.
-  const computerOverlayRef: { current: ComputerOverlay | null } = { current: null }
   const trayRef: { current: KettuTray | null } = { current: null }
   const themeSafeGuard = new ThemeSafeModeGuard({ file: themeHealthFile(userDataPath) })
   let themeStabilityTimer: ReturnType<typeof setTimeout> | null = null
@@ -680,7 +660,6 @@ async function start(): Promise<void> {
         syncThemeDesktopIcons()
         broadcast('themes:changed', state)
         configSyncRef?.localChanged()
-        computerOverlayRef.current?.settingsChanged()
         hostAdmin?.themesChanged(themes.hostThemes())
       },
     },
@@ -965,28 +944,6 @@ async function start(): Promise<void> {
     log: createLogger('ssh-vault'),
   })
   const sshAudit = new SshAuditLog(sshAuditFile(userDataPath), createLogger('ssh-audit'))
-  let remoteDesktopRef: RemoteDesktopHostService | null = null
-  const computerOverlay = new ComputerOverlay({
-    control: (sessionId, action) => agentHost.computerControl(sessionId, action),
-    remoteDesktopControl: (action) => {
-      if (action === 'rd-read-only') {
-        void remoteDesktopRef?.demoteActiveControllerToReadOnly()
-      } else {
-        void remoteDesktopRef?.disconnectAll('host_disconnected')
-      }
-    },
-    frame: () => agentHost.computerFrame(),
-    appIcon: (path) => computerAppIcon(path),
-    settings: () => settings.get(),
-    themes: () => themes.state(),
-    systemLocale,
-  })
-  computerOverlayRef.current = computerOverlay
-  serveComputerCapture(
-    session.defaultSession,
-    () => computerHold,
-    (url) => rendererPage(url) === 'index',
-  )
   // Made with the updater, further down; the island reads it only once it runs.
   let updaterMade: Updater | null = null
   const islandLog = createLogger('island')
@@ -1103,45 +1060,9 @@ async function start(): Promise<void> {
     appVersion: app.getVersion(),
     stop: () => agentHost.stopProtocolBridge(),
   })
-  const remoteDesktopSupported = process.platform === 'darwin' || process.platform === 'win32'
-  const remoteDesktop = new RemoteDesktopHostService({
-    supported: remoteDesktopSupported,
-    platform: process.platform,
-    getSettings: () => settings.get().remoteDesktop,
-    getComputerUseEnabled: () => settings.get().computerUse.enabled,
-    getAllowRemoteAgentAutomation: () => settings.get().computerUse.allowRemoteAgentAutomation,
-    getHostName: () => settings.get().remote.name?.trim() || hostname(),
-    program: bundledProgram(),
-    getComputerHold: () => computerHold,
-    pauseComputerUse: (sessionId) => {
-      agentHost.computerControl(sessionId, 'take-over')
-    },
-    onIndicatorChange: (indicator) => computerOverlay.setRemoteDesktop(indicator),
-    onPointerInput: (event, onPrimaryDisplay) =>
-      computerOverlay.remotePointerInput(event, onPrimaryDisplay),
-    ...hostSystem,
-    socketDir: join(nativePluginsDir, '.sockets'),
-    log: createLogger('remote-desktop'),
-  })
-  remoteDesktopRef = remoteDesktop
-  followScreenLock((locked) => remoteDesktop.onScreenLockChanged(locked))
-
-  function portChannelOf<T = unknown>(port: MessagePortMain): PortChannel<T> {
-    return {
-      send: (message) => port.postMessage(message),
-      onMessage: (listener) => {
-        port.on('message', (event) => listener(event.data as T))
-        port.start()
-      },
-      onClose: (listener) => port.on('close', listener),
-      close: () => port.close(),
-    }
-  }
-
   const formerPluginGone = retireFormerPlugin(nativePluginsDir, () =>
     settings.update({ remoteDesktop: { enabled: false } }),
   ).catch((error: unknown) => nativePluginsLog.error('清理旧的远程桌面插件失败', error))
-  void formerPluginGone.then(() => remoteDesktop.start())
   const nativePluginsReady = formerPluginGone
     .then(() => nativePlugins.init())
     .catch((error: unknown) => {
@@ -1425,12 +1346,6 @@ async function start(): Promise<void> {
     onServicePort: (port, externalPort) => {
       localServicePort = port
       if (externalPort !== undefined) externalServicePort = externalPort
-    },
-    onComputerAppAllowed: (app) => settings.allowComputerApp(app),
-    onComputerHold: (hold) => {
-      computerHold = hold
-      computerOverlay.setHold(hold)
-      remoteDesktop.onComputerHoldChanged()
     },
     settingsCall: (call) =>
       answerSettingsCall(call, {
@@ -1939,20 +1854,6 @@ async function start(): Promise<void> {
       openHostIds: new Set(hostSessions.openHosts()),
       callHost: (hostId, method, payload) => hostSessions.call(hostId, method, payload),
       ensureHostOnline: (hostId) => onDemandWaker.ensureOnline(hostId),
-      remoteDesktopAgentCall: (agentCall) =>
-        remoteDesktop.handleAgentCall(
-          agentCall.deviceId,
-          agentCall.caller,
-          agentCall.tool,
-          agentCall.input,
-        ),
-      remoteDesktopAgentControl: (agentControl) => ({
-        hold: remoteDesktop.handleAgentControl(
-          agentControl.deviceId,
-          agentControl.sourceSessionId,
-          agentControl.action,
-        ),
-      }),
     })
   }
   let lastRemoteHostNames: Map<string, string> | null = null
@@ -2139,24 +2040,6 @@ async function start(): Promise<void> {
     openPort: (device) => agentHost.connectDevice(device),
     openTerminalPort: (device) => terminalHost.connectDevice(device),
     openDevicePort: (device) => deviceHost.connectDevice(device),
-    openRemoteDesktopPort: (device, via) => {
-      const { port1, port2 } = new MessageChannelMain()
-      remoteDesktop.connectRemotePort(
-        { deviceId: device.id, deviceName: device.name, via, role: 'owner' },
-        portChannelOf(port1),
-      )
-      return port2
-    },
-    openRemoteDesktopLanePort: ({ device, via, channel, meta }) => {
-      const { port1, port2 } = new MessageChannelMain()
-      remoteDesktop.connectDataLanePort(
-        { deviceId: device.id, deviceName: device.name, via, role: 'owner' },
-        channel,
-        meta,
-        portChannelOf<RemoteDesktopLanePortMessage>(port1),
-      )
-      return port2
-    },
     admin: async (deviceId, method, params) =>
       hostAdmin
         ? hostAdmin.answer(deviceId, method, params)
@@ -2555,7 +2438,6 @@ async function start(): Promise<void> {
         remoteHost.stop().then(() => agentHost.stop()),
         terminalHost.stop(),
         deviceHost.stop(),
-        remoteDesktop.dispose(),
         pluginHost.stop(),
         nativePlugins.dispose(),
       ])
@@ -2581,8 +2463,6 @@ async function start(): Promise<void> {
       markCleanExit()
       tray.stop()
       island.quit()
-      computerOverlay.setHold(null)
-      computerOverlay.setRemoteDesktop(null)
     },
     onCleanExit: (reason) => {
       clearThemeStabilityTimer()
@@ -2753,8 +2633,8 @@ async function start(): Promise<void> {
         mkdir: true,
         folderAttachments: true,
         fileAttachments: true,
-        computerUse: true,
-        remoteDesktop: remoteDesktopSupported,
+        computerUse: false,
+        remoteDesktop: false,
         diagnostics: true,
         artifactRecords: [],
         sshVault: true,
@@ -2768,8 +2648,8 @@ async function start(): Promise<void> {
     sharing: null,
     updates: updater,
     runningWork: () => quitFlow.runningWork(),
-    computerStatus: computerUseStatus,
-    remoteDesktopSupported,
+    computerStatus: null,
+    remoteDesktopSupported: false,
     diagnostics: {
       status: diagnosticsStatus,
       startRecording: () => {
@@ -2971,15 +2851,6 @@ async function start(): Promise<void> {
     if (changed.has('terminal')) {
       terminalHost.pushSettings(terminalSettings(next))
     }
-    if (changed.has('remoteDesktop')) {
-      remoteDesktop.onSettingsChanged(next.remoteDesktop)
-    }
-    if (changed.has('computerUse')) {
-      remoteDesktop.onComputerUseSettingsChanged(next.computerUse)
-    }
-    if (changed.has('appearance') || changed.has('general') || changed.has('computerUse')) {
-      computerOverlay.settingsChanged()
-    }
     if (changed.has('appearance')) {
       applyAppIcon(next.appearance.appIcon, {
         macSyncAppBundleIcon: next.appearance.macSyncAppBundleIcon,
@@ -3041,14 +2912,6 @@ async function start(): Promise<void> {
     agentHost,
     terminalHost,
     deviceHost,
-    connectRemoteDesktop: (sender) => {
-      if (sender.isDestroyed()) return
-      const { port1, port2 } = new MessageChannelMain()
-      remoteDesktop.connectLocalPort(portChannelOf(port1))
-      sender.postMessage('remote-desktop:port', null, [port2])
-      closePortWithPage(sender, port1)
-    },
-    screenWindows: new ScreenWindows({ systemLocale }),
     genUiFrames,
     siteIcons,
     mediaGrants,
@@ -3179,7 +3042,6 @@ async function start(): Promise<void> {
   })
 
   app.on('browser-window-created', (_, window) => {
-    watchWindowDrag(window, remoteDesktop.drag)
     if (isPanelWindow(window)) watchWindowHangs(windowHangs, window, 'panel')
     else if (isOverlayWindow(window)) watchWindowHangs(windowHangs, window, 'floating')
     else if (!isAuxiliaryWindow(window)) watchWindowHangs(windowHangs, window, 'main')

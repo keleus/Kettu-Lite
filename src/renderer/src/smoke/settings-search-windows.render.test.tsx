@@ -32,10 +32,8 @@ it('finds only what it has', async () => {
 it('draws the rows only some systems have', () => {
   settings.seed()
   expect(settings.limitedRows()).toEqual([
-    'computer-use.windows',
     'general.close-window',
     'notifications.badge',
-    'remote.remote-desktop',
     'terminal.ctrl-copy-paste',
   ])
 })

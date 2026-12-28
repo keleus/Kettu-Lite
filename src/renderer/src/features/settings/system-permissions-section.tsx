@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SquareLock02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { ComputerUseStatus } from '@shared/computer-use'
+import type { FileAccessStatus } from '@shared/file-access'
 import { useHostContext } from '@renderer/lib/host-features'
 import { useHostPlatform } from '@renderer/lib/host-platform'
 import { isWeb } from '@renderer/lib/platform'
@@ -13,7 +13,7 @@ import { SystemPermissionControl } from './system-permissions-rows'
 
 /** Reads macOS permission status when the System permissions section opens or regains focus. */
 function useSystemPermissionsStatus(enabled: boolean): {
-  status: ComputerUseStatus | null
+  status: FileAccessStatus | null
   reload: () => void
 } {
   const scope = useHostScope()
@@ -21,7 +21,7 @@ function useSystemPermissionsStatus(enabled: boolean): {
   const webConnection = useWebHostStore((s) => s.host?.connection.state ?? null)
   const [result, setResult] = useState<{
     hostId: string | null
-    status: ComputerUseStatus | null
+    status: FileAccessStatus | null
   }>({ hostId: scope.hostId, status: null })
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
@@ -29,7 +29,11 @@ function useSystemPermissionsStatus(enabled: boolean): {
   useEffect(() => {
     if (!enabled || !shown) return
     let live = true
-    void scope.api.computerStatus().then(
+    const status =
+      isWeb || scope.hostId !== null
+        ? scope.api.computerStatus().then((result) => result.fullDiskAccess ?? 'unknown')
+        : window.kettu.fileAccess.status()
+    void status.then(
       (next) => {
         if (live) setResult({ hostId: scope.hostId, status: next })
       },
@@ -56,7 +60,7 @@ function useSystemPermissionsStatus(enabled: boolean): {
 
 /**
  * Settings › System permissions, for the systems the catalog gives them to:
- * Full Disk Access, Accessibility, and Screen Recording status + jump to System Settings.
+ * Full Disk Access status + jump to System Settings.
  */
 export function useSystemPermissionsSection(): SectionDef | null {
   const { t } = useTranslation('settings')
@@ -65,12 +69,11 @@ export function useSystemPermissionsSection(): SectionDef | null {
   const onHost = useHostContext()
   const hostName = onHost.host ?? ''
   const hostParams = hostName ? onHost : {}
-  const info = scope.useInfoStore((s) => s.info)
   const targetPlatform = useHostPlatform()
 
+  const legacyHost = scope.useInfoStore((s) => s.info?.computerUse === true)
   const visible =
-    systemHas('system-permissions.full-disk-access', targetPlatform) &&
-    (!remote || info?.computerUse === true)
+    systemHas('system-permissions.full-disk-access', targetPlatform) && (!remote || legacyHost)
   const { status, reload } = useSystemPermissionsStatus(visible)
 
   if (!visible) return null
@@ -89,33 +92,7 @@ export function useSystemPermissionsSection(): SectionDef | null {
       render: () => (
         <SystemPermissionControl
           kind="full-disk-access"
-          state={status?.fullDiskAccess}
-          remote={remote}
-          onChanged={reload}
-        />
-      ),
-    },
-    {
-      id: 'accessibility',
-      setting: 'system-permissions.accessibility',
-      group,
-      render: () => (
-        <SystemPermissionControl
-          kind="accessibility"
-          state={status?.accessibility}
-          remote={remote}
-          onChanged={reload}
-        />
-      ),
-    },
-    {
-      id: 'screen-recording',
-      setting: 'system-permissions.screen-recording',
-      group,
-      render: () => (
-        <SystemPermissionControl
-          kind="screen-recording"
-          state={status?.screenRecording}
+          state={status ?? undefined}
           remote={remote}
           onChanged={reload}
         />

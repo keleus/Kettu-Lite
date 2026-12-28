@@ -25,7 +25,12 @@ export const KETTU_BUILTIN_GROUPS = [
 export type KettuBuiltinGroup = (typeof KETTU_BUILTIN_GROUPS)[number]
 
 // These IDs remain part of the wire format when pairing with a full Kettu host.
-export const REMOVED_GROUPS: ReadonlySet<string> = new Set(['browser', 'artifacts', 'memory'])
+export const REMOVED_GROUPS: ReadonlySet<string> = new Set([
+  'browser',
+  'artifacts',
+  'memory',
+  'computer',
+])
 
 /** New profiles start with session lookup, dispatch and optional progress. */
 export const LITE_DEFAULT_GROUPS_OFF = KETTU_BUILTIN_GROUPS.filter(

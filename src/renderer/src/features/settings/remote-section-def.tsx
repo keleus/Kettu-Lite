@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { useHostContext, useHostHas } from '@renderer/lib/host-features'
 import { isHosted, isWeb } from '@renderer/lib/platform'
 import { shouldShowSyncRelayPushRow, useConfigSyncStore } from '@renderer/stores/config-sync'
-import { useRemoteDesktopRows } from '@renderer/features/remote-desktop/settings-rows'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { loadHosts, useHostsStore } from '@renderer/stores/hosts'
 import {
@@ -14,7 +13,7 @@ import {
 } from '@renderer/stores/remote-data-services'
 import { openSettingsItem, useViewStore } from '@renderer/stores/view'
 import { useWebHostStore } from '@renderer/stores/web-host'
-import { systemHas, type GroupDef, type RowDef, type SectionDef } from './model'
+import { type GroupDef, type RowDef, type SectionDef } from './model'
 import { DevicePage } from './remote-device'
 import { DirectPortField, FoundAddresses, ListenPlaces, OwnAddresses } from './remote-direct'
 import {
@@ -98,9 +97,6 @@ export function useRemoteSection(): SectionDef {
   const cloudOff = useCloudOffHere()
   const isLocalDesktop = !isWeb && hostId === null
   const active = useViewStore((s) => s.settings.open && s.settings.section === 'remote')
-  const remoteDesktopRows = useRemoteDesktopRows(
-    isLocalDesktop && systemHas('remote.remote-desktop'),
-  )
   useEffect(() => {
     if (!active || !isLocalDesktop) return
     void loadHosts()
@@ -255,7 +251,7 @@ export function useRemoteSection(): SectionDef {
   ]
   // When Remote access is off, hide inbound rows and devices; keep the outgoing relay section.
   if (!enabled) {
-    const topRows = [topologyRow, switchRow, ...remoteDesktopRows]
+    const topRows = [topologyRow, switchRow]
     return {
       ...base,
       rows: hasOutgoingRelay ? [...topRows, ...outgoingRelayRows] : topRows,
@@ -308,7 +304,6 @@ export function useRemoteSection(): SectionDef {
       render: () => <DiscoverableSwitch label={t('remote.discoverable.name')} />,
     } satisfies RowDef,
     ...deviceRows,
-    ...remoteDesktopRows,
     {
       id: 'relay',
       setting: 'remote.relay',

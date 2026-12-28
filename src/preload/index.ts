@@ -6,13 +6,11 @@ import type { AppCommand, KettuApi, QuitRequest } from '@shared/ipc'
 import { isLocale, type Locale } from '@shared/locale'
 import { TERMINAL_METHODS, type TerminalEvent, type TerminalsApi } from '@shared/terminal-host'
 import { DEVICE_METHODS, type DeviceEvent } from '@shared/device-host'
-import { REMOTE_DESKTOP_METHODS, type RemoteDesktopEvent } from '@shared/remote-desktop'
 import { hostRequestLimit } from '@shared/host-request-limits'
 import { filePaths } from './attachments'
 import { HostsClient } from './hosts-client'
 import { followSilentHost, hostTransport, invoke, send, subscribe } from './ipc'
 import { PortClient, type ClientPort } from './port-client'
-import { openRemoteDesktopBinaryViewer, ownClipboard } from './rd-viewer'
 
 const agents = new PortClient<HostEvent>({
   label: 'agent host',
@@ -60,13 +58,6 @@ const devices = new PortClient<DeviceEvent>({
   label: 'device host',
   methods: DEVICE_METHODS,
   transport: hostTransport('device-host'),
-  lazy: true,
-})
-
-const remoteDesktop = new PortClient<RemoteDesktopEvent>({
-  label: 'remote desktop',
-  methods: REMOTE_DESKTOP_METHODS,
-  transport: hostTransport('remote-desktop'),
   lazy: true,
 })
 
@@ -675,21 +666,11 @@ const api: DesktopApi = {
     saveCapture: (device, kind, data) => invoke('devices:save-capture', device, kind, data),
   } as KettuApi['devices'],
   remoteDesktop: {
-    request: (method, params) => remoteDesktop.request(method, params),
-    onEvent: (listener) => remoteDesktop.onEvent(listener),
-    onConnection: (listener) => remoteDesktop.onConnection(listener),
-    openBinaryViewer: (hostId, params) => openRemoteDesktopBinaryViewer(hostId, params),
-    clipboard: ownClipboard,
-  } as KettuApi['remoteDesktop'],
-  screenWindows: {
-    list: () => invoke('screen-windows:list'),
-    onChanged: subscribe('screen-windows:changed'),
-    onOpenFailed: subscribe('screen-window:open-failed'),
-    onLastFrame: subscribe('screen-window:last-frame'),
-    open: (handover) => send('screen-window:open', handover),
-    focus: (hostId) => send('screen-window:focus', hostId),
-    askBack: (hostId) => send('screen-window:ask-back', hostId),
-    close: (hostId) => send('screen-window:close', hostId),
+    request: async () => {
+      throw new Error('Remote Desktop is unavailable in Lite')
+    },
+    onEvent: () => () => {},
+    onConnection: () => () => {},
   },
   caret: { usualBlink: () => invoke('caret:usual-blink') },
   unreadFiles: {

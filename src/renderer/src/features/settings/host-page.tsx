@@ -48,7 +48,6 @@ import {
 import { isAway, useHostsStore } from '@renderer/stores/hosts'
 import { openSettingsItem } from '@renderer/stores/view'
 import { HostFileBrowserDialog } from '@renderer/features/files/host-file-browser'
-import { RemoteDesktopHostRow } from '@renderer/features/remote-desktop/remote-desktop-row'
 import { PairedHostKettuRow } from '@renderer/features/updates/remote-host-update'
 import { uploadHostFiles } from '@renderer/stores/transfers'
 import { DialogLedger } from '@renderer/components/ui/dialog-parts'
@@ -419,11 +418,6 @@ function HostPageBody({ host, onAddAgain }: { host: HostStatus; onAddAgain: () =
         )}
         <section aria-label={t('hostPicker.label')} className="k-group">
           <RowGroup>
-            <RemoteDesktopHostRow
-              hostId={host.id}
-              hostName={name}
-              online={!isAway(host.connection)}
-            />
             <RowFrame
               text={
                 <RowText

@@ -98,7 +98,6 @@ import type { HostSyncApplyRequest } from '@shared/config-sync-bridge'
 import type {
   AgentProcess,
   AttentionFront,
-  ComputerControlAction,
   HostThemeSummary,
   HostToMain,
   MainToHost,
@@ -113,13 +112,6 @@ import type {
 } from '@shared/host-control'
 import { unansweredCall } from '@shared/host-reach'
 import { effectiveIdleArchiveDays } from '@shared/idle-archive'
-import {
-  isComputerScreenToolName,
-  type ComputerFrame,
-  type ComputerHold,
-  type RemoteComputerCallResult,
-  type RemoteComputerHoldSnapshot,
-} from '@shared/computer-use'
 import { isNonLimitTurnError, limitsHoldingModel } from '@shared/plan-limits'
 import { sessionModel } from '@shared/session-groups'
 import type { PortChannel } from '@shared/port-channel'
@@ -486,9 +478,6 @@ import type { RoutineSessionHooksRef } from './routines/hooks'
 import { ScratchFolders } from './scratch'
 import { createWorktreeGit } from './worktrees/git'
 import { WorktreeManager } from './worktrees/manager'
-import { ComputerDriver, probePermissions } from './computer/driver'
-import { ComputerToolsRouter } from './computer/remote-router'
-import { ComputerUse } from './computer/service'
 import { SessionFiles } from './session-files'
 import { SessionToolSets, toolProject } from './sessions/session-tool-sets'
 import { atLimitSettingsChanged } from './sessions/at-limit'
@@ -710,12 +699,6 @@ export class AgentHost {
   readonly usage: UsageManager
   /** The shared Kettu MCP server. */
   readonly artifactService: ArtifactService
-  /** Agents using the desktop apps of this computer; null on a host without the driver. */
-  private readonly computer: ComputerUse | null
-  /** Routes `computer_*` calls locally or across HostBridge when targeting a paired host. */
-  private readonly computerRouter: ComputerToolsRouter
-  private localComputerHold: ComputerHold | null = null
-  private remoteComputerHold: ComputerHold | null = null
   readonly hub: PortHub
   /** This start of the host, told with what counts from it: the sessions' snapshots and patches. */
   private readonly epoch = randomBytes(6).toString('base64url')
@@ -2304,49 +2287,6 @@ export class AgentHost {
           log,
         })
       : null
-    const computer = options.computer ?? null
-    this.computer = computer
-      ? new ComputerUse({
-          platform,
-          driver: new ComputerDriver({ path: computer.driverPath, log, platform }),
-          self: { pids: [computer.selfPid, process.pid], ids: computer.selfIds },
-          settings: () => this.settings.computerUse,
-          allowAppsDirectly: (sessionId) =>
-            this.sessions.surfaceAccessOf(sessionId).fullAccess ||
-            this.sessions.relaxedSurfaceAccess(sessionId),
-          turnRefusal: (sessionId) => this.sessions.computerRefusal(sessionId),
-          sessionTitle: (sessionId) => this.sessions.title(sessionId) ?? 'Untitled',
-          asked: (sessionId, requestId, app) =>
-            this.sessions.computerAppAsked(sessionId, requestId, app),
-          settled: (requestId, answer) => this.sessions.computerAppSettled(requestId, answer),
-          allowAlways: (app) => options.send({ type: 'host:computer-app-allow', app }),
-          using: (sessionId, view) => this.sessions.computerUsing(sessionId, view),
-          permissions: () => probePermissions({ path: computer.driverPath, log, platform }),
-          setupAsked: (sessionId, requestId, steps) =>
-            this.sessions.computerSetupAsked(sessionId, requestId, steps),
-          setupDone: (requestId, done) => this.sessions.computerSetupDone(requestId, done),
-          setupSettled: (requestId, outcome) =>
-            this.sessions.computerSetupSettled(requestId, outcome),
-          stopped: (sessionId) => this.sessions.computerStopped(sessionId),
-          handedBack: (sessionId, durationMs) =>
-            this.sessions.controlHandedBack(sessionId, 'computer', durationMs),
-          paused: (sessionId, app) => this.sessions.controlPaused(sessionId, 'computer', app),
-          agent: (sessionId) => ({
-            id: this.sessions.sessionAgent(sessionId) ?? '',
-            name: this.sessions.agentName(sessionId),
-          }),
-          held: (hold) => {
-            this.localComputerHold = hold
-            options.send({
-              type: 'host:computer-hold',
-              hold: this.localComputerHold ?? this.remoteComputerHold,
-            })
-          },
-          hostName: () => this.localHostName(),
-          strictPermissions: () => this.settings.strictPermissions === true,
-          log,
-        })
-      : null
     this.externalQuotas = new ExternalQuotaRegistry({
       locale: () => this.settings.locale,
       pluginQuotaSources: (locale) => this.plugins.quotaSources(locale),
@@ -2496,29 +2436,6 @@ export class AgentHost {
       createLocalSession: (params) => this.sessions.create(params),
       log,
     })
-    this.computerRouter = new ComputerToolsRouter({
-      local: this.computer,
-      enabled: () => this.settings.computerUse.enabled,
-      resolveHost: (hostRef) => this.dispatcher.resolveHost(hostRef),
-      bridge: (call) => this.hostBridgeCall(call),
-      localHostName: () => this.localHostName(),
-      turnRefusal: (sessionId) => this.sessions.computerRefusal(sessionId),
-      sessionTitle: (sessionId) => this.sessions.title(sessionId) ?? 'Untitled',
-      agent: (sessionId) => ({
-        id: this.sessions.sessionAgent(sessionId) ?? '',
-        name: this.sessions.agentName(sessionId),
-      }),
-      using: (sessionId, view) => this.sessions.computerUsing(sessionId, view),
-      stopped: (sessionId) => this.sessions.computerStopped(sessionId),
-      held: (hold) => {
-        this.remoteComputerHold = hold
-        options.send({
-          type: 'host:computer-hold',
-          hold: this.localComputerHold ?? this.remoteComputerHold,
-        })
-      },
-      log,
-    })
     this.artifactService = new ArtifactService({
       profile,
       platform,
@@ -2648,7 +2565,6 @@ export class AgentHost {
       },
       sessionProject: (sessionId) => this.sessions.sessionProject(sessionId),
       sessionFolder: (sessionId) => this.sessions.sessionFolder(sessionId),
-      ...(this.computer ? { computer: this.computerRouter } : {}),
       market: this.marketTools,
       extensions: this.extensionTools,
       settings: this.settingsTools,
@@ -3229,7 +3145,7 @@ export class AgentHost {
       agents: this.agents,
       sessionStart: (sessionId) => this.sessionStart(sessionId),
       importDiscovery: this.importDiscovery,
-      computerUseEnabled: () => this.settings.computerUse.enabled,
+      computerUseEnabled: () => false,
       agentProviders: this.agentProviders,
       providerUsed: (providerId) => {
         void this.providers.refreshBalances({ providerIds: [providerId] })
@@ -3580,8 +3496,6 @@ export class AgentHost {
         detached: (sessionId) => {
           this.mcpProblems.detached(sessionId)
           this.artifactService.revoke(sessionId)
-          this.computer?.forget(sessionId)
-          this.computerRouter.forget(sessionId)
           this.fileAccessTools.sessionLeft(sessionId)
         },
         hasConnected: (sessionId) => this.artifactService.hasSessionConnected(sessionId),
@@ -3607,8 +3521,6 @@ export class AgentHost {
         memoryTools: (sessionId) => this.artifactService.memoryAccessFor(sessionId),
         turnEnded: (sessionId) => {
           this.emitCliSessionEvent({ hostId: null, sessionId, kind: 'turn_ended' })
-          this.computer?.turnEnded(sessionId)
-          this.computerRouter.turnEnded(sessionId)
           this.marketTools.turnEnded(sessionId)
           this.settingsTools.turnEnded(sessionId)
           this.routineTools.turnEnded(sessionId)
@@ -5677,13 +5589,6 @@ export class AgentHost {
       next.usage.disabledLogAgents ?? [],
       next.usage.customLogPaths ?? {},
     )
-    if (JSON.stringify(previous.computerUse) !== JSON.stringify(next.computerUse)) {
-      this.computer?.settingsChanged()
-      if (previous.computerUse.enabled !== next.computerUse.enabled) {
-        void this.artifactService.notifyBuiltinConfigChanged()
-        void this.ownSkillsChanged()
-      }
-    }
     if (
       shouldExcludeArchivedBotWorkFromSearch(previous.bots) !==
       shouldExcludeArchivedBotWorkFromSearch(next.bots)
@@ -6952,8 +6857,6 @@ export class AgentHost {
   /** 外部 MCP 连接断开或插件停用时回收其占用的设备租约、终端、浏览器标签、桌面操控与 SSH 连接，防止资源泄漏。 */
   private async releaseExternalMcpResources(connId: string): Promise<void> {
     this.sshTools.cleanupSession(connId)
-    this.computer?.forget(connId)
-    this.computerRouter.forget(connId)
     const tasks: Promise<unknown>[] = []
     tasks.push(
       this.deviceCall({ kind: 'list', sessionId: connId })
@@ -8379,25 +8282,6 @@ export class AgentHost {
       })
   }
 
-  /** The floating label's buttons and the stop shortcut, from main. */
-  computerControl(sessionId: string, action: ComputerControlAction): void {
-    this.computer?.control(sessionId, action)
-    void this.computerRouter.control(sessionId, action).catch((error: unknown) => {
-      this.diagnostics.log('warn', `Computer control (${action}) failed: ${String(error)}`)
-    })
-  }
-
-  /** `host:computer-frame-request`: where the window the holding session uses is now. */
-  computerFrame(requestId: number): void {
-    const answer = (frame: ComputerFrame | null) =>
-      this.options.send({ type: 'host:computer-frame', requestId, frame })
-    if (!this.computer) return answer(null)
-    this.computer.frame().then(answer, (error: unknown) => {
-      this.diagnostics.log('info', `Computer use could not find its window: ${String(error)}`)
-      answer(null)
-    })
-  }
-
   /**
    * `host:report-request`: a problem report's bundle, written into the data folder's `reports`,
    * which the parent removes once the user saved or dropped it.
@@ -9568,8 +9452,6 @@ export class AgentHost {
           ['stopping the protocol bridge', () => this.protocolBridge.stop()],
           // Before the trees close, so the reaps of what its servers left are waited for.
           ['stopping MCP servers', () => this.mcpRouter.close()],
-          ['stopping computer use', () => this.computer?.shutdown()],
-          ['releasing remote computers', () => this.computerRouter.shutdown()],
           ['stopping the Antigravity worker', () => stopAgyWorker()],
           ['stopping page previews', () => this.htmlPreviews.stop()],
           ['stopping project watches', () => this.projects.dispose()],
@@ -11660,17 +11542,6 @@ export class AgentHost {
       'control.answerAsk': ({ sessionId, entryId, outcome }, { device }) => {
         sessions.answerControlAsk(sessionId, entryId, outcome, fromDevice(device))
       },
-      'computer.answerApp': ({ sessionId, entryId, decision }, { device }) => {
-        const requestId = sessions.answerComputerApp(
-          sessionId,
-          entryId,
-          decision,
-          fromDevice(device),
-        )
-        if (!this.computer?.answer(requestId, decision)) {
-          throw new HostError('not_found', t('session.waiting.app.gone'))
-        }
-      },
       'sessions.answerProjectMcp': ({ sessionId, entryId, decision }, { device }) => {
         return sessions.answerProjectMcp(sessionId, entryId, decision, fromDevice(device))
       },
@@ -11801,91 +11672,6 @@ export class AgentHost {
       'ssh.listKeyFiles': async () => (await import('./ssh/local-keys')).listLocalSshKeyFiles(),
       'ssh.listAgentKeys': async (params) =>
         (await import('./ssh/local-keys')).listSshAgentKeys(params),
-      'computer.stop': async ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.stop(sessionId)
-        await this.computerRouter.control(sessionId, 'stop')
-      },
-      'computer.takeOver': async ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.takeOver(sessionId)
-        await this.computerRouter.control(sessionId, 'take-over')
-      },
-      'computer.handBack': async ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.handBack(sessionId)
-        await this.computerRouter.control(sessionId, 'hand-back')
-      },
-      'computer.show': async ({ sessionId }, { device }) => {
-        // The window comes forward on this computer, for someone in front of it.
-        if (device) throw new HostError('forbidden', t('hostError.showHere'))
-        await this.computer?.show(sessionId)
-      },
-      'computer.declineSetup': ({ sessionId, entryId }, { device }) => {
-        const requestId = sessions.declineComputerSetup(sessionId, entryId, fromDevice(device))
-        if (!this.computer?.declineSetup(requestId)) {
-          throw new HostError('not_found', t('session.waiting.setup.gone'))
-        }
-      },
-      'computer.remoteCall': async ({ caller, tool, input }, { device }) => {
-        if (!device) {
-          throw new HostError(
-            'forbidden',
-            'computer.remoteCall is only available to paired computers.',
-          )
-        }
-        if (isComputerScreenToolName(tool)) {
-          const answer = await this.hostBridgeCall({
-            kind: 'remote_desktop_agent_call',
-            deviceId: device.id,
-            caller,
-            tool,
-            input,
-          })
-          if (!answer.ok) {
-            return {
-              content: [{ type: 'text' as const, text: answer.message }],
-              structuredContent: {
-                code: answer.code === 'conflict' ? 'busy' : 'unavailable',
-                message: answer.message,
-              },
-              isError: true,
-              hold: null,
-            }
-          }
-          return answer.data as RemoteComputerCallResult
-        }
-        if (!this.computer) {
-          const message = `Computer use is not available on “${this.localHostName()}”: it runs only in the Kettu desktop app.`
-          return {
-            content: [{ type: 'text' as const, text: message }],
-            structuredContent: { code: 'unavailable', message },
-            isError: true,
-            hold: null,
-          }
-        }
-        return this.computer.callRemote(device.id, caller, tool, input)
-      },
-      'computer.remoteControl': async ({ sourceSessionId, action }, { device }) => {
-        if (!device) {
-          throw new HostError(
-            'forbidden',
-            'computer.remoteControl is only available to paired computers.',
-          )
-        }
-        const windowHold = this.computer?.controlRemote(device.id, sourceSessionId, action) ?? null
-        const screenAnswer = await this.hostBridgeCall({
-          kind: 'remote_desktop_agent_control',
-          deviceId: device.id,
-          sourceSessionId,
-          action,
-        }).catch(() => null)
-        const screenHold =
-          screenAnswer?.ok && typeof screenAnswer.data === 'object' && screenAnswer.data !== null
-            ? ((screenAnswer.data as { hold?: RemoteComputerHoldSnapshot | null }).hold ?? null)
-            : null
-        return { hold: windowHold ?? screenHold }
-      },
       'fileAccess.decline': ({ sessionId, entryId }, { device }) => {
         const requestId = sessions.declineFileAccess(sessionId, entryId, fromDevice(device))
         if (!this.fileAccessTools.decline(requestId)) {

@@ -39,9 +39,7 @@ it('goes by a paired computer for what is set there, and by this one for its own
   settings.pair('studio', 'darwin')
   expect(settings.limitedRows('studio')).toEqual([
     'general.close-window',
-    'system-permissions.accessibility',
     'system-permissions.full-disk-access',
-    'system-permissions.screen-recording',
     'terminal.ctrl-copy-paste',
   ])
 })

@@ -6741,7 +6741,7 @@ describe('appearance effort picker settings', () => {
 })
 
 describe('Settings › Remote Access Remote Desktop shortcut catalog & locale parity (#5736)', () => {
-  it('lists the switch on macOS and Windows desktops, and lets no agent turn it on', () => {
+  it('keeps the old switch unavailable on every platform', () => {
     const entry = CATALOG['remote.remote-desktop']
     expect(entry.section).toBe('remote')
     expect(entry.row).toBe('remote-desktop')
@@ -6757,8 +6757,8 @@ describe('Settings › Remote Access Remote Desktop shortcut catalog & locale pa
       modes: {},
       plugins: [],
     }
-    expect(present(entry, { ...baseCtx, desktop: true, platform: 'darwin' }, null)).toBe(true)
-    expect(present(entry, { ...baseCtx, desktop: true, platform: 'win32' }, null)).toBe(true)
+    expect(present(entry, { ...baseCtx, desktop: true, platform: 'darwin' }, null)).toBe(false)
+    expect(present(entry, { ...baseCtx, desktop: true, platform: 'win32' }, null)).toBe(false)
     expect(present(entry, { ...baseCtx, desktop: true, platform: 'linux' }, null)).toBe(false)
     expect(present(entry, { ...baseCtx, desktop: false, platform: 'darwin' }, null)).toBe(false)
   })

@@ -3,25 +3,11 @@
 // be (or when a viewer session is currently live/suspended). Completely hidden otherwise so
 // single-host local coding and headless-daemon-only setups stay zero-noise.
 
-import { useEffect, useMemo } from 'react'
 import type { RemoteDesktopHostStatus } from '@shared/remote-desktop'
-import { isWeb, multiHost } from '@renderer/lib/platform'
-import { isHostOnline, useOtherHosts } from '@renderer/stores/hosts'
 import {
   isRemoteDesktopSessionAlive,
-  pruneRemoteDesktopSessions,
-  useRemoteDesktopSessionsStore,
   type RemoteDesktopSessionSnapshot,
 } from '@renderer/stores/remote-desktop-sessions'
-import { useScreenWindowCount } from '@renderer/stores/screen-window-list'
-import { useSettingsStore } from '@renderer/stores/settings'
-import { useWebHostStore } from '@renderer/stores/web-host'
-import {
-  prefetchRemoteDesktopHostStatus,
-  pruneRemoteDesktopHostStatuses,
-  useCachedRemoteDesktopStatuses,
-  useRemoteDesktopHostStatus,
-} from './remote-desktop-client'
 
 export interface RemoteDesktopAvailability {
   /** True when the sidebar entry and Command Palette action should be available. */
@@ -85,46 +71,11 @@ export function computeRemoteDesktopAvailability(input: {
  * Discovers paired remote hosts' Remote Desktop availability once per online host and computes
  * whether the sidebar entry & Command Palette action should appear.
  */
+const unavailable = computeRemoteDesktopAvailability({
+  localAllowed: false,
+  cachedStatuses: {},
+  sessions: {},
+})
 export function useRemoteDesktopAvailability(): RemoteDesktopAvailability {
-  const localAllowed = useSettingsStore((s) => !isWeb && s.settings.remoteDesktop.enabled)
-  const otherHosts = useOtherHosts()
-  const webHost = useWebHostStore((s) => (isWeb ? s.host : null))
-  const webOnline = isWeb && webHost?.connection.state === 'online'
-  const { status: webStatus } = useRemoteDesktopHostStatus(null, webOnline)
-  const cachedStatuses = useCachedRemoteDesktopStatuses()
-  const sessions = useRemoteDesktopSessionsStore((s) => s.byKey)
-  const ownWindows = useScreenWindowCount()
-
-  useEffect(() => {
-    if (!multiHost) return
-    pruneRemoteDesktopHostStatuses(otherHosts)
-    pruneRemoteDesktopSessions(otherHosts)
-  }, [otherHosts])
-
-  // Prefetch Remote Desktop status each time a paired host comes online (deduplicated & cached),
-  // so one that failed while the host was still connecting is read again.
-  const onlineHostKey = otherHosts
-    .filter((host) => isHostOnline(host.connection))
-    .map((host) => host.id)
-    .sort()
-    .join(',')
-
-  useEffect(() => {
-    if (!onlineHostKey) return
-    for (const hostId of onlineHostKey.split(',')) {
-      if (hostId) prefetchRemoteDesktopHostStatus(hostId)
-    }
-  }, [onlineHostKey])
-
-  return useMemo(
-    () =>
-      computeRemoteDesktopAvailability({
-        localAllowed,
-        cachedStatuses,
-        sessions,
-        webHostSupported: isWeb ? Boolean(webStatus?.supported) : false,
-        ownWindows,
-      }),
-    [localAllowed, cachedStatuses, sessions, webStatus?.supported, ownWindows],
-  )
+  return unavailable
 }

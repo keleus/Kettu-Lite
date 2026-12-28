@@ -63,7 +63,6 @@ import { SidebarFold } from './sidebar-fold'
 import { ThemedRowMenu } from './themed-row-menu'
 import { statusFields } from './themed-rows'
 import { retryHostState } from '@renderer/app/bootstrap'
-import { RemoteDesktopMenuItem } from '@renderer/features/remote-desktop/remote-desktop-entry'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1625,7 +1624,6 @@ export const HostSection = memo(function HostSection({
             : t('settings:hosts.page.ssh.disconnect')}
         </DropdownMenuItem>
       )}
-      {hostId !== null && <RemoteDesktopMenuItem hostId={hostId} hostName={label} online={!away} />}
       <DropdownMenuItem onClick={() => openComputerSettings(hostId)}>
         <MenuGlyph icon={Settings02Icon} />
         {t('rowMenu.hostSettings')}

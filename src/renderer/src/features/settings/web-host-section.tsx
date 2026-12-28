@@ -19,7 +19,6 @@ import { cn } from '@renderer/lib/utils'
 import { useLiveLoad, useLoadWatch } from '@renderer/stores/host-load'
 import { useOtherHosts } from '@renderer/stores/hosts'
 import { useWebHostStore, type WebHost } from '@renderer/stores/web-host'
-import { RemoteDesktopHostRow } from '@renderer/features/remote-desktop/remote-desktop-row'
 import { DialogLedger } from '@renderer/components/ui/dialog-parts'
 import { ControlError, DangerButton, LoadingDots, SetButton, SetInput } from './controls'
 import { LoadColumns } from './host-load'
@@ -67,7 +66,6 @@ export function WebHostRow({ host }: { host: WebHost }) {
           )}
         </span>
       </div>
-      <RemoteDesktopHostRow hostId={null} hostName={host.name} online={online} />
     </>
   )
 }

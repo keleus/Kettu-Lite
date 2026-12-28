@@ -3,16 +3,13 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
-  Cancel01Icon,
   CloudServerIcon,
   DashboardSpeed01Icon,
   Search01Icon,
   ServerStack01Icon,
-  Tick02Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
-  remoteDesktopAllowed,
   type PathKind,
   type RelayPool,
   type TopoEnd,
@@ -560,20 +557,6 @@ function EndInspector({
           ))}
         </div>
         <p className="topo-note">{t('remote.topology.inspector.failoverNote')}</p>
-      </Section>
-      <Section title={t('remote.topology.inspector.remoteDesktop')}>
-        <div className="topo-row">
-          <HugeiconsIcon
-            icon={remoteDesktopAllowed(link.via) ? Tick02Icon : Cancel01Icon}
-            size={16}
-            strokeWidth={1.9}
-            className={remoteDesktopAllowed(link.via) ? 'topo-ok' : 'topo-muted'}
-            aria-hidden
-          />
-          {remoteDesktopAllowed(link.via)
-            ? t('remote.topology.inspector.rdYes')
-            : t('remote.topology.inspector.rdNo', { path: viaName(t, link.via) })}
-        </div>
       </Section>
       {reportNote}
       {details}

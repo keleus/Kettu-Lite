@@ -42,12 +42,9 @@ it('draws the rows only some systems have', () => {
     'general.background',
     'notifications.badge',
     'notifications.island',
-    'remote.remote-desktop',
     'shortcuts.captureArea',
     'shortcuts.captureAreaGlobal',
-    'system-permissions.accessibility',
     'system-permissions.full-disk-access',
-    'system-permissions.screen-recording',
   ])
 })
 

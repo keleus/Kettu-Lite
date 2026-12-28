@@ -376,11 +376,6 @@ function SettingsLayout({
       openSettingsRow('permissions', 'always-allow-project-config', asked)
       return
     }
-    // Redirect legacy lists that are now behind an Always allow row.
-    if (active === 'permissions' && item === null && asked === 'no-allowed-apps') {
-      openSettingsRow('permissions', null, 'always-allow-apps')
-      return
-    }
     // Custom model IDs are set on each agent's page, so a link that names no agent opens the first.
     if (
       asked === 'workflow-custom-models' &&

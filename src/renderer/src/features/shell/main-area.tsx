@@ -51,13 +51,6 @@ const MarketplacePage = lazyPart(() => import('@renderer/features/marketplace/ma
 const TaskPage = lazyPart(() => import('@renderer/features/tasks/task-page'))
 const WorkflowEditorPage = lazyPart(() => import('@renderer/features/workflows/workflow-editor'))
 const PluginPage = lazyPart(() => import('@renderer/features/slots/plugin-page'))
-const RemoteDesktopHub = lazyPart(
-  () => import('@renderer/features/remote-desktop/remote-desktop-hub'),
-)
-const RemoteDesktopPage = lazyPart(
-  () => import('@renderer/features/remote-desktop/remote-desktop-page'),
-)
-
 function mainResetKey(main: MainView): string {
   switch (main.kind) {
     case 'session':
@@ -418,28 +411,7 @@ const MainAreaContent = memo(function MainAreaContent({
       </PartBoundary>
     )
   }
-  if (main.kind === 'remote-desktop-hub') {
-    return (
-      <PageSheet>
-        <PartBoundary>
-          <RemoteDesktopHub />
-        </PartBoundary>
-      </PageSheet>
-    )
-  }
-  if (main.kind === 'remote-desktop') {
-    return (
-      <PageSheet>
-        <PartBoundary>
-          <RemoteDesktopPage
-            key={main.hostId ?? 'self'}
-            hostId={main.hostId}
-            hostName={main.hostName}
-          />
-        </PartBoundary>
-      </PageSheet>
-    )
-  }
+  if (main.kind === 'remote-desktop-hub' || main.kind === 'remote-desktop') return null
   if (main.kind === 'plugin-page') {
     return (
       <PageSheet>

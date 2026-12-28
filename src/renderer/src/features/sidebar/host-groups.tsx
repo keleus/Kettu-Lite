@@ -23,7 +23,6 @@ import {
 import { useListReads } from '@renderer/app/list-reads'
 import { computerNodeId } from '@shared/remote/topology'
 import { Spinner } from '@renderer/components/ui/spinner'
-import { prefetchRemoteDesktopHostStatus } from '@renderer/features/remote-desktop/remote-desktop-client'
 import { HostIcon, OnlineDot } from '@renderer/features/settings/remote-parts'
 import { connectionText, routeName } from '@renderer/features/settings/host-text'
 import { Glyph } from '@renderer/features/shell/glyph'
@@ -34,13 +33,7 @@ import { ThemedRowMenu } from './themed-row-menu'
 import { hostPlatform, isWeb } from '@renderer/lib/platform'
 import { useNow } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
-import {
-  isAway,
-  useHomeHost,
-  useHostsStore,
-  useOtherHost,
-  type OtherHost,
-} from '@renderer/stores/hosts'
+import { useHomeHost, useHostsStore, useOtherHost, type OtherHost } from '@renderer/stores/hosts'
 import { hostGroup } from '@renderer/stores/sessions'
 import { openTopology } from '@renderer/stores/topology'
 import { useHostLabel } from './host-label'
@@ -151,11 +144,6 @@ export const HostHeading = memo(function HostHeading({
       </RowEnd>
     </button>
   )
-  const prefetchRemoteDesktop = () => {
-    if (hostId !== null && host && !isAway(host.connection)) {
-      prefetchRemoteDesktopHostStatus(hostId)
-    }
-  }
   const drawn = themed && (
     <ThemedControl
       of={themed}
@@ -200,8 +188,6 @@ export const HostHeading = memo(function HostHeading({
       className="ui-as-chat-folder-row kettu-host-row"
       data-has-tools=""
       data-menu={ctxOpen || moreOpen || addOpen || undefined}
-      onPointerEnter={prefetchRemoteDesktop}
-      onFocus={prefetchRemoteDesktop}
     >
       <ContextMenu
         onOpenChange={setCtxOpen}
