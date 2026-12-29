@@ -10,11 +10,9 @@ import { MoreHorizontalIcon, PencilEdit02Icon } from '@hugeicons/core-free-icons
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { isOwnSidebarPage, type OwnSidebarPage, type SidebarPage } from '@shared/settings'
-import { deriveSidebarMarketplaceSignal } from '@shared/marketplace-updates'
 import { isHiddenSidebarPageActive, partitionSidebarPages } from '@shared/sidebar-nav-hidden'
 import { newSession, resolveCurrentNewSessionDraft } from '@renderer/app/actions'
 import { Icon, type AppShellProps, type ShellNavItem } from '@renderer/components/affect/app-shell'
-import { useLocalMarketplaceSummary } from '@renderer/features/marketplace/hooks'
 import { useHasInboxMessages, useInboxBadge } from '@renderer/features/inbox/senders-model'
 import { useRemoteDesktopAvailability } from '@renderer/features/remote-desktop/remote-desktop-availability'
 import {
@@ -31,10 +29,9 @@ import { usePendingSession } from '@renderer/stores/pending-sessions'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
-import { openMarketplace, useViewStore } from '@renderer/stores/view'
+import { useViewStore } from '@renderer/stores/view'
 import {
   DraftHeld,
-  MarketplaceSignalMark,
   NavDraftPill,
   NavShortcut,
   OverviewBadge,
@@ -69,7 +66,6 @@ export interface SidebarNavModel {
   routineSignal: ReturnType<typeof strongestSignal>
   routineRunningCount: number
   routines: { end: ReactNode; name: string | undefined }
-  marketplaceSignal: ReturnType<typeof deriveSidebarMarketplaceSignal>
   remoteDesktop: ReturnType<typeof useRemoteDesktopAvailability>
   openPage: (page: SidebarPageEntry) => void
 }
@@ -87,8 +83,6 @@ export function useSidebarNavModel(): SidebarNavModel {
   const routines = useRoutinesRow()
   const inboxBadge = useInboxBadge()
   const remoteDesktop = useRemoteDesktopAvailability()
-  const marketplaceSummary = useLocalMarketplaceSummary()
-  const marketplaceSignal = deriveSidebarMarketplaceSignal(marketplaceSummary)
   const focusedPaneId = useViewStore((s) => s.layout.focus)
   const focusedPending = usePendingSession((s) => Boolean(s.byPane[focusedPaneId]))
   const current = useViewStore((s) => {
@@ -96,19 +90,7 @@ export function useSidebarNavModel(): SidebarNavModel {
     if (s.main.kind === 'new') return 'newSession'
     return pages.find((page) => page.shows(s.main))?.key ?? null
   })
-  const openMarketplaceSmart = () => {
-    if (current !== 'marketplace') {
-      if (marketplaceSummary.attentionCount > 0 || marketplaceSummary.updateCount > 0) {
-        openMarketplace({ tab: 'installed' })
-        return
-      }
-    }
-    openMarketplace()
-  }
-  const openPage = (page: SidebarPageEntry) => {
-    if (page.key === 'marketplace') openMarketplaceSmart()
-    else page.open()
-  }
+  const openPage = (page: SidebarPageEntry) => page.open()
   const routineRun = useRoutineRunShown()
   // 当聚焦 pane 正展示「正在启动会话」视图时，取消「新建会话」的高亮，提示可随时点击再开新会话。
   const resolvedCurrent = current === 'newSession' && focusedPending ? null : current
@@ -151,7 +133,6 @@ export function useSidebarNavModel(): SidebarNavModel {
     routineSignal: routines.signal,
     routineRunningCount: routines.runningCount,
     routines: { end: routines.end, name: routines.name },
-    marketplaceSignal,
     remoteDesktop,
     openPage,
   }
@@ -178,7 +159,6 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
     overviewWaiting,
     overviewUnread,
     routines,
-    marketplaceSignal,
     remoteDesktop,
     openPage,
   } = useSidebarNavModel()
@@ -235,9 +215,7 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
     },
     artifacts: {},
     routines: { end: routines.end, ariaLabel: routines.name, detail: routines.name },
-    marketplace: {
-      end: marketplaceSignal ? <MarketplaceSignalMark signal={marketplaceSignal} /> : undefined,
-    },
+    marketplace: {},
     usage: { end: usageEnd },
     remoteDesktop: {
       end: (
@@ -267,10 +245,6 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
     ) : (
       <NavShortcut formatted={newSessionShortcut} />
     )
-  const moreEnd =
-    hiddenPages.some((page) => page.key === 'marketplace') && marketplaceSignal ? (
-      <MarketplaceSignalMark signal={marketplaceSignal} />
-    ) : undefined
   const nav: ShellNavItem[] = [
     {
       id: 'newSession',
@@ -325,17 +299,15 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
             icon: MoreHorizontalIcon,
             ariaLabel: t('nav.moreAria'),
             noNavigate: true,
-            end: moreEnd,
             wrap: (row: ReactElement) => (
               <HiddenPagesMenu
                 row={draw(
                   row,
                   { id: 'more', label: labels.more, icon: MoreHorizontalIcon },
-                  moreEnd,
+                  undefined,
                 )}
                 pages={hiddenPages}
                 activePage={activeSidebarPage}
-                marketplaceSignal={marketplaceSignal}
                 onOpen={openPage}
               />
             ),

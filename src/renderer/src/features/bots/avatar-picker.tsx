@@ -28,7 +28,7 @@ import {
   retainAvatarPackAssets,
   useAvatarPacksStore,
 } from '@renderer/stores/avatar-packs'
-import { openMarketplace } from '@renderer/stores/view'
+import { openAppearanceLibrary } from '@renderer/stores/view'
 import { BotAvatar, BotPresetGlyph } from './bot-avatar'
 import { BotRig } from './bot-rig'
 import './bot-editor.css'
@@ -500,7 +500,7 @@ export function AvatarPicker({
               <button
                 type="button"
                 className="inline-flex shrink-0 items-center gap-1 font-medium text-(--control-on) hover:underline"
-                onClick={() => openMarketplace({ tab: 'themes', hostId })}
+                onClick={() => openAppearanceLibrary('themes', hostId)}
               >
                 {t('avatar.browsePacks')}
                 <Icon icon={ArrowRight01Icon} size={13} />

@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { SlidersHorizontalIcon, Tick02Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { SidebarPage } from '@shared/settings'
-import type { SidebarMarketplaceSignal } from '@shared/marketplace-updates'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -21,7 +20,6 @@ import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
 import { drawnKey } from '@renderer/features/theme-components/hooks'
 import type { SidebarPageEntry } from '@renderer/features/slots/sidebar-slot'
 import { PluginHomeItem } from '@renderer/features/slots/slot-menu'
-import { MarketplaceSignalMark } from './nav-ends'
 import { customizeSidebar, hidePage } from './sidebar-pages'
 
 /** A row's menu: Hide from sidebar for a page, then Customize sidebar, which opens its settings. */
@@ -70,14 +68,12 @@ export function HiddenPagesMenu({
   row,
   pages,
   activePage,
-  marketplaceSignal,
   onOpen,
   onOpenChange,
 }: {
   row: ReactElement
   pages: readonly SidebarPageEntry[]
   activePage: SidebarPage | null
-  marketplaceSignal?: SidebarMarketplaceSignal
   onOpen: (page: SidebarPageEntry) => void
   onOpenChange?: (open: boolean) => void
 }) {
@@ -96,9 +92,6 @@ export function HiddenPagesMenu({
             <span className="min-w-0 flex-1 truncate" title={page.title ?? page.label}>
               {page.title ?? page.label}
             </span>
-            {page.key === 'marketplace' && marketplaceSignal && (
-              <MarketplaceSignalMark signal={marketplaceSignal} />
-            )}
             {activePage === page.key && (
               <Glyph icon={Tick02Icon} size={14} className="ml-auto opacity-70" />
             )}

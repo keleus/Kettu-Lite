@@ -51,8 +51,8 @@ import {
   waitForLogin,
   type ConnectFlow,
 } from '@renderer/stores/marketplace'
-import type { HostScope } from '@renderer/stores/host-scope'
-import { openMarketplace, useViewStore } from '@renderer/stores/view'
+import { useSettingsHostStore, type HostScope } from '@renderer/stores/host-scope'
+import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
 import { oauthFlow } from './model'
 import { giveToBot, readyForBot, takeFromBots } from './for-bot'
 import { agentItemReady, readyToast, readyWho, tryAction } from './ready'
@@ -691,15 +691,9 @@ export const useBuiltinFocus = create<{ request: { group: KettuBuiltinGroup } | 
 
 /** Opens Installed › Built into Kettu with one group expanded and highlighted. */
 export function openBuiltinMcpGroup(group: KettuBuiltinGroup, hostId?: string | null): void {
-  // A page pinned to a host keeps it, as opening another item's page does.
-  const { main } = useViewStore.getState()
-  const host = hostId === undefined && main.kind === 'marketplace' ? main.hostId : hostId
   useBuiltinFocus.setState({ request: { group } })
-  openMarketplace({
-    tab: 'installed',
-    subtab: 'builtin',
-    ...(host !== undefined ? { hostId: host } : {}),
-  })
+  const host = hostId === undefined ? useSettingsHostStore.getState().hostId : hostId
+  openHostSettingsItem(host, 'mcp-skills', null)
 }
 
 /** 重新读取本地或托管技能的 SKILL.md 元数据与文件内容并更新。 */

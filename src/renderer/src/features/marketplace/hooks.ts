@@ -22,8 +22,6 @@ import { isWeb } from '@renderer/lib/platform'
 import { currentLocale } from '@renderer/lib/i18n'
 import { useNativePlugins } from './native-plugin-hooks'
 import { useHostWorkflows } from '@renderer/stores/workflows'
-import { useSettingsStore } from '@renderer/stores/settings'
-import { useMarketplaceStore } from '@renderer/stores/marketplace'
 import { useMarketplaceCatalogOffHere } from '@renderer/features/settings/use-cloud-off-here'
 import { errorMessage } from '@renderer/lib/host'
 import {
@@ -178,76 +176,6 @@ function useAttentionSummaryForScope(scope: HostScope): AttentionSummary {
 
 export function useAttentionSummary(): AttentionSummary {
   return useAttentionSummaryForScope(useHostScope())
-}
-
-/**
- * Local-host Marketplace update & attention summary for shell-level consumers (Sidebar,
- * Settings › Updates) that always observe this computer's Marketplace state regardless of host scope.
- */
-export function useLocalMarketplaceSummary(): MarketplaceUpdateSummary {
-  const servers = useSettingsStore((s) => s.settings.marketplace.mcp)
-  const keptSkills = useSettingsStore((s) => s.settings.marketplace.skills)
-  const mcpChecks = useMarketplaceStore((s) => s.mcpChecks)
-  const connections = useMarketplaceStore((s) => s.connections)
-  const toolChanges = useMarketplaceStore((s) => s.mcpToolChanges)
-  const terminal = useMarketplaceStore((s) => s.terminal)
-  const skillUpdates = useMarketplaceStore((s) => s.skillUpdates)
-  const plugins = useMarketplaceStore((s) => s.plugins)
-  const communityInstalled = useMarketplaceStore((s) => s.communityInstalled)
-  const { entries: workflows } = useHostWorkflows(null)
-  const { plugins: nativePlugins } = useNativePlugins()
-  const themesState = useThemesStore((s) => s.state)
-  const cloudEnabled = useSettingsStore((s) => s.settings.cloud.enabled)
-  const locale = currentLocale()
-
-  const includeLocalNative = !isWeb
-  const includeLocalThemes = cloudEnabled
-
-  return useMemo(() => {
-    const installedThemes = includeLocalThemes
-      ? themesState.installed.map((item) => ({
-          id: item.id,
-          name: item.theme.name,
-          marketplace: item.marketplace ?? null,
-        }))
-      : []
-
-    return deriveMarketplaceUpdateSummary({
-      locale,
-      servers,
-      keptSkills,
-      mcpChecks,
-      connections,
-      toolChanges,
-      terminal,
-      skillUpdates,
-      plugins,
-      nativePlugins,
-      includeLocalNative,
-      workflows,
-      standings: communityInstalled?.standings ?? null,
-      installedThemes,
-      themeFailed: Boolean(themesState.failed),
-      includeLocalThemes,
-    })
-  }, [
-    locale,
-    servers,
-    keptSkills,
-    mcpChecks,
-    connections,
-    toolChanges,
-    terminal,
-    skillUpdates,
-    plugins,
-    nativePlugins,
-    includeLocalNative,
-    workflows,
-    communityInstalled,
-    themesState.installed,
-    themesState.failed,
-    includeLocalThemes,
-  ])
 }
 
 /** Whether Kettu keeps the skill with this id. */

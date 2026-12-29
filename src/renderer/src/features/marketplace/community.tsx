@@ -4,22 +4,17 @@
 import { useEffect, type ReactNode } from 'react'
 import { ArrowLeft01Icon, LockIcon, ViewIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { kettuId } from '@shared/market-community'
-import { backTo } from '@renderer/app/history'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { useThemesStore } from '@renderer/stores/themes'
 import { openMarketplace, type MarketplaceTab } from '@renderer/stores/view'
 import { ItemBones, ItemFrame, ItemGone, ItemNotice, ItemUnread, type ItemBack } from './item-frame'
-import { ListedOtherPage } from './listed-other'
+import { ListedThemePage } from './market-listing-theme'
+import { ListedPackPage } from './market-listing-pack'
 import type { ListedPageProps } from './listed-page'
-import { ListedServerPage } from './listed-server'
-import { ListedSkillPage } from './listed-skill'
 import { MarketButton } from './market-ui'
 import { usePublishedStore } from './published-hooks'
 import { publishedItem } from './published-keys'
-import { KeptServerPage } from './server-page'
-import { SkillPage } from './skill-page'
 import { useBackLabel } from './use-item-back'
 
 /** A listing's page as the host gave it; `fresh` reads it again even when one was read before. */
@@ -34,14 +29,14 @@ function useCommunityListing(id: string, fresh = false) {
 
 /** The page of a listing, by what it is. */
 function ListedPage(props: ListedPageProps) {
-  switch (props.listing.kind) {
-    case 'skill':
-      return <ListedSkillPage {...props} />
-    case 'mcp-server':
-      return <ListedServerPage {...props} />
-    default:
-      return <ListedOtherPage {...props} />
-  }
+  const { t } = useTranslation('marketplace')
+  if (props.listing.kind === 'theme') return <ListedThemePage {...props} />
+  if (props.listing.kind === 'avatar-pack') return <ListedPackPage {...props} />
+  return (
+    <ItemFrame back={props.back}>
+      <ItemGone title={t('market.unavailable')} line={t('market.liteScope')} />
+    </ItemFrame>
+  )
 }
 
 /** A listing of the Kettu Marketplace: what it is, who published it, and how to get it. */
@@ -74,7 +69,7 @@ export function CommunityListingPage({
     )
   }
   if (page.listing.state !== 'listed') {
-    return <Unlisted id={id} takenDown={page.listing.state === 'taken-down'} tab={tab} back={way} />
+    return <Unlisted id={id} takenDown={page.listing.state === 'taken-down'} back={way} />
   }
   return <ListedPage {...page.listing} icon={page.listing.icon ?? null} tab={tab} back={way} />
 }
@@ -95,10 +90,7 @@ export function CommunityPreviewPage({ id, tab }: { id: string; tab: Marketplace
   const page = useCommunityListing(id, true)
   const own: ItemBack = {
     label: t('v5.rail.publish'),
-    onBack: () =>
-      backTo({ kind: 'marketplace', item: publishedItem(id), tab: 'published' }, () =>
-        openMarketplace({ item: publishedItem(id), tab: 'published', restoreScroll: true }),
-      ),
+    onBack: () => openMarketplace({ item: publishedItem(id), tab: 'published' }),
   }
   const framed = (line: string | null, children: ReactNode) => (
     <>
@@ -169,22 +161,8 @@ function PreviewBar({ line, back }: { line: string | null; back: () => void }) {
 }
 
 /** A listing taken down or gone: what is installed of it keeps its own page, which says so. */
-function Unlisted({
-  id,
-  takenDown,
-  tab,
-  back,
-}: {
-  id: string
-  takenDown: boolean
-  tab: MarketplaceTab
-  back: ItemBack
-}) {
+function Unlisted({ id, takenDown, back }: { id: string; takenDown: boolean; back: ItemBack }) {
   const { t } = useTranslation('marketplace')
-  const { useSettingsStore } = useHostScope()
-  const key = kettuId(id)
-  const skill = useSettingsStore((s) => s.settings.marketplace.skills.find((x) => x.id === key))
-  const server = useSettingsStore((s) => s.settings.marketplace.mcp.find((x) => x.id === key))
   const theme = useThemesStore((s) =>
     s.state.installed.find((x) => x.marketplace?.listingId === id),
   )
@@ -194,12 +172,6 @@ function Unlisted({
       name
         ? t(takenDown ? 'community.takenDownKept' : 'community.goneKept', { name })
         : t(takenDown ? 'community.takenDown' : 'community.gone'),
-  }
-  if (skill) {
-    return <SkillPage id={skill.id} tab={tab} back={back} gone={gone} />
-  }
-  if (server) {
-    return <KeptServerPage server={server} tab={tab} back={back} gone={gone} />
   }
   return (
     <ItemFrame back={back}>

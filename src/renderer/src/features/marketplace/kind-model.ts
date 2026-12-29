@@ -53,9 +53,9 @@ export const KIND_FILTERS: Record<SortableMarketCategory, readonly KindFilter[]>
 }
 
 /** The part of the directory a kind's page reads. */
-export function kindScope(kind: SortableMarketCategory, sort: CatalogSort): CommunityScope {
+export function kindScope(kind: SortableMarketCategory, sort: CatalogSort, q = ''): CommunityScope {
   const order = communitySortFor(sort)
-  return order ? { kind: LISTED_AS[kind], sort: order } : { kind: LISTED_AS[kind] }
+  return { kind: LISTED_AS[kind], ...(order ? { sort: order } : {}), ...(q ? { q } : {}) }
 }
 
 export const PACKS_SCOPE: CommunityScope = { kind: 'avatar-pack' }
@@ -217,18 +217,19 @@ function filterOf(kind: SortableMarketCategory, item: CommunityItem): KindFilter
 export function buildKindModel(
   kind: SortableMarketCategory,
   src: DiscoverSources,
-  view: { filter: KindFilter | null; maker: string | null; sort: CatalogSort },
+  view: { filter: KindFilter | null; maker: string | null; sort: CatalogSort; query?: string },
   counts: MarketCounts | null,
   locale: string = currentLocale(),
 ): KindModel {
-  const scope = kindScope(kind, view.sort)
+  const scope = kindScope(kind, view.sort, view.query)
   const pages = src.catalogOff ? undefined : src.communityPages[communityScopeKey(scope)]
   const listed = communityPaginationMeta(pages)
   const items = listedWorkflows(src, pages?.items ?? [])
-  const packs =
+  const packPage =
     kind === 'themes' && !src.catalogOff
-      ? (src.communityPages[communityScopeKey(PACKS_SCOPE)]?.items ?? [])
-      : []
+      ? src.communityPages[communityScopeKey({ ...PACKS_SCOPE, q: view.query })]
+      : undefined
+  const packs = packPage?.items ?? []
   const local = localRows(kind, src, items, locale)
 
   const rows: Row[] = []
@@ -246,7 +247,10 @@ export function buildKindModel(
     })
   }
   for (const { entry, filter } of local) add(entry, filter)
-  for (const item of [...items, ...packs]) add(communityEntry(item, locale), filterOf(kind, item))
+  for (const item of [...items, ...packs]) {
+    if (kind === 'themes' && item.kind !== 'theme' && item.kind !== 'avatar-pack') continue
+    add(communityEntry(item, locale), filterOf(kind, item))
+  }
 
   const has = new Set(rows.map((row) => row.filter))
   const makers = new Map<string, { name: string; maker: Maker | null; works: number }>()
@@ -272,7 +276,8 @@ export function buildKindModel(
   })
 
   const localCount = local.length + packs.length
-  const waiting = !pages || (pages.at === 0 && pages.loading)
+  const waiting =
+    !pages || (pages.at === 0 && pages.loading) || (packPage?.at === 0 && packPage.loading)
   const ownPending =
     kind === 'mcp'
       ? !src.catalog && src.catalogPending
@@ -296,7 +301,8 @@ export function buildKindModel(
     makers: [...makers.values()].sort((a, b) => b.works - a.works),
     pending,
     failed: Boolean(
-      src.communityPages[communityScopeKey(kindScope(kind, view.sort))]?.error ??
+      pages?.error ??
+      packPage?.error ??
       (kind === 'mcp' ? src.catalog?.error : kind === 'skills' ? src.skills?.error : null),
     ),
     counted: [...countOf.values()].some((count) => count > 0),

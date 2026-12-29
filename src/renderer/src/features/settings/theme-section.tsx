@@ -1,10 +1,14 @@
-import { Alert02Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { Alert02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { ContrastIssue } from '@shared/themes'
-import { Icon } from '@renderer/components/affect/app-shell'
+import { isComponentPack } from '@shared/theme-mix'
+import { BUILTIN_THEME_ID, type ContrastIssue } from '@shared/themes'
+import { Dropdown, Icon } from '@renderer/components/affect/app-shell'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { useThemesStore } from '@renderer/stores/themes'
-import { openMarketplace } from '@renderer/stores/view'
+import { toast } from '@renderer/components/ui/toast'
+import { errorMessage } from '@renderer/lib/host'
+import { chooseTheme, useThemesStore } from '@renderer/stores/themes'
+import { openAppearanceLibrary } from '@renderer/stores/view'
+import { SelectFace, SetButton } from './controls'
 import { RowText } from './rows'
 
 // The pairs a low-contrast tooltip lists, the lowest first; the rest are counted.
@@ -13,43 +17,64 @@ const CONTRAST_SHOWN = 10
 /** Truncates, never rounds up, as the contrast check does, so 4.49 never shows as 4.50. */
 const formatRatio = (ratio: number) => (Math.floor(ratio * 100) / 100).toFixed(2)
 
-/** Settings > Appearance row that shows the active theme and opens Marketplace > Installed > Themes. */
+export function ThemeLibraryButton() {
+  const { t } = useTranslation('settings')
+  return (
+    <SetButton data-appearance-library="" onClick={() => openAppearanceLibrary('installed')}>
+      {t('appearance.theme.manage')}
+    </SetButton>
+  )
+}
+
 export function ThemeRow() {
   const { t } = useTranslation('settings')
   const { installed, chosen, failed } = useThemesStore((s) => s.state)
-  const active = installed.find((item) => item.id === chosen)
-  const currentName = failed ? 'Kettu' : (active?.theme.name ?? 'Kettu')
+  const themes = [
+    { id: BUILTIN_THEME_ID, name: 'Kettu' },
+    ...installed
+      .filter((item) => !isComponentPack(item))
+      .map(({ id, theme }) => ({ id, name: theme.name })),
+  ]
+  const active = failed ? BUILTIN_THEME_ID : chosen
+  const currentName = themes.find((item) => item.id === active)?.name ?? 'Kettu'
 
   return (
-    <div className="ui-sg-row k-item">
-      <button
-        type="button"
-        data-item-row="theme"
-        aria-label={`${t('appearance.theme.name')}: ${currentName}`}
-        onClick={() => openMarketplace({ tab: 'installed', subtab: 'themes', hostId: null })}
-        className="k-hit"
-      />
+    <div className="ui-sg-row">
       <RowText
         name={t('appearance.theme.name')}
         description={
           failed
             ? t('appearance.theme.loadFailedShort', { id: failed.id })
-            : t('appearance.theme.manageInMarketplace')
+            : t('appearance.theme.choose')
         }
       />
-      <span className="k-end">
-        {failed && (
-          <span className="k-warn" aria-hidden>
-            <Icon icon={Alert02Icon} size={14} />
-          </span>
+      <Dropdown
+        align="end"
+        items={themes.map(({ id, name }) => ({
+          label: name,
+          checked: id === active,
+          onSelect: () => {
+            if (id !== active || failed)
+              void chooseTheme(id).catch((error: unknown) =>
+                toast(errorMessage(error), undefined, { tone: 'warning' }),
+              )
+          },
+        }))}
+        trigger={({ open, toggle }) => (
+          <button
+            type="button"
+            data-item-row="theme"
+            data-kettu-slot="select"
+            className="ui-ss-select k-select"
+            aria-label={`${t('appearance.theme.name')}: ${currentName}`}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={toggle}
+          >
+            <SelectFace value={currentName} />
+          </button>
         )}
-        <span className="text-[calc(12.5px*var(--ui-scale))] text-(--text-secondary)">
-          {currentName}
-        </span>
-        <span className="k-chevron">
-          <Icon icon={ArrowRight01Icon} size={14} />
-        </span>
-      </span>
+      />
     </div>
   )
 }

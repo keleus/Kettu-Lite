@@ -1878,7 +1878,7 @@
       "autoNode": "Auto model",
       "nodeClickHint": "Click any agent step to pin a specific model or computer",
       "toolsLabel": "Tools",
-      "needsApprovalHint": "This workflow isn’t approved, or a new version is waiting for approval. Review its flow on its page and approve it there.",
+      "needsApprovalHint": "This workflow isn’t approved, or a new version is waiting for approval. Review its steps before approving it.",
       "approveNow": "Approve",
       "approvedToast": "Approved \"{{name}}\"",
       "stepStrategyLabel": "Step \"{{step}}\" model:",

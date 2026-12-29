@@ -1,6 +1,5 @@
 import { showsFailure, type SessionSummary } from './agent-host'
 import { botChatOfSession, type BotView } from './bots'
-import type { SidebarMarketplaceSignal } from './marketplace-updates'
 import { userWaitingCount } from './session-groups'
 import type { PluginBadge } from './plugin-slots'
 import type { SidebarPage } from './settings'
@@ -47,7 +46,6 @@ export interface ActivityPageSignalsInput {
     | { kind: 'unread' }
     | null
   routineRunningCount: number
-  marketplaceSignal: SidebarMarketplaceSignal
   remoteDesktop: {
     liveCount: number
     pausedCount: number
@@ -106,29 +104,6 @@ export function resolveActivityPageSignal(
         return {
           priority: SIGNAL_PRIORITY.quiet,
           badge: { kind: 'dot', tone: 'quiet' },
-        }
-      }
-      return null
-    }
-
-    case 'marketplace': {
-      const sig = input.marketplaceSignal
-      if (!sig) return null
-      if (sig.kind === 'attention' && sig.count > 0) {
-        return {
-          priority: SIGNAL_PRIORITY.waiting,
-          waitingCount: sig.count,
-          badge: {
-            kind: 'count',
-            count: sig.count,
-            label: formatActivityBadgeCount(sig.count),
-          },
-        }
-      }
-      if (sig.kind === 'updates' && sig.count > 0) {
-        return {
-          priority: SIGNAL_PRIORITY.update,
-          badge: { kind: 'dot', tone: 'blue' },
         }
       }
       return null

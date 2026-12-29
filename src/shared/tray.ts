@@ -19,7 +19,7 @@ import type { TrayWidgetItem } from './tray-widgets'
 export * from './tray-widgets'
 
 /** The sidebar's pages the panel opens, in no order of their own: the sidebar's order wins. */
-export const TRAY_PAGES = ['usage', 'routines', 'marketplace'] as const
+export const TRAY_PAGES = ['usage', 'routines'] as const
 
 export type TrayPage = (typeof TRAY_PAGES)[number]
 

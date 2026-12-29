@@ -1,13 +1,13 @@
 import { useMemo, type ReactNode } from 'react'
 import {
   BotIcon,
-  PlugSocketIcon,
   ComputerPhoneSyncIcon,
   ComputerTerminal01Icon,
   HardDriveIcon,
   LayoutLeftIcon,
   SquareLock02Icon,
   WorkflowSquare03Icon,
+  Wrench01Icon,
 } from '@hugeicons/core-free-icons'
 import { lazyPart } from '@renderer/components/lazy-part'
 import { useTranslation } from 'react-i18next'
@@ -47,6 +47,8 @@ import { useSyncSection } from './sync-section-def'
 import { BotMcpToolGrants } from './bot-mcp-tools'
 import { useSystemPermissionsSection } from './system-permissions-section'
 
+const AppearanceLibrary = lazyPart(() => import('./appearance-library'))
+const BuiltinGuide = lazyPart(() => import('./builtin-guide'))
 const McpSkills = lazyPart(() => import('./mcp-skills'))
 
 /** The rows with these ids, in this order. */
@@ -339,6 +341,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
     const trayStyle = appearance.rows.find((r) => r.id === 'tray-icon-style')
     const appearancePage: SectionDef = {
       ...appearance,
+      itemPage: (item) => <AppearanceLibrary location={item} />,
       rows: appearance.rows.flatMap((row) => {
         if (
           isLayoutRow(row) ||
@@ -347,6 +350,9 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
           )
         ) {
           return []
+        }
+        if (row.id === 'theme-library' && row.group) {
+          return [row, ...under(row.group, take(general, ['marketplace-catalog']))]
         }
         if (row.id === 'tray-icon-style' && trayStyle?.group) {
           return [...under(trayStyle.group, trayRow), row]
@@ -427,7 +433,7 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         ...(cloudOff ? [] : without(account, ['storage'])),
         ...(cloudOff ? [] : under(storageGroup, take(account, ['storage']))),
         ...(cloudOff ? [] : edge(account, 'footer')),
-        ...take(general, ['cloud', 'marketplace-catalog', 'other-connections']),
+        ...take(general, ['cloud', 'other-connections']),
         ...(showSync
           ? [
               linkRow(
@@ -700,15 +706,16 @@ export function useSettingsSections(client: ClientParts): SectionDef[][] {
         agentsPage,
         roles,
         harnesses,
-        providers,
         {
           id: 'mcp-skills' as const,
           title: t('sections.mcp-skills'),
           description: t('pages.mcp-skills'),
-          icon: PlugSocketIcon,
+          icon: Wrench01Icon,
           rows: [],
           footer: <McpSkills />,
+          itemPage: (item: string) => <BuiltinGuide item={item} />,
         },
+        providers,
         workflowsPage,
         botsPage,
         devtoolsPage,

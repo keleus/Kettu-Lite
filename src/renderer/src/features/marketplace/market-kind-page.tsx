@@ -2,30 +2,22 @@
 // everything of that kind.
 
 import { MakerAvatar } from './market-person'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { AiMagicIcon, PaintBoardIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import type { CatalogSort, SortableMarketCategory } from '@shared/marketplace-discover'
 import { DropdownMenuSeparator } from '@renderer/components/ui/dropdown-menu'
 import { Icon } from '@renderer/components/affect/app-shell'
-import { useHostScope } from '@renderer/stores/host-scope'
 import { CatalogOffCard } from './catalog-off-card'
 import type { DiscoverEntry, DiscoverSources } from './discover-model'
-import { buildKindModel, PACKS_SCOPE, type KindFilter, type KindModel } from './kind-model'
+import { buildKindModel, type KindFilter, type KindModel } from './kind-model'
 import { useListMemory } from './list-memory'
 import { CardBones, CardGrid } from './market-cards'
 import { EntryCard } from './market-entries'
 import { useMarketSearch } from './market-search-context'
 import { useCategorySort } from './market-sort-prefs'
-import {
-  FilterBar,
-  MarketButton,
-  MarketChoice,
-  MarketEmpty,
-  MarketPick,
-  PageHeading,
-} from './market-ui'
+import { FilterBar, MarketButton, MarketChoice, MarketEmpty, MarketPick } from './market-ui'
 import { KIND_ICON } from './market-kinds'
 import { MarketPagination } from './pagination'
 import { useMarketPagination } from './pagination-model'
@@ -39,14 +31,15 @@ const MAKERS = 6
 export function KindPage({
   kind,
   src,
+  query,
   trouble,
 }: {
   kind: SortableMarketCategory
   src: DiscoverSources
+  query?: string
   trouble?: ReactNode
 }) {
   const { t, i18n } = useTranslation('marketplace')
-  const { useMarketplaceStore } = useHostScope()
   const { focusSearch } = useMarketSearch()
   const section = useRef<HTMLDivElement | null>(null)
   const [filter, setFilter] = useListMemory<KindFilter | null>(`${kind}.filter`, null)
@@ -57,19 +50,21 @@ export function KindPage({
     !off && (kind === 'mcp' || kind === 'skills') ? { do: 'counts' } : null,
   )
 
-  useEffect(() => {
-    if (kind === 'themes' && !off) useMarketplaceStore.getState().ensureCommunity(PACKS_SCOPE)
-  }, [kind, off, useMarketplaceStore])
-
   const model = useMemo(
     () =>
-      buildKindModel(kind, src, { filter, maker, sort }, counted?.counts ?? null, i18n.language),
-    [kind, src, filter, maker, sort, counted, i18n.language],
+      buildKindModel(
+        kind,
+        src,
+        { filter, maker, sort, query },
+        counted?.counts ?? null,
+        i18n.language,
+      ),
+    [kind, src, filter, maker, sort, counted, i18n.language, query],
   )
   const pager = useMarketPagination({
     ...model,
     list: kind,
-    scopeKey: `${filter ?? ''}|${maker ?? ''}|${sort}`,
+    scopeKey: `${query ?? ''}|${filter ?? ''}|${maker ?? ''}|${sort}`,
     pageSize: PAGE_SIZE,
     sectionRef: section,
   })
@@ -78,7 +73,6 @@ export function KindPage({
 
   return (
     <>
-      <PageHeading title={t(`market.kinds.${kind}`)} line={t(`market.kindLine.${kind}`)} />
       {off && <CatalogOffCard />}
       {!(empty && (off || model.filters.length === 0)) && (
         <FilterBar

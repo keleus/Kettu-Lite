@@ -47,7 +47,6 @@ const RoutinesPage = lazyPart(() => import('@renderer/features/routines/routines
 const RoutinePage = lazyPart(() => import('@renderer/features/routines/routine-page'))
 const BotWorkbench = lazyPart(() => import('@renderer/features/bots/bot-workbench'))
 const NewBotPage = lazyPart(() => import('@renderer/features/bots/new-bot-page'))
-const MarketplacePage = lazyPart(() => import('@renderer/features/marketplace/marketplace-page'))
 const TaskPage = lazyPart(() => import('@renderer/features/tasks/task-page'))
 const WorkflowEditorPage = lazyPart(() => import('@renderer/features/workflows/workflow-editor'))
 const PluginPage = lazyPart(() => import('@renderer/features/slots/plugin-page'))
@@ -67,8 +66,6 @@ function mainResetKey(main: MainView): string {
       return `artifact:${main.id}:${main.history ? '1' : '0'}`
     case 'artifacts':
       return `artifacts:${main.deleted ? '1' : '0'}`
-    case 'marketplace':
-      return `marketplace:${main.hostId ?? ''}:${main.tab ?? ''}:${main.subtab ?? ''}:${main.item ?? ''}`
     case 'task':
       return `task:${main.taskId}:${main.flow ? '1' : '0'}`
     case 'workflow-editor':
@@ -86,7 +83,7 @@ function mainResetKey(main: MainView): string {
 
 /**
  * What the main area shows: the split of sessions and New session, Inbox, the usage page, the routines
- * pages, the Marketplace or a task. A page shows alone, and the
+ * pages or a task. A page shows alone, and the
  * split waits as it was.
  */
 export function MainArea() {
@@ -380,21 +377,6 @@ const MainAreaContent = memo(function MainAreaContent({
             hostId={main.hostId ?? null}
             groupName={main.groupName ?? null}
             connect={main.connect ?? null}
-          />
-        </PartBoundary>
-      </PageSheet>
-    )
-  }
-  if (main.kind === 'marketplace') {
-    return (
-      <PageSheet>
-        <PartBoundary>
-          <MarketplacePage
-            item={main.item ?? null}
-            tab={main.tab ?? 'all'}
-            subtab={main.subtab}
-            hostId={main.hostId}
-            from={main.from}
           />
         </PartBoundary>
       </PageSheet>

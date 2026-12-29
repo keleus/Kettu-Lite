@@ -4,7 +4,6 @@ import { shortAgo } from '@renderer/lib/format'
 import { i18n } from '@renderer/lib/i18n'
 import { AGENT_NAMES, agentName } from '@renderer/stores/agents'
 import { useArtifactsStore } from '@renderer/stores/artifacts'
-import { listingTitle } from '@renderer/features/marketplace/model'
 import { pluginPlace } from '@renderer/features/slots/place'
 import { usePluginSurfacesStore } from '@renderer/stores/plugin-surfaces'
 import { providerName, useProvidersStore } from '@renderer/stores/providers'
@@ -15,7 +14,6 @@ import { useBotsStore } from '@renderer/stores/bots'
 import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
 import type { HistoryPlace, SettingsPlace } from '@renderer/stores/view'
-import { marketplaceScope, useMarketplaceScope } from '@renderer/stores/window-host'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -53,13 +51,6 @@ export function placeTitle(place: HistoryPlace): string {
         : i18n.t('bots:newBot')
     case 'artifacts':
       return place.deleted ? t('history.places.recentlyDeleted') : t('history.places.artifacts')
-    case 'marketplace': {
-      const scope = marketplaceScope(place.hostId)
-      const title = place.item ? listingTitle(scope, place.item) : null
-      return title
-        ? t('history.places.marketplaceItem', { item: title })
-        : t('history.places.marketplace')
-    }
     case 'task':
       return useTasksStore.getState().summaries[place.taskId]?.title ?? t('history.places.task')
     case 'workflow-editor':
@@ -114,9 +105,6 @@ export function usePlaceTitle(place: HistoryPlace): string {
       : null,
   )
   usePluginSurfacesStore((s) => (place.kind === 'plugin-page' ? s.byHost : null))
-  const market = useMarketplaceScope(place.kind === 'marketplace' ? place.hostId : undefined)
-  market.useMarketplaceStore((s) => (place.kind === 'marketplace' && place.item ? s.catalog : null))
-  market.useMarketplaceStore((s) => (place.kind === 'marketplace' && place.item ? s.plugins : null))
   return placeTitle(place)
 }
 

@@ -9,7 +9,7 @@ import {
   Globe02Icon,
   PackageIcon,
   ServerStack02Icon,
-  Store01Icon,
+  PaintBoardIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@renderer/components/affect/app-shell'
@@ -183,7 +183,7 @@ export function MarketplaceCatalogRow() {
     <div className="ui-sg-row">
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <span aria-hidden className="k-catalog-mark">
-          <Icon icon={Store01Icon} size={17} />
+          <Icon icon={PaintBoardIcon} size={17} />
         </span>
         <span className="ui-sg-label min-w-0 flex-1">
           <b>{t('general.marketplaceCatalog.name')}</b>

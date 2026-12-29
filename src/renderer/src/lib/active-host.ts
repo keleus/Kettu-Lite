@@ -27,9 +27,6 @@ export function resolveActiveHostId(input: {
     if (projectPath) return hostOfPath(projectPath)
     return main.hostId
   }
-  if (main.kind === 'marketplace' && main.hostId !== undefined) {
-    return main.hostId
-  }
   if (focusedPaneView.kind === 'session') {
     const host = sessionHost(focusedPaneView.sessionId)
     if (host !== undefined) return host

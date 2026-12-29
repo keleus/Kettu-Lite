@@ -8,7 +8,6 @@ import { openHostSettingsRow } from '@renderer/features/settings/host-sections'
 import {
   openMarketplace,
   openSettingsRow,
-  useViewStore,
   type MarketplaceTab,
   type SessionView,
 } from '@renderer/stores/view'
@@ -97,14 +96,7 @@ export function openPluginSetting(id: string, key: string): void {
  */
 export function landOnPlugin(plugin: InstalledKettuPlugin, hostId?: string | null): void {
   land(plugin.id, hostId, { setup: true, installed: true })
-  const main = useViewStore.getState().main
-  const tab = main.kind === 'marketplace' ? (main.tab ?? 'installed') : 'installed'
-  const listing =
-    plugin.source.kind === 'kettu' ? itemKey({ kind: 'community', id: plugin.source.id }) : null
-  if (main.kind === 'marketplace' && listing !== null && main.item === listing) return
-  const targetHost =
-    hostId !== undefined ? hostId : main.kind === 'marketplace' ? main.hostId : undefined
-  show(plugin.id, tab === 'all' ? 'installed' : tab, undefined, targetHost)
+  show(plugin.id, 'installed', undefined, hostId)
 }
 
 /**

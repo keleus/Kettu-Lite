@@ -42,7 +42,6 @@ export type SearchAction =
   | 'openUsage'
   | 'openArtifacts'
   | 'openRoutines'
-  | 'openMarketplace'
   | 'openRemoteDesktop'
   | 'openSettings'
   | 'showShortcuts'
@@ -71,7 +70,6 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
   'openOverview',
   'openUsage',
   'openRoutines',
-  'openMarketplace',
   'openRemoteDesktop',
   'openSettings',
   'showShortcuts',

@@ -25,7 +25,7 @@ import {
 import { resolveHostLabel } from '@renderer/stores/hosts'
 import { setBusy as markBusy } from '@renderer/stores/marketplace'
 import { useSettingsStore } from '@renderer/stores/settings'
-import { openMarketplace, useViewStore, type MarketplaceTab } from '@renderer/stores/view'
+import { openMarketplace, type MarketplaceTab } from '@renderer/stores/view'
 import { registerPluginRetryHost } from './computer-failures'
 import { useBusy } from './hooks'
 import { itemKey } from './model'
@@ -48,16 +48,11 @@ interface WaitingContext {
   onInstalled?: (plugin: InstalledKettuPlugin) => void
 }
 
-function isInMarketplace(): boolean {
-  const view = useViewStore.getState()
-  return !view.settings.open && view.main.kind === 'marketplace'
-}
-
 let waitingToastId: ToastId | null = null
 let pendingUnmountDiscard: ReturnType<typeof setTimeout> | null = null
 
 const pluginInstallCoordinator = createPluginInstallCoordinator<PluginPlan, WaitingContext>({
-  isInMarketplace,
+  isInMarketplace: () => false,
   discard: (context, token) => discardPlan(context.scope, token),
   onError: (error) => {
     toast(tm('plugin.toast.inspectFailed', { error: errorMessage(error) }), undefined, {
@@ -207,15 +202,8 @@ export function usePluginRetryHost(): ReactNode {
     }
     window.addEventListener('pagehide', onPageHide)
 
-    const unsubView = useViewStore.subscribe((state, prev) => {
-      if (state.main !== prev.main || state.settings.open !== prev.settings.open) {
-        pluginInstallCoordinator.onViewChange()
-      }
-    })
-
     return () => {
       window.removeEventListener('pagehide', onPageHide)
-      unsubView()
       unregisterRetry()
       retryQueue.dispose()
       // Defer teardown by one tick so React StrictMode's synchronous cleanup/remount cycle cancels

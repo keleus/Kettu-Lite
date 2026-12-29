@@ -674,44 +674,6 @@ function loadAgents(): Promise<void> {
   return readList(null, 'agents', () => useAgentsStore.getState().refresh())
 }
 
-const MARKETPLACE_WARMUP_DELAY_MS = 4_000
-const MARKETPLACE_WARMUP_INTERVAL_MS = 6 * 60 * 60_000
-let marketplaceWarmupTimer: ReturnType<typeof setTimeout> | null = null
-let marketplaceWarmupInterval: ReturnType<typeof setInterval> | null = null
-
-/**
- * Lightweight background warmup of installed Marketplace state (plugins, workflows, community
- * standings, managed skill updates, and MCP statuses) so Sidebar badges and Settings › Updates
- * reflect pending reviews and available updates without opening Marketplace first.
- */
-function runMarketplaceWarmup(): void {
-  const market = useMarketplaceStore.getState()
-  const settings = useSettingsStore.getState().settings
-  const tasks: Promise<unknown>[] = [
-    market.loadPlugins(),
-    market.loadCommunityInstalled(false),
-    useWorkflowsStore.getState().load(null),
-  ]
-  if (settings.marketplace.skills.length > 0) {
-    tasks.push(market.checkSkillUpdates())
-  }
-  if (settings.marketplace.mcp.length > 0) {
-    tasks.push(market.loadConnections(), market.loadMcpChecks(), market.loadMcpToolChanges())
-  }
-  void Promise.allSettled(tasks)
-}
-
-function scheduleMarketplaceWarmup(): void {
-  if (marketplaceWarmupTimer !== null) clearTimeout(marketplaceWarmupTimer)
-  marketplaceWarmupTimer = setTimeout(() => {
-    marketplaceWarmupTimer = null
-    runMarketplaceWarmup()
-  }, MARKETPLACE_WARMUP_DELAY_MS)
-  if (marketplaceWarmupInterval === null) {
-    marketplaceWarmupInterval = setInterval(runMarketplaceWarmup, MARKETPLACE_WARMUP_INTERVAL_MS)
-  }
-}
-
 /** Reads what launch leaves out for being large, so that its first use seldom waits for it. */
 function loadRestWhenIdle(): void {
   loadEnglishWhenIdle()
@@ -739,7 +701,6 @@ export async function loadHostState(): Promise<void> {
     loadHostSshForwards(null),
     loadPendingPluginProjectAdds(null),
   ])
-  scheduleMarketplaceWarmup()
 }
 
 /**
@@ -1325,7 +1286,6 @@ export function bootstrap(): Promise<unknown> {
       finishLaunch()
       void showUnreadableNotices(null)
       void watchUnreadFiles()
-      scheduleMarketplaceWarmup()
       loadRestWhenIdle()
     }),
   )

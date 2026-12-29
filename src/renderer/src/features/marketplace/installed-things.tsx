@@ -207,7 +207,6 @@ export function useMakers() {
  * asks for it, since nothing was installed for it.
  */
 export function useHereThings({ builtIn = false }: { builtIn?: boolean } = {}): HereThing[] {
-  const { t } = useTranslation('marketplace')
   const scope = useHostScope()
   const { hostId, useMarketplaceStore, useSettingsStore } = scope
   const locale = currentLocale()
@@ -219,12 +218,7 @@ export function useHereThings({ builtIn = false }: { builtIn?: boolean } = {}): 
   const plugins = useInstalledPlugins()
   const native = useNativePlugins()
   const { entries } = useWorkflows()
-  const localThemes = useThemesStore((s) => s.state.installed)
-  const hostThemes = useInstalledThemesForHost(hostId)
-  const packs = useAvatarPacksStore(
-    (s) => s.packsByHost[avatarPackHostKey(hostId)] ?? EMPTY_AVATAR_PACKS,
-  )
-
+  const looks = useHereLooks(builtIn)
   const cards = useCards(hostId)
 
   return useMemo(() => {
@@ -340,6 +334,55 @@ export function useHereThings({ builtIn = false }: { builtIn?: boolean } = {}): 
       })
     }
 
+    things.push(...looks)
+    for (const card of cards ?? []) {
+      const { source } = card
+      things.push({
+        is: 'card',
+        key: `card:${card.ref}`,
+        kind: 'cards',
+        name: cardName(card, locale),
+        line: cardDescription(card, locale) || null,
+        words: [card.name, card.description, card.author],
+        maker:
+          source.kind === 'marketplace'
+            ? makers.listed(source.listingId, source.handle)
+            : makers.you,
+        tile: <ItemTile subject={cardSubject(card.id)} />,
+        open: () => openCard(card),
+        card,
+      })
+    }
+    return things
+  }, [
+    servers,
+    skills,
+    catalog,
+    entries,
+    plugins,
+    native.plugins,
+    looks,
+    cards,
+    hostId,
+    locale,
+    makers,
+    texts,
+  ])
+}
+
+export function useHereLooks(builtIn: boolean): HereThing[] {
+  const { t } = useTranslation('marketplace')
+  const { hostId } = useHostScope()
+  const texts = useInstalledText()
+  const makers = useMakers()
+  const localThemes = useThemesStore((s) => s.state.installed)
+  const hostThemes = useInstalledThemesForHost(hostId)
+  const packs = useAvatarPacksStore(
+    (s) => s.packsByHost[avatarPackHostKey(hostId)] ?? EMPTY_AVATAR_PACKS,
+  )
+
+  return useMemo(() => {
+    const things: HereThing[] = []
     if (builtIn && hostId === null) {
       things.push({
         is: 'theme',
@@ -419,41 +462,6 @@ export function useHereThings({ builtIn = false }: { builtIn?: boolean } = {}): 
         pack,
       })
     }
-    for (const card of cards ?? []) {
-      const { source } = card
-      things.push({
-        is: 'card',
-        key: `card:${card.ref}`,
-        kind: 'cards',
-        name: cardName(card, locale),
-        line: cardDescription(card, locale) || null,
-        words: [card.name, card.description, card.author],
-        maker:
-          source.kind === 'marketplace'
-            ? makers.listed(source.listingId, source.handle)
-            : makers.you,
-        tile: <ItemTile subject={cardSubject(card.id)} />,
-        open: () => openCard(card),
-        card,
-      })
-    }
     return things
-  }, [
-    servers,
-    skills,
-    catalog,
-    entries,
-    plugins,
-    native.plugins,
-    localThemes,
-    hostThemes,
-    packs,
-    cards,
-    builtIn,
-    hostId,
-    locale,
-    makers,
-    texts,
-    t,
-  ])
+  }, [builtIn, hostId, localThemes, hostThemes, packs, makers, texts, t])
 }

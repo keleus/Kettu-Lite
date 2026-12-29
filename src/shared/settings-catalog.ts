@@ -855,9 +855,9 @@ const ENTRIES = {
     ...flag('cloud', 'enabled', (file) => file.cloud.enabled),
   },
   'general.marketplace-catalog': {
-    section: 'account',
+    section: 'appearance',
     row: 'marketplace-catalog',
-    group: 'general.groups.cloud',
+    group: 'appearance.groups.theme',
     name: 'general.marketplaceCatalog.name',
     description: 'general.marketplaceCatalog.description',
     keywords: 'general.marketplaceCatalog.keywords',
@@ -1417,7 +1417,6 @@ const ENTRIES = {
   'appearance.sidebar-overview': sidebarPage('overview'),
   'appearance.sidebar-artifacts': sidebarPage('artifacts'),
   'appearance.sidebar-routines': sidebarPage('routines'),
-  'appearance.sidebar-marketplace': sidebarPage('marketplace'),
   'appearance.sidebar-usage': sidebarPage('usage'),
   'appearance.sidebar-remoteDesktop': sidebarPage('remoteDesktop'),
   // One row for each page a plugin adds, which its script names; only the user shows or hides one.

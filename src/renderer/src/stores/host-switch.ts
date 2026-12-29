@@ -14,7 +14,6 @@ import {
   ONLINE_HOSTS,
   reconcileNewSessionHostForWorkspace,
   THIS_COMPUTER,
-  unpinMarketplaceHost,
   useViewStore,
 } from './view'
 
@@ -32,12 +31,8 @@ export const useHostSwitchStore = create<HostSwitchStore>()(() => ({ switching: 
  */
 export function switchHost(choice: string | null, connecting: boolean): void {
   const from = useViewStore.getState().hostFilter
-  if (choice === from) {
-    unpinMarketplaceHost()
-    return
-  }
+  if (choice === from) return
   useViewStore.setState({ hostFilter: choice })
-  unpinMarketplaceHost()
   const isWorkspace = isWorkspaceFilter(choice)
   let effectiveConnecting = connecting
   if (choice !== null && choice !== THIS_COMPUTER && choice !== ONLINE_HOSTS && !isWorkspace) {

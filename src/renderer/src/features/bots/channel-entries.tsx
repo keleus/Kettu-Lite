@@ -11,7 +11,6 @@ import {
   Copy01Icon,
   Plug01Icon,
   RefreshIcon,
-  Store01Icon,
   UserIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
@@ -86,7 +85,6 @@ import { useNow } from '@renderer/lib/use-now'
 import { useBackLayersStore } from '@renderer/stores/back-layers'
 import { requestsOfBot, useBotsStore } from '@renderer/stores/bots'
 import { useOverlayStore } from '@renderer/stores/overlays'
-import { openMarketplace } from '@renderer/stores/view'
 import { useBotChannels } from './bot-page-model'
 import { botChannelTodayCount } from './bot-tasks'
 import { RoleRows, WhoSection } from './channel-access'
@@ -519,18 +517,6 @@ function ChannelPicker({
                 go,
               )
             })}
-            <div className="kbc-pop__sep" role="separator" />
-            {item(
-              'market',
-              <Icon icon={Store01Icon} size={16} />,
-              t('channel.findMore'),
-              t('channel.findMoreHint'),
-              null,
-              () => {
-                setOpen(false)
-                openMarketplace({ tab: 'plugins', hostId: home })
-              },
-            )}
             <p className="kbc-pop__note">
               {t('channel.pickNote', { name: bot.name, home: homeName })}
             </p>

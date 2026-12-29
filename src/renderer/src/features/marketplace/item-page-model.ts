@@ -21,14 +21,14 @@ export function backLabelForTab(tab: MarketplaceTab, t: TFunction<'marketplace'>
     case 'cards':
       return t('page.tabs.cards')
     case 'themes':
-      return t('page.tabs.themes')
+      return t('market.library')
     case 'installed':
       return t('v2.spaces.installed')
     case 'published':
       return t('v5.rail.publish')
     case 'all':
     default:
-      return t('v2.spaces.discover')
+      return t('market.kinds.builtin')
   }
 }
 

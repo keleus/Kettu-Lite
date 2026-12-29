@@ -1,7 +1,7 @@
 // Inline controls for Settings > Agents > Bots.
 
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { Add01Icon, PlugSocketIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { sortedBotsForHost } from '@shared/bot-sidebar-dedupe'
 import { BOT_CONCURRENT_NUMBER_FIELD } from '@shared/number-field'
@@ -9,7 +9,7 @@ import { Icon } from '@renderer/components/affect/app-shell'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { closeSettings, openBot, openBotEditor, openMarketplace } from '@renderer/stores/view'
+import { closeSettings, openBot, openBotEditor } from '@renderer/stores/view'
 import { ControlError, SetButton, SettingSwitch } from './controls'
 import { NumberField } from './number-field'
 import { BlockLine } from './rows'
@@ -37,16 +37,6 @@ export function BotManageRow({ text }: { text: ReactNode }) {
   return (
     <div className="k-bots-manage">
       <BlockLine text={text}>
-        <SetButton
-          variant="secondary"
-          icon={<Icon icon={PlugSocketIcon} size={14} />}
-          onClick={() => {
-            closeSettings()
-            openMarketplace({ tab: 'plugins', hostId })
-          }}
-        >
-          {t('channels.managePlugins')}
-        </SetButton>
         <SetButton
           variant="primary"
           icon={<Icon icon={Add01Icon} size={14} />}

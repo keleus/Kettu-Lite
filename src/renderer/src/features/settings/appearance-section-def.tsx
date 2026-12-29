@@ -12,6 +12,7 @@ import { fullSidebarOrder } from '@shared/sidebar-pages'
 import { syncsBundleIcon } from '@renderer/lib/app-icons'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { formatShortcut, isMac, isWeb, isWindows } from '@renderer/lib/platform'
+import { openAppearanceLibrary } from '@renderer/stores/view'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { toolbarItemThere, toolbarRow } from '@renderer/features/shell/toolbar-model'
 import { pageRow } from '@renderer/features/sidebar/sidebar-pages'
@@ -39,7 +40,7 @@ import { useSidebarPages } from '@renderer/features/slots/sidebar-slot'
 import { useToolbarEntries, withOffered } from '@renderer/features/slots/toolbar-slot'
 import { SidebarCard } from './sidebar-pages'
 import { ToolbarCard } from './toolbar-settings'
-import { ThemeRow } from './theme-section'
+import { ThemeLibraryButton, ThemeRow } from './theme-section'
 import { group } from './section-group'
 
 export function useAppearanceSection(): SectionDef {
@@ -115,6 +116,18 @@ export function useAppearanceSection(): SectionDef {
         group: themeGroup,
         layout: 'custom',
         render: () => <ThemeRow />,
+      },
+      {
+        id: 'theme-library',
+        setting: 'appearance.theme',
+        item: {
+          name: t('appearance.theme.library'),
+          description: t('appearance.theme.libraryDescription'),
+          keywords: t('appearance.theme.keywords'),
+        },
+        group: themeGroup,
+        open: () => openAppearanceLibrary('installed'),
+        render: () => <ThemeLibraryButton />,
       },
       {
         id: 'color-mode',
@@ -370,7 +383,7 @@ export function useAppearanceSection(): SectionDef {
       // Drawn by the group's card, which puts them in the sidebar's order.
       ...shownPages.map(({ key, label, title, plugin }): RowDef => ({
         id: pageRow(key),
-        ...(isOwnSidebarPage(key)
+        ...(isOwnSidebarPage(key) && key !== 'marketplace'
           ? { setting: `appearance.sidebar-${key}` as const }
           : {
               setting: 'appearance.sidebar-plugin-pages',

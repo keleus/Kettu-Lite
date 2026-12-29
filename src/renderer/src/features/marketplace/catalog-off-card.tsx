@@ -2,7 +2,7 @@
 // until the user turns the public catalog on.
 
 import { useState } from 'react'
-import { Store01Icon } from '@hugeicons/core-free-icons'
+import { PaintBoardIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { toast } from '@renderer/components/ui/toast'
@@ -32,7 +32,7 @@ export function CatalogOffCard() {
         data-filled=""
         style={{ background: 'var(--tile-sky)', color: 'var(--tile-ink)' }}
       >
-        <Icon icon={Store01Icon} />
+        <Icon icon={PaintBoardIcon} />
       </span>
       <div>
         <b>{t('market.off.title')}</b>

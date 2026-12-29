@@ -53,7 +53,7 @@ import { tokens } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { openMarketplace, setMarketplaceSubtab } from '@renderer/stores/view'
+import { openSettingsItem, setMarketplaceSubtab } from '@renderer/stores/view'
 import {
   applyBuiltinMcpPreset,
   setBuiltinSkillOn,
@@ -199,6 +199,13 @@ export function BuiltInShelf() {
 export function BuiltInPage() {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
+  const { useMcpStore, useMarketplaceStore } = scope
+  useEffect(() => {
+    void useMcpStore.getState().load()
+    const store = useMarketplaceStore.getState()
+    void store.loadBuiltinSkills()
+    void store.loadMcpToolChanges()
+  }, [useMcpStore, useMarketplaceStore])
   const { parts, running, preset, external, cli, lite } = useParts()
   const reading = scope.useMcpStore((s) => s.reading)
   const error = scope.useMcpStore((s) => s.error)
@@ -502,13 +509,7 @@ function PartRow({
             {skill && guide && (
               <button
                 type="button"
-                onClick={() =>
-                  openMarketplace({
-                    item: builtinSkillItemKey(guide),
-                    tab: 'installed',
-                    hostId: scope.hostId,
-                  })
-                }
+                onClick={() => openSettingsItem('mcp-skills', builtinSkillItemKey(guide))}
               >
                 {t('builtinPage.openGuide')}
               </button>

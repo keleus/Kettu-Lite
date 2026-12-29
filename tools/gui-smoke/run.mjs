@@ -253,7 +253,6 @@ try {
   await check('first screen')
   await walkOnboarding()
   await walkPages()
-  await walkMarketplace()
   await walkBotSettings()
   await walkProjectSettings()
   await walkSessionImport()
@@ -342,38 +341,6 @@ async function walkPages() {
       }
     })
   }
-}
-
-async function walkMarketplace() {
-  await step('marketplace: open', async () => {
-    if (sidebar === 'activity') {
-      await page.locator('button[data-page="marketplace"]').click()
-    } else {
-      // The classic pass runs in English, so the page is found by its name.
-      await page.locator(CLASSIC_PAGES).filter({ hasText: 'Marketplace' }).first().click()
-    }
-    await page.locator('[data-market-tab]').first().waitFor()
-  })
-  const tabs = await page
-    .locator('[data-market-tab]')
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-market-tab') ?? ''))
-  const cards = page.locator('[data-kettu-slot="marketplace-card"]')
-  for (const id of tabs) {
-    await step(`marketplace: ${id}`, () => page.locator(`[data-market-tab="${id}"]`).click())
-    if (id === 'all' || id === 'installed' || id === 'published') continue
-    // The catalog needs the network, so a kind may show nothing to open.
-    if ((await cards.count()) === 0) continue
-    await step(`marketplace: ${id}, first item`, () =>
-      cards.first().click({ position: { x: 24, y: 24 } }),
-    )
-  }
-  await step('marketplace: installed', () => page.locator('[data-market-tab="installed"]').click())
-  const filters = page.locator('.mkt-filters .mkt-chips > button')
-  for (let index = 0; index < (await filters.count()); index += 1) {
-    await step(`marketplace: installed filter ${index + 1}`, () => filters.nth(index).click())
-  }
-  await step('marketplace: add', () => page.locator('.mkt-add').click())
-  await step('marketplace: add closed', () => page.keyboard.press('Escape'))
 }
 
 /** A Bot's skills and MCP page and its add dialog, which only a Bot has. */
@@ -498,6 +465,19 @@ async function walkSettings() {
       await nav.click()
       await page.locator(`[data-settings-section="${id}"][aria-current="page"]`).waitFor()
     })
+    if (id === 'appearance') {
+      await step('settings: themes and avatar packs', () =>
+        page.locator('[data-appearance-library]').click(),
+      )
+      await step('settings: appearance catalog', () =>
+        page.locator('[data-appearance-tabs] [role=radio]').nth(1).click(),
+      )
+      await step('settings: installed looks', () =>
+        page.locator('[data-appearance-tabs] [role=radio]').first().click(),
+      )
+      await step('settings: add appearance', () => page.locator('[data-add-appearance]').click())
+      await step('settings: close add dialog', () => page.keyboard.press('Escape'))
+    }
     if (id === 'mcp-skills') {
       await step('settings: reload local MCP', async () => {
         const dialog = page.locator('[role="dialog"]:has([data-settings-section="mcp-skills"])')

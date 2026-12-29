@@ -12,15 +12,14 @@ import { toast, undoToast } from '@renderer/components/ui/toast'
 import { setSkillInProject, setSkillsInProject } from '@renderer/features/marketplace/actions'
 import { useChoosableAgents } from '@renderer/features/marketplace/hooks'
 import { useEnrichedInstalledSkills } from '@renderer/features/marketplace/installed-skills-model'
-import { keptItemKey } from '@renderer/features/marketplace/model'
 import { skillSubject } from '@renderer/features/marketplace/tile-art'
 import { ItemTile } from '@renderer/features/marketplace/tiles'
+import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { openMarketplace } from '@renderer/stores/view'
 import { useLeave } from './leave'
 import {
   Folded,
@@ -42,7 +41,7 @@ const folderOf = (skill: ProjectOwnSkill, path = skill.folder): string =>
   path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')))
 
 export function SkillsPage({ project, skills }: { project: Project; skills: ProjectSkills }) {
-  const { t } = useTranslation('sidebar')
+  const { t } = useTranslation(['sidebar', 'settings'])
   const leave = useLeave()
   const scope = useHostScope()
   const hostId = hostOfPath(project.path)
@@ -78,14 +77,7 @@ export function SkillsPage({ project, skills }: { project: Project; skills: Proj
   const switches = summary.managed.filter((item) => item.canToggle)
   const anyOn = switches.some((item) => item.active)
 
-  const openMarket = () =>
-    leave(() => openMarketplace({ tab: 'installed', subtab: 'skills', hostId }))
-  const searchMarket = (text: string) =>
-    leave(() => {
-      openMarketplace({ tab: 'skills', hostId })
-      scope.useMarketplaceStore.setState({ query: text })
-    })
-
+  const openSettings = () => leave(() => openHostSettingsItem(hostId, 'mcp-skills', null))
   const flip = async (id: string, on: boolean) => {
     setBusy((now) => new Set(now).add(id))
     try {
@@ -124,13 +116,8 @@ export function SkillsPage({ project, skills }: { project: Project; skills: Proj
           icon={<Glyph icon={SparklesIcon} size={20} />}
           title={t('projectSettings.skills.none')}
           action={
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              onClick={() => leave(() => openMarketplace({ tab: 'skills', hostId }))}
-            >
-              {t('projectSettings.goAdd')}
+            <Button type="button" variant="outline" size="md" onClick={openSettings}>
+              {t('settings:sections.mcp-skills')}
             </Button>
           }
         >
@@ -152,19 +139,7 @@ export function SkillsPage({ project, skills }: { project: Project; skills: Proj
         data-project-skill={skill.id}
         title={skill.description}
         icon={<ItemTile subject={text?.tileSubject ?? skillSubject(skill.name)} size="compact" />}
-        name={
-          <button
-            type="button"
-            className="focus-ring"
-            onClick={() =>
-              leave(() =>
-                openMarketplace({ item: keptItemKey('skill', skill.id), tab: 'installed', hostId }),
-              )
-            }
-          >
-            {title}
-          </button>
-        }
+        name={title}
         note={text?.publisherName}
         end={
           canToggle ? (
@@ -193,8 +168,8 @@ export function SkillsPage({ project, skills }: { project: Project; skills: Proj
     <Page
       title={t('projectSettings.pages.skills')}
       action={
-        <QuietButton onClick={openMarket}>
-          {t('projectSettings.skills.manage')}
+        <QuietButton onClick={openSettings}>
+          {t('settings:sections.mcp-skills')}
           <Glyph icon={ArrowUpRight01Icon} size={14} />
         </QuietButton>
       }
@@ -237,18 +212,6 @@ export function SkillsPage({ project, skills }: { project: Project; skills: Proj
           {wanted && usable.length + off.length + own.length === 0 && (
             <div className="kettu-ps__card kettu-ps__no-hit">
               {t('projectSettings.skills.noMatch')}
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                className="max-w-full"
-                onClick={() => searchMarket(query.trim())}
-              >
-                <span className="truncate">
-                  {t('projectSettings.skills.searchMarket', { query: query.trim() })}
-                </span>
-                <Glyph icon={ArrowUpRight01Icon} size={14} />
-              </Button>
             </div>
           )}
           {usable.length > 0 && <ListCard>{usable.map(managedRow)}</ListCard>}

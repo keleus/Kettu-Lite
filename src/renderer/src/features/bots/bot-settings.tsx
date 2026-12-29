@@ -129,7 +129,6 @@ import { useRoutinesStore } from '@renderer/stores/routines'
 import {
   closeBotManage,
   openBotManage,
-  openMarketplace,
   openNewSession,
   openSession,
   type BotManagePage,
@@ -1487,7 +1486,6 @@ function PrivateNotice({ bot }: { bot: BotView }) {
 /** Channels: chats bound to you, then the outside channels, each opening its own page. */
 function ChannelsPage({
   bot,
-  home,
   homeName,
   onOpen,
 }: {
@@ -1528,15 +1526,7 @@ function ChannelsPage({
         {channels.length === 0 ? (
           <RowGroup>
             <div className="k-row">
-              <EmptyRow
-                title={t('manage.noChannels')}
-                hint={t('manage.noChannelsHint', { name: bot.name })}
-                action={
-                  <SetButton onClick={() => openMarketplace({ tab: 'plugins', hostId: home })}>
-                    {t('manage.browsePlugins')}
-                  </SetButton>
-                }
-              />
+              <EmptyRow title={t('manage.noChannels')} />
             </div>
           </RowGroup>
         ) : (

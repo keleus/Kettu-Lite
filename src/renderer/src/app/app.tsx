@@ -68,7 +68,6 @@ import { useRestartQuestion } from '@renderer/features/sidebar/restart-model'
 import { useCloseAllTerminalsQuestion } from '@renderer/features/terminal/close-all-terminals-model'
 import { useWorktreeRemoval } from '@renderer/features/worktrees/remove-worktree-model'
 import { useProjectSettings } from '@renderer/features/project-settings/project-settings-model'
-import { useMarketInboxMonitor } from '@renderer/features/marketplace/needs-inbox-data'
 import { PluginInstallHost } from '@renderer/features/marketplace/plugin-install-host'
 import { useReportNotices } from '@renderer/features/report/report-notices'
 import { isWeb } from '@renderer/lib/platform'
@@ -379,7 +378,6 @@ export function App() {
   useAppCommands()
   useGitMenuSync()
   useAttentionNotices()
-  useMarketInboxMonitor()
   useActionLog()
   useReportNotices()
   useMobileHistory()

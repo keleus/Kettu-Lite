@@ -31,11 +31,11 @@ The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/
 
 ## Defaults
 
-- New profiles start with session lookup, delegation, progress, on-demand visuals and essential protocol tools. Session management, decisions and inbox actions start off. Each group has its own tool switches and can have a separate guide. Use Settings → MCP & skills to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
+- New profiles start with session lookup, delegation, progress, on-demand visuals and essential protocol tools. Session management, decisions and inbox actions start off. Each group has its own tool switches and can have a separate guide. Use Settings → Built-in tools to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
 - No default instructions prescribe reply formatting, reviews, recurring plan updates or suggested next messages. Reply cards are on request. Markdown, charts and file previews still work. Turn off GenUI to omit its tools and guide. Trust boundaries for session data, roles and credentials still apply.
 - The desktop and host disable the integrated browser, artifacts, artifact publishing and built-in memory. Web links open in the system browser. Historical data and protocol IDs remain intact. Legacy links cannot reopen these features. Workflows that require an artifact deliverable should use ordinary files and text reports.
-- Use Marketplace in the sidebar to browse, search, install and publish extensions. Lite keeps Marketplace management tools and the `kettu-marketplace` skill out of agent sessions.
-- Add skills and MCP servers through Settings → MCP & skills or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
+- Use Settings → Appearance → Themes and avatar packs to browse, add and customize themes and manage Bot avatars. Lite keeps Marketplace management tools and the `kettu-marketplace` skill out of agent sessions.
+- Add skills and MCP servers in the Lite configuration directory or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
 
 ## One MCP gateway
 
@@ -52,7 +52,7 @@ The names `docs` and `search` are examples. Discovery is available when the gate
 
 ## Manage skills and tools with files
 
-Copy the host's configuration path from Settings → MCP & skills. The default is `lite/` inside the app data directory. A missing default folder uses Lite defaults. Alternatively, set `KETTU_LITE_CONFIG_DIR` to an existing absolute directory before starting the host. Configuration is per host. Lite only reads the chosen directory. Changes reload automatically. Use **Reload** to apply them immediately. Existing gateway sessions pick up added, changed and removed servers without a host restart. Reconnect the session if you change the connection mode or the agent caches instructions, native skills or the tool list.
+Copy the host's configuration path from Settings → Built-in tools. The default is `lite/` inside the app data directory. A missing default folder uses Lite defaults. Alternatively, set `KETTU_LITE_CONFIG_DIR` to an existing absolute directory before starting the host. Configuration is per host. Lite only reads the chosen directory. Changes reload automatically. Use **Reload** to apply them immediately. Existing gateway sessions pick up added, changed and removed servers without a host restart. Reconnect the session if you change the connection mode or the agent caches instructions, native skills or the tool list.
 
 - `builtins.json` is optional. See the [minimal example](./examples/lite/builtins.json). `gateway` controls routing for managed services. The `tools` and `skills` allowlists restrict built-in names. Omit either to follow the application switches, or use an empty array to disable that category. An allowlist cannot enable removed or disabled capabilities. Turning off a group disables its linked skill. Use `{"tools":[],"skills":[],"gateway":true}` for external MCP only.
 - Use `descriptions` for per-tool text overrides of up to 2048 characters each. Permissions and parameter schemas stay the same. Optional `instructions.md` contains your own additional instructions. The default adds none.
@@ -67,11 +67,11 @@ Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Bo
 - Put each server under `mcpServers`. Use up to 48 lowercase letters, digits, hyphens and underscores, starting with a letter or digit. The name `kettu` is reserved. Local library entries with the same name or endpoint take precedence, including disabled ones.
 - Use `url` and optional `headers` for remote services, with `"type": "sse"` for SSE. Local commands take `command`, `args` and optional `env`. Reference credentials through environment variables, such as `"Authorization": "Bearer ${NOTES_TOKEN}"`. Use a locally installed server for OAuth sign-in.
 - Optional arrays `agents`, `projects` and `toolsOff` restrict agent IDs, limit access to absolute project paths and turn off named tools. Omit them to use normal assignments. A broad search can start multiple servers. Use an empty query to list just their names, or add `server` to target one.
-- Review changed tool definitions for file-managed or project servers in the MCP list in the session’s usage popover. For file-managed servers, you can also review them under Settings → MCP & skills. Affected tools remain on hold until you accept their changes.
+- Review changed tool definitions for file-managed or project servers in the MCP list in the session’s usage popover. For file-managed servers, you can also review them under Settings → Built-in tools. Affected tools remain on hold until you accept their changes.
 
 ## Workflows and extensions
 
-### Workflows & Marketplace
+### Workflows and customization
 
 <table>
   <tr>
@@ -85,13 +85,8 @@ Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Bo
       Orchestrate multi-agent flowcharts with human review gates, schedule recurring <b>Routines</b>, and track live plan rate-limit rings on <b>Usage</b>.
     </td>
     <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./assets/marketplace-dark.webp">
-        <img src="./assets/marketplace-light.webp" width="100%" alt="Kettu Marketplace showing official plugins, skills, MCP servers, and workflows">
-      </picture>
-      <br><br>
-      <b>Universal Marketplace &amp; Bots</b><br>
-      Install sandboxed plugins (Linear, Feishu/Lark, Sentry, GitHub), skills, workflows, one-click OAuth MCP servers, and chat-channel <b>Bots</b> once — shared across all your agents.
+      <b>Built-in tools and appearance</b><br>
+      In Settings, open <b>Built-in tools</b> just below Harness to adjust tool groups and their skills. Use <b>Appearance</b> to switch themes or open <b>Themes and avatar packs</b> to manage installed items and browse the catalog.
     </td>
   </tr>
 </table>

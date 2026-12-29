@@ -69,7 +69,6 @@ export type OpenTarget =
 const PAGE_COMMANDS = {
   usage: 'open-usage',
   routines: 'open-routines',
-  marketplace: 'open-marketplace',
 } as const
 
 const SETTING_ROWS: Record<TraySwitch, { section: string; row: string }> = {

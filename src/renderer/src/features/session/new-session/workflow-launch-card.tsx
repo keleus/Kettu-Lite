@@ -7,7 +7,6 @@ import {
   RefreshIcon,
   Search01Icon,
   SparklesIcon,
-  Store01Icon,
   UserIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
@@ -16,13 +15,15 @@ import { withStepRoles, type StepPick, type Workflow } from '@shared/workflow'
 import { Button } from '@renderer/components/ui/button'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { toast } from '@renderer/components/ui/toast'
-import { itemKey } from '@renderer/features/marketplace/model'
+import { lazyPart } from '@renderer/components/lazy-part'
+import { PartBoundary } from '@renderer/components/part-boundary'
+import { HostScopeContext, scopeOfHost } from '@renderer/stores/host-scope'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { TurnDots } from '../turn-dots'
 import { errorMessage, hostAt } from '@renderer/lib/host'
 import { prepareWorkflowForHostSave } from '@renderer/lib/workflow-host-save'
 import { cn } from '@renderer/lib/utils'
-import { openMarketplace, openWorkflowEditor } from '@renderer/stores/view'
+import { openWorkflowEditor } from '@renderer/stores/view'
 import { useHostWorkflows, useWorkflowsStore } from '@renderer/stores/workflows'
 import { WorkflowBlueprint, type WorkflowBlueprintHandle } from './workflow-blueprint'
 import {
@@ -41,6 +42,12 @@ import {
 import { stepChain, WORKFLOW_ICON, workflowBlocked, workflowName } from './workflow-picks'
 import { WorkflowRolePanel } from './workflow-role-panel'
 import { WorkflowSwitcher } from './workflow-switcher'
+
+const WorkflowReviewDialog = lazyPart(() =>
+  import('@renderer/features/marketplace/workflow-review').then(({ WorkflowReviewDialog }) => ({
+    default: WorkflowReviewDialog,
+  })),
+)
 
 const CARD_TONES = [
   'bg-[color-mix(in_srgb,var(--control-on)_11%,transparent)] text-(--control-on)',
@@ -90,6 +97,7 @@ export function WorkflowLaunchCard({
   const refineInput = aiPlan?.refineInput ?? ''
   const planning = aiPlan?.pending != null
   const planError = aiPlan?.error ?? null
+  const [reviewing, setReviewing] = useState<string | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
 
   const selection = useMemo(
@@ -196,14 +204,6 @@ export function WorkflowLaunchCard({
             )}
             <button
               type="button"
-              onClick={() => openMarketplace({ tab: 'workflow', hostId })}
-              className="inline-flex items-center gap-1 transition-colors hover:text-primary"
-            >
-              <Glyph icon={Store01Icon} size={12} />
-              <span>{t('newSession.workflow.marketplaceShort')}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => openWorkflowEditor(null, hostId)}
               className="inline-flex items-center gap-1 transition-colors hover:text-primary"
             >
@@ -283,27 +283,6 @@ export function WorkflowLaunchCard({
               </button>
             )
           })}
-
-          {/* 若本地还没有足够编排流程，柔和补一张引导逛市场卡片 */}
-          {featured.length === 0 && (
-            <button
-              type="button"
-              onClick={() => openMarketplace({ tab: 'workflow', hostId })}
-              className="kettu-wf-starter-card flex items-start gap-3 rounded-[13px] bg-surface px-3.5 py-3 text-left shadow-(--thread-card-shadow) transition-all hover:-translate-y-0.5 hover:shadow-(--thread-float-shadow)"
-            >
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-[9px] bg-subtle text-icon">
-                <Glyph icon={Store01Icon} size={15} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-meta font-medium text-primary">
-                  {t('newSession.workflow.addFromMarketplace')}
-                </span>
-                <span className="line-clamp-2 text-small leading-snug text-secondary">
-                  {t('newSession.workflow.findMore')}
-                </span>
-              </span>
-            </button>
-          )}
         </div>
 
         {/* 超过 3 条已编排工作流时，底部一键呼出搜索切换器 */}
@@ -531,24 +510,26 @@ export function WorkflowLaunchCard({
           </span>
         </div>
       )}
-      {/* A new session never approves a workflow: one remembered from before that is no longer
-          approved is approved on its own page, where its flow, or what changed, is shown. */}
       {(blocked === 'approval' || blocked === 'changed') && libraryEntry && (
         <div className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl bg-(--warning-tint) px-3.5 py-2 text-small text-warning">
           <span className="min-w-0">{t('newSession.workflow.needsApprovalHint')}</span>
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={() =>
-              openMarketplace({
-                item: itemKey({ kind: 'workflow', id: libraryEntry.id }),
-                tab: 'installed',
-                ...(hostId !== null ? { hostId } : {}),
-              })
-            }
-          >
+          <Button size="xs" variant="secondary" onClick={() => setReviewing(libraryEntry.id)}>
             {t('newSession.workflow.approveOnPage')}
           </Button>
+          {reviewing === libraryEntry.id && (
+            <HostScopeContext.Provider value={scopeOfHost(hostId)}>
+              <PartBoundary>
+                <WorkflowReviewDialog
+                  open
+                  entry={libraryEntry}
+                  name={workflowLabel}
+                  onOpenChange={(open) => {
+                    if (!open) setReviewing(null)
+                  }}
+                />
+              </PartBoundary>
+            </HostScopeContext.Provider>
+          )}
         </div>
       )}
 

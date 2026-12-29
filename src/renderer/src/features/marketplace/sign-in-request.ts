@@ -1,6 +1,4 @@
-// A sign-in asked for from outside the Marketplace, such as the line under a server an agent
-// added: the server's page opens, and its Sign in starts the sign-in once, in its own popover,
-// which shows the browser step or the device code.
+// A session can ask Settings to start a sign-in on the same host.
 
 import { create } from 'zustand'
 
@@ -26,6 +24,12 @@ function matches(request: SignInRequest | null, hostId: string | null, serverId:
 
 export function requestSignIn(hostId: string | null, serverId: string): void {
   useSignInRequests.setState({ request: { hostId, serverId, at: Date.now() } })
+}
+
+/** The settings page keeps this target mounted after its dialog consumes the request. */
+export function pendingSignInServer(hostId: string | null): string | null {
+  const { request } = useSignInRequests.getState()
+  return request && matches(request, hostId, request.serverId) ? request.serverId : null
 }
 
 /** Whether a sign-in waits for this server on this host now. */

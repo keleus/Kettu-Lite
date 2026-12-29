@@ -7,7 +7,6 @@ import {
   PieChartIcon,
   Settings01Icon,
   StackStarIcon,
-  Store01Icon,
   TimeScheduleIcon,
   UserMultipleIcon,
 } from '@hugeicons/core-free-icons'
@@ -79,8 +78,6 @@ function PageIcon({ place }: { place: HistoryPlace }) {
     case 'artifacts':
     case 'artifact':
       return <Glyph icon={StackStarIcon} size={15} />
-    case 'marketplace':
-      return <Glyph icon={Store01Icon} size={15} />
     case 'workflow-editor':
       return <Glyph icon={FlowIcon} size={15} />
     case 'remote-desktop-hub':

@@ -20,7 +20,6 @@ import {
   LockIcon,
   Tick02Icon,
   Undo02Icon,
-  Upload01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { bundledThemesInfo } from 'shiki/themes'
@@ -81,10 +80,7 @@ import {
   themeContrast,
 } from '@renderer/features/settings/theme-colors'
 import { useReason } from '@renderer/features/settings/theme-reason'
-import {
-  useCloudOffHere,
-  useMarketplaceCatalogOffHere,
-} from '@renderer/features/settings/use-cloud-off-here'
+import { useMarketplaceCatalogOffHere } from '@renderer/features/settings/use-cloud-off-here'
 import { useDark } from '@renderer/hooks/use-dark'
 import { errorMessage } from '@renderer/lib/host'
 import { fileManagerName, isWeb } from '@renderer/lib/platform'
@@ -121,7 +117,6 @@ import { MarketButton, MarketStatus, Shelf, Tray, type MarketFact } from './mark
 import { itemKey, updateFor } from './model'
 import { checkPluginUpdate } from './plugin-actions'
 import { openPluginPage } from './plugin-landing'
-import { openPublishSource, type PublishSource } from './publish-flow'
 import { askAgent } from './published-model'
 import { SaveThemeDialog } from './save-theme-dialog'
 import { useSourceListing } from './share-hooks'
@@ -258,10 +253,8 @@ function ThemeHomeInner({
   const { t, i18n } = useTranslation(['marketplace', 'settings', 'common', 'files', 'components'])
   const locale = i18n.language
   const scope = useHostScope()
-  const cloudOff = useCloudOffHere()
   const catalogOff = useMarketplaceCatalogOffHere()
   const reason = useReason()
-  const [resolvingPublish, setResolvingPublish] = useState(false)
   const appearance = useSettingsStore((s) => s.settings.appearance)
   const themesState = useThemesStore((s) => s.state)
   const communityInstalled = scope.useMarketplaceStore((s) => s.communityInstalled)
@@ -956,31 +949,6 @@ function ThemeHomeInner({
 
   const isLocalTheme = !isBuiltIn && !baseInstalled?.plugin && !baseInstalled?.marketplace
 
-  const launchPublishSource = (next: PublishSource) => openPublishSource(next)
-
-  const handleHeaderPublish = async () => {
-    // Non-local themes (built-in, Marketplace, plugin) or locally tweaked themes export first
-    // so tweaks are baked into a validated Format 2 package, then hand off straight to Step 2.
-    if (!isLocalTheme || isTweaked || isWeb) {
-      setSaveDialogOpen(true)
-      return
-    }
-    setResolvingPublish(true)
-    try {
-      const { themes } = await scope.request('market.localThemes', undefined)
-      const found = themes.find((item) => item.id === id)
-      if (found?.path) {
-        openPublishSource({ kind: 'folder', path: found.path, draftId: null })
-      } else {
-        setSaveDialogOpen(true)
-      }
-    } catch {
-      setSaveDialogOpen(true)
-    } finally {
-      setResolvingPublish(false)
-    }
-  }
-
   const handleCheckUpdates = async () => {
     if (checkingUpdates) return
     if (baseInstalled?.marketplace) {
@@ -1046,14 +1014,6 @@ function ThemeHomeInner({
         : t('settings:agents.showIn', { name: fileManagerName() }),
       icon: isWeb ? Copy01Icon : FolderOpenIcon,
       onSelect: revealInFiles,
-    },
-    !cloudOff && {
-      label: t(
-        isLocalTheme && !isTweaked ? 'themes.home.publishToMarket' : 'themes.home.exportAndPublish',
-      ),
-      icon: Upload01Icon,
-      disabled: resolvingPublish,
-      onSelect: () => void handleHeaderPublish(),
     },
     listing !== null &&
       !listing.mine && {
@@ -1872,7 +1832,6 @@ function ThemeHomeInner({
         themeId={id}
         baseTheme={baseTheme}
         onBeforeExport={runQueue}
-        onPublishExported={launchPublishSource}
       />
 
       {removable && (

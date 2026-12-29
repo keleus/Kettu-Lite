@@ -7,7 +7,7 @@
     "descriptionOn": "给 {{host}} 上的智能体用的插件、技能、MCP 服务器和工作流，来自你所用工具的开发者，以及社区。",
     "descriptionAllMac": "显示全部电脑时，这里管理的是这台 Mac。选择某一台电脑，就能管理它的插件、技能、MCP 服务器和工作流。",
     "descriptionAllComputer": "显示全部电脑时，这里管理的是这台电脑。选择某一台电脑，就能管理它的插件、技能、MCP 服务器和工作流。",
-    "search": "搜索市场",
+    "search": "搜索主题和头像包",
     "tabs": {
       "skills": "技能",
       "workflow": "工作流",
@@ -141,7 +141,7 @@
     "relatedFrom": "{{publisher}} 的更多服务器",
     "missingTitle": "找不到这个服务器",
     "missingText": "它可能已从 MCP Registry 下架，或者已被卸载。",
-    "backToDirectory": "返回市场",
+    "backToDirectory": "返回外观",
     "verified": "认证发布者",
     "community": "社区"
   },
@@ -2586,7 +2586,7 @@
       "tabImport": "从 Agent 导入",
       "tabImportFound": "发现 {{count}} 项可导入",
       "tabImportNone": "扫描其他 Agent",
-      "githubEmpty": "该仓库中未发现可识别的 Kettu 插件、主题、Skill、工作流或 MCP 服务器。",
+      "githubEmpty": "该仓库中未找到 Kettu 主题。",
       "summaryTools": "{{count}} 个工具",
       "summaryViews": "{{count}} 个面板",
       "summaryPerms": "{{count}} 项权限",
@@ -2595,7 +2595,7 @@
       "invalid": "无效",
       "authorBanner": "你是这个仓库的作者？可以直接上架到市场，让所有用户一键安装并自动收更新。",
       "switchToPublish": "改为发布到市场 →",
-      "localEmpty": "所选位置未发现可识别的 Kettu 扩展。",
+      "localEmpty": "未找到主题或头像包。",
       "importFoundAgents": "在 {{agents}} 本地目录发现了 {{count}} 项内容，可一键导入 Kettu 统一库。",
       "reviewImport": "查看并导入",
       "themeInstalled": "已安装主题「{{name}}」",
@@ -3294,7 +3294,10 @@
     }
   },
   "builtinPage": {
-    "manage": { "mcp": "管理 MCP 服务", "skills": "管理本地技能" },
+    "manage": {
+      "mcp": "管理 MCP 服务",
+      "skills": "管理本地技能"
+    },
     "reload": "重新加载",
     "presetLabel": "预设",
     "localProfile": "此目录的配置自动加载。内置工具受白名单和应用开关共同限制。已注入的提示词、原生技能和直连服务可能需要重新连接会话。",
@@ -4160,26 +4163,28 @@
     "workflowMinKettuBody": "这个工作流设置了 limits.parallel，需要 Kettu {{version}} 或更新版本。更旧的 Kettu 无法读取或运行它。",
     "workflowMinKettuConfirm": "继续复制链接",
     "workflowMinKettuInline": "需要 Kettu {{version}} 或更新版本（使用了 limits.parallel）。",
-    "askTitle": "要看这个条目，得先打开市场",
-    "askText": "你在设置里关掉了市场。打开后 Kettu 会连接 kettu.sh。",
+    "askTitle": "开启在线目录以查看此分享",
+    "askText": "开启后，Kettu 会连接 kettu.sh。",
     "openInBrowser": "在浏览器里看",
-    "turnOn": "打开市场",
-    "backToMarket": "返回市场",
+    "turnOn": "开启在线目录",
+    "backToMarket": "返回外观",
     "takenDownTitle": "已下架",
-    "takenDown": "它已从 Kettu 市场下架，已经装了的照常能用。",
+    "takenDown": "此项目已下架，已安装的内容仍可使用。",
     "goneTitle": "找不到这个条目",
     "gone": "链接可能不完整，或者作者不再分享它了。",
-    "waitsForDialog": "关掉这个对话框后，会打开市场条目"
+    "waitsForDialog": "关闭当前对话框后，将在外观设置中打开分享。"
   },
   "market": {
+    "unavailable": "Lite 不支持此项目",
+    "liteScope": "这里仅支持主题和头像包。",
     "nav": {
       "discover": "发现",
       "installed": "已安装",
       "publish": "发布",
       "add": "添加",
-      "search": "搜索市场",
+      "search": "搜索主题和头像包",
       "results": "搜索",
-      "addHint": "从外面加进来，Kettu 会认出是什么。"
+      "addHint": "从 GitHub 添加主题，或从本机添加主题和头像包。"
     },
     "kinds": {
       "mcp": "MCP 服务器",
@@ -4618,7 +4623,7 @@
       "unchecked": "来自 GitHub，Kettu 没有检查过。",
       "runsUnasked": "可以不经询问运行 {{what}}",
       "textOnly": "只有说明",
-      "drop": "拖进来一个文件夹、.mcpb、工作流或主题文件",
+      "drop": "拖入主题文件、主题文件夹或头像包文件夹",
       "choose": "选择",
       "address": "地址或命令",
       "addressPlaceholder": "https://example.com/mcp 或 npx my-server",
@@ -4630,8 +4635,8 @@
       "found_other": "找到 {{value}} 项",
       "install_other": "安装 {{value}} 项",
       "usesUnasked": "可以不经询问使用 {{what}}",
-      "pickFolder": "选一个文件夹，插件、技能、主题、头像都认得",
-      "pickFile": "选一个主题或工作流文件",
+      "pickFolder": "选择主题或头像包文件夹",
+      "pickFile": "选择主题文件",
       "chooseFolder": "选文件夹",
       "chooseFile": "选文件",
       "chooseTheme": "主题",
@@ -5064,7 +5069,8 @@
       "team": "团队",
       "user": "用户",
       "workflow": "工作流"
-    }
+    },
+    "library": "在线目录"
   },
   "cards": {
     "own": "自己做一张",

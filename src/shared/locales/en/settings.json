@@ -7,7 +7,7 @@
     "openOptions": "Choose {{label}}"
   },
   "sections": {
-    "mcp-skills": "MCP & skills",
+    "mcp-skills": "Built-in tools",
     "general": "General",
     "conversation": "Conversation",
     "appearance": "Appearance",
@@ -291,9 +291,9 @@
       "offPublishedStays": "Published pages, which can be unpublished at kettu.sh"
     },
     "marketplaceCatalog": {
-      "name": "Marketplace catalog",
-      "description": "Browse Kettu Marketplace without signing in (no account or device ID sent). Off lists only GitHub and MCP Registry.",
-      "keywords": "marketplace catalog local mode anonymous public read-only browse install workflows themes avatar packs"
+      "name": "Online appearance catalog",
+      "description": "Browse themes and avatar packs without signing in. You can still add local files when the catalog is off.",
+      "keywords": "themes avatar packs appearance catalog local anonymous"
     },
     "others": {
       "name": "Other connections",
@@ -483,7 +483,6 @@
       "removeImmediate": "Uninstall",
       "install": "Install file…",
       "installFolder": "Install folder...",
-      "moreThemes": "More themes",
       "moreDescription": "From the Kettu catalog, a .json file, a .zip package, or a folder.",
       "lowContrast": "Low contrast",
       "contrastPair": "{{mode}}: {{fg}} on {{bg}}, {{ratio}}:1",
@@ -540,9 +539,12 @@
         "taken-down": "the theme listing is no longer available",
         "signed-out": "sign in to access this theme listing"
       },
-      "manageInMarketplace": "Choose, install, or mix themes in Marketplace",
       "loadFailedShort": "Could not load \"{{id}}\" - using Kettu",
-      "installErrorTitle": "Could not install theme"
+      "installErrorTitle": "Could not install theme",
+      "choose": "Choose an installed theme.",
+      "library": "Themes and avatar packs",
+      "libraryDescription": "Customize themes, manage Bot avatar packs or browse the online catalog.",
+      "manage": "Manage"
     },
     "colorMode": {
       "name": "Color mode",
@@ -2203,13 +2205,13 @@
     "openHarness": "Open {{harness}} in Harnesses",
     "mcpServers": {
       "limit": {
-        "copy": "Kettu cannot disable servers in {{agent}}’s own config, so tools turned off in Marketplace may stay reachable there.",
+        "copy": "Kettu cannot disable servers in {{agent}}’s own config, so tools turned off in Kettu may stay reachable there.",
         "alias": "If {{agent}}’s own config registers the same server under another name, Kettu cannot disable that copy.",
         "extension": "If {{agent}} has another MCP extension installed, Kettu cannot disable servers in its own config."
       },
       "name": "MCP servers",
-      "description": "Kettu’s own server and the ones you install. Manage them in Marketplace.",
-      "open": "Open Marketplace"
+      "description": "Adjust built-in tools and review your local MCP configuration.",
+      "open": "Built-in tools"
     },
     "openHarnessButton": "Open",
     "harness": "Harness",
@@ -3025,7 +3027,7 @@
     }
   },
   "pages": {
-    "mcp-skills": "Manage local servers, tools and on-demand skills for your agents.",
+    "mcp-skills": "Manage built-in MCP tools, their skills and local configuration.",
     "general": "Interface language, how Kettu starts, and window behavior.",
     "conversation": "The composer, how messages show, session titles, the board and questions.",
     "conversation_web": "Composer, message display, titles, board, and questions; host options apply to {{host}}.",

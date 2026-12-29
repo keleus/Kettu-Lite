@@ -37,7 +37,6 @@ import {
   SidebarLeftIcon,
   StackStarIcon,
   StarIcon,
-  Store01Icon,
   TimeScheduleIcon,
   Upload04Icon,
   UserStar01Icon,
@@ -86,7 +85,6 @@ import {
   openArtifacts,
   openBot,
   openBotEditor,
-  openMarketplace,
   openOverview,
   openRemoteDesktopHub,
   openRoutine,
@@ -199,9 +197,6 @@ function runAction(action: SearchAction): void {
     case 'openRoutines':
       openRoutines()
       break
-    case 'openMarketplace':
-      openMarketplace()
-      break
     case 'openRemoteDesktop':
       openRemoteDesktopHub()
       break
@@ -255,13 +250,7 @@ function openEntry(entry: SearchEntry): void {
       break
     case 'workflow':
       if (entry.editable) openWorkflowEditor(entry.workflowId, entry.hostId)
-      else {
-        openMarketplace({
-          item: `workflow:${entry.workflowId}`,
-          tab: 'workflow',
-          hostId: entry.hostId,
-        })
-      }
+      else openSettings('workflows')
       break
     case 'conversation':
       if (entry.summary && !useSessionsStore.getState().byId[entry.sessionId]) {
@@ -849,7 +838,6 @@ const ACTION_ICON: Record<SearchAction, IconSvgElement> = {
   openUsage: PieChartIcon,
   openArtifacts: StackStarIcon,
   openRoutines: TimeScheduleIcon,
-  openMarketplace: Store01Icon,
   openRemoteDesktop: ComputerIcon,
   openSettings: Settings02Icon,
   showShortcuts: KeyboardIcon,

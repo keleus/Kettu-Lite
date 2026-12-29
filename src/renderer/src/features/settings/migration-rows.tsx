@@ -24,7 +24,8 @@ import {
   useMigrationStore,
   type MigrationAvailability,
 } from '@renderer/stores/migration'
-import { closeSettings, openMarketplace } from '@renderer/stores/view'
+import { closeSettings } from '@renderer/stores/view'
+import { openHostSettingsItem } from './host-sections'
 import { SetButton } from './controls'
 import { RowText } from './rows'
 
@@ -212,8 +213,7 @@ export function OtherSettingsNavRow({ hostId }: { hostId: string | null }) {
         {
           label: t('migration.otherSettings.mcpServers'),
           onSelect: () => {
-            closeSettings()
-            openMarketplace({ tab: 'installed', subtab: 'mcp', hostId })
+            openHostSettingsItem(hostId, 'mcp-skills', null)
           },
         },
       ]}

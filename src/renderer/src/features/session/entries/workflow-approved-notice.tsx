@@ -5,10 +5,9 @@ import { useTranslation } from 'react-i18next'
 import type { ApprovedWorkflowNotice } from '@shared/thread'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Button } from '@renderer/components/ui/button'
-import { itemKey } from '@renderer/features/marketplace/model'
 import { errorMessage, hostAt } from '@renderer/lib/host'
 import { cn } from '@renderer/lib/utils'
-import { openMarketplace } from '@renderer/stores/view'
+import { openWorkflowEditor } from '@renderer/stores/view'
 import { useHostWorkflows, useWorkflowsStore } from '@renderer/stores/workflows'
 import { useSessionHost } from './session-host'
 
@@ -76,13 +75,7 @@ export function WorkflowApprovedNotice({
           <Button
             size="xs"
             variant="outline"
-            onClick={() =>
-              openMarketplace({
-                item: itemKey({ kind: 'workflow', id: workflow.id }),
-                tab: 'installed',
-                ...(hostId !== null ? { hostId } : {}),
-              })
-            }
+            onClick={() => openWorkflowEditor(workflow.id, hostId)}
           >
             {t('thread.openWorkflow')}
           </Button>

@@ -251,7 +251,7 @@ function BuiltinSkillPage({ name, back }: { name: string; back: ItemBack }) {
     (s) => s.settings.marketplace.disabledBuiltinSkills ?? NO_SKILLS,
   )
   const offGroups = scope.useSettingsStore((s) => s.settings.mcp.kettu.disabledGroups ?? NO_GROUPS)
-  const all = scope.useMarketplaceStore((s) => s.skills?.builtIn ?? NO_BUILTINS)
+  const all = scope.useMarketplaceStore((s) => s.builtinSkills ?? s.skills?.builtIn ?? NO_BUILTINS)
   const item = all.find((skill) => skill.name === name)
   const files = useSkillFiles(name, 'builtin')
   const group = item?.group ?? BUILTIN_SKILL_GROUP[name]

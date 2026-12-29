@@ -47,7 +47,7 @@ export interface SmartAddDialogProps {
   onOpenChange: (open: boolean) => void
   onInstallGithubItems: (items: MarketInspectItem[], canonicalUrl: string) => void
   onInstallLocalItems: (items: MarketInspectItem[]) => void
-  onOpenMcpPaste: (initialText: string) => void
+  onOpenMcpPaste?: (initialText: string) => void
   onServerAdded?: () => void
   onPickWebTheme?: () => void
   onPickWebWorkflow?: () => void
@@ -101,7 +101,11 @@ function useRepository(kind: SmartAddKind) {
     const at = asked.current
     setLooking(true)
     try {
-      const found = await scope.request('market.inspectGithub', { url })
+      const scanned = await scope.request('market.inspectGithub', { url })
+      const found =
+        kind === 'themes'
+          ? { ...scanned, items: scanned.items.filter((item) => item.kind === 'theme') }
+          : scanned
       if (at !== asked.current) return
       setResult(found)
       choose(new Set(preferredInspectKeys(found.items, kind, false)))
@@ -143,12 +147,21 @@ function useFolder(kind: SmartAddKind) {
     releaseLocalItems(scope, unpacked.current)
     unpacked.current = []
     try {
-      const found = await scope.request('market.inspectLocal', { path })
+      const scanned = await scope.request('market.inspectLocal', { path })
+      const found =
+        kind === 'themes'
+          ? {
+              ...scanned,
+              items: scanned.items.filter(
+                (item) => item.kind === 'theme' || item.kind === 'avatar-pack',
+              ),
+            }
+          : scanned
       if (at !== asked.current) {
-        releaseLocalItems(scope, found.items)
+        releaseLocalItems(scope, scanned.items)
         return
       }
-      unpacked.current = found.items
+      unpacked.current = scanned.items
       setResult(found)
       choose(new Set(preferredInspectKeys(found.items, kind, true)))
       if (found.items.length === 0) setError(found.problem ?? t('redesign.smartAdd.localEmpty'))
@@ -198,7 +211,7 @@ function AddBody({
     },
     onReview: (text) => {
       close()
-      onOpenMcpPaste(text)
+      onOpenMcpPaste?.(text)
     },
   })
 
@@ -252,7 +265,9 @@ function AddBody({
             options={[
               { value: 'github', label: t('market.add.github') },
               { value: 'local', label: t('market.add.folder') },
-              { value: 'mcp', label: t('market.add.server') },
+              ...(initialKind === 'themes'
+                ? []
+                : [{ value: 'mcp' as const, label: t('market.add.server') }]),
             ]}
           />
           {tab === 'github' && <Repository of={repository} />}

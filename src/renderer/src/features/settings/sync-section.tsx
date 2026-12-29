@@ -38,7 +38,7 @@ import {
   type SyncBackendUnavailableReason,
 } from '@renderer/stores/config-sync'
 import { toast } from '@renderer/components/ui/toast'
-import { closeSettings, openBot, openMarketplace, openSettings } from '@renderer/stores/view'
+import { closeSettings, openBot, openSettings } from '@renderer/stores/view'
 import {
   ControlError,
   DangerButton,
@@ -48,11 +48,6 @@ import {
   SettingSwitch,
 } from './controls'
 import { syncConflictTitle } from './sync-labels'
-
-function openSyncPluginsInMarketplace(): void {
-  closeSettings()
-  openMarketplace({ tab: 'plugins' })
-}
 
 /** Renders the store's action error only when it belongs to `target`. */
 export function SyncActionError({
@@ -767,9 +762,6 @@ export function SyncFreeHeroCard() {
                 : t('sync.free.useOwnRelay')}
             </SetButton>
           )}
-          <SetButton variant="secondary" size="md" onClick={openSyncPluginsInMarketplace}>
-            {t('sync.free.browsePlugins')}
-          </SetButton>
           {(!ownRelayBackend || ownRelayBackend.disabled) && (
             <SetButton variant="ghost" size="md" onClick={() => openSettings('remote')}>
               {t('sync.backend.manageRelay')}
@@ -796,21 +788,7 @@ export function SyncFreePluginBackendRow() {
   const { hasInstalledPlugins, pluginBackends, selectedBackendId } =
     resolveFreePluginBackendRowState(state)
 
-  if (!hasInstalledPlugins) {
-    return (
-      <div className="ui-sg-row">
-        <span className="ui-sg-label">
-          <b>{t('sync.free.pluginBackendName')}</b>
-          <small>{t('sync.free.pluginBackendDesc')}</small>
-        </span>
-        <span className="ui-sg-control">
-          <SetButton variant="ghost" size="sm" onClick={openSyncPluginsInMarketplace}>
-            {t('sync.free.openMarketplace')}
-          </SetButton>
-        </span>
-      </div>
-    )
-  }
+  if (!hasInstalledPlugins) return null
 
   const pluginOptions = buildSyncBackendOptions(
     state,
@@ -839,9 +817,6 @@ export function SyncFreePluginBackendRow() {
             options={pluginOptions}
             onChange={(next) => void setBackend(next, 'plugin').catch(() => {})}
           />
-          <SetButton variant="ghost" size="sm" onClick={openSyncPluginsInMarketplace}>
-            {t('sync.free.openMarketplace')}
-          </SetButton>
         </span>
       </span>
     </div>

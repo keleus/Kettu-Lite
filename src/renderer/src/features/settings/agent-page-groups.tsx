@@ -41,11 +41,8 @@ import {
 } from '@renderer/stores/agent-options'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import {
-  openHarnessSettings,
-  openMarketplace,
-  resetNewSessionDefaultAgent,
-} from '@renderer/stores/view'
+import { openHarnessSettings, resetNewSessionDefaultAgent } from '@renderer/stores/view'
+import { openHostSettingsItem } from './host-sections'
 import { FOLLOW_AGENT, harnessVersion, startModeView, useAction } from './agent-helpers'
 import { CommandLine, Segmented, SetButton, SettingSelect, SettingSwitch, Skel } from './controls'
 import { AgentProxyRow } from './agent-proxy-row'
@@ -140,7 +137,7 @@ export function EnableGroup({ status }: { status: AgentStatus }) {
 
 /** Settings › Agents › [Agent] › Run: harness link, start mode, proxy, and harness runtime options. */
 export function RunGroup({ status }: { status: AgentStatus }) {
-  const { hostId, useSettingsStore } = useHostScope()
+  const { useSettingsStore } = useHostScope()
   const { t } = useTranslation('settings')
   const piModesEnabled = useSettingsStore((s) => piPermissionModesEnabled(s.settings))
   const version = harnessVersion(status)
@@ -157,14 +154,6 @@ export function RunGroup({ status }: { status: AgentStatus }) {
             text={<RowText name={t('agents.plugin')} description={t('agents.pluginNote')} />}
           >
             <span className="k-fact">{pluginName}</span>
-            <SetButton
-              variant="ghost"
-              onClick={() =>
-                openMarketplace({ item: `plugin:${plugin.id}`, tab: 'installed', hostId })
-              }
-            >
-              {t('agents.openPlugin')}
-            </SetButton>
           </RowFrame>
         ) : (
           <RowFrame text={<RowText name={t('agents.harness')} />}>
@@ -227,7 +216,7 @@ export function FilesAndServersGroup({ status }: { status: AgentStatus }) {
         >
           <SetButton
             variant="ghost"
-            onClick={() => openMarketplace({ tab: 'installed', subtab: 'mcp', hostId })}
+            onClick={() => openHostSettingsItem(hostId, 'mcp-skills', null)}
           >
             {t('agents.mcpServers.open')}
           </SetButton>

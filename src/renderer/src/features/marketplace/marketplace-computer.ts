@@ -12,7 +12,12 @@ import {
 import { LOCAL_SCOPE, scopeOfHost } from '@renderer/stores/host-scope'
 import { otherHosts, useHostsStore } from '@renderer/stores/hosts'
 import { switchHost } from '@renderer/stores/host-switch'
-import { THIS_COMPUTER, useViewStore } from '@renderer/stores/view'
+import {
+  appearanceRoute,
+  openAppearanceLibrary,
+  THIS_COMPUTER,
+  useViewStore,
+} from '@renderer/stores/view'
 import { useWindowHosts, windowHosts } from '@renderer/stores/window-host'
 
 interface MarketplaceComputerStore {
@@ -70,13 +75,21 @@ export function useMarketplaceComputerId(pinnedHostId?: string | null): string |
  */
 export function selectMarketplaceComputer(nextHostId: string | null): void {
   const view = useViewStore.getState()
-  const pinnedHostId = view.main.kind === 'marketplace' ? view.main.hostId : undefined
+  const looks =
+    view.settings.open && view.settings.section === 'appearance'
+      ? appearanceRoute(view.settings.item)
+      : null
+  const pinnedHostId = looks?.hostId
   const prevHostId = currentMarketplaceComputerId(pinnedHostId)
   const prevScope = prevHostId === null ? LOCAL_SCOPE : scopeOfHost(prevHostId)
   const activeQuery = prevScope.useMarketplaceStore.getState().query
   if (activeQuery && prevHostId !== nextHostId) {
     const nextScope = nextHostId === null ? LOCAL_SCOPE : scopeOfHost(nextHostId)
     nextScope.useMarketplaceStore.setState({ query: activeQuery })
+  }
+  if (looks) {
+    openAppearanceLibrary(looks.tab, nextHostId, looks.item ?? '')
+    return
   }
   const host =
     nextHostId === null

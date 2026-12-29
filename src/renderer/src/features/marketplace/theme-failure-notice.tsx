@@ -12,37 +12,33 @@ import { ProtectedSurface } from '@renderer/components/ui/protected-surface'
 import { useReason } from '@renderer/features/settings/theme-reason'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useThemesStore } from '@renderer/stores/themes'
-import { openMarketplace, useViewStore } from '@renderer/stores/view'
+import { appearanceRoute, openAppearanceLibrary, useViewStore } from '@renderer/stores/view'
+
+function viewingInstalled(settings: {
+  open: boolean
+  section: string | null
+  item: string | null
+}) {
+  const looks =
+    settings.open && settings.section === 'appearance' ? appearanceRoute(settings.item) : null
+  return looks?.tab === 'installed' && !looks.item
+}
 
 export function ThemeFailureNotice() {
   const { t } = useTranslation(['marketplace', 'settings', 'common'])
   const reason = useReason()
   const failed = useThemesStore((s) => s.state.failed)
-  const main = useViewStore((s) => s.main)
-  const settingsOpen = useViewStore((s) => s.settings.open)
+  const onInstalledThemes = useViewStore((s) => viewingInstalled(s.settings))
   // The drawer opens over the page and its notices; the notice is back once it closes.
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([])
 
   const failureKey = failed ? `${failed.id}:${failed.failure.code}` : null
-  const onInstalledThemes =
-    !settingsOpen &&
-    main.kind === 'marketplace' &&
-    main.tab === 'installed' &&
-    main.subtab === 'themes' &&
-    !main.item
-
   useEffect(() => {
     return useViewStore.subscribe((state) => {
       const current = useThemesStore.getState().state.failed
       if (!current) return
       const key = `${current.id}:${current.failure.code}`
-      const viewingThemes =
-        !state.settings.open &&
-        state.main.kind === 'marketplace' &&
-        state.main.tab === 'installed' &&
-        state.main.subtab === 'themes' &&
-        !state.main.item
-      if (viewingThemes) {
+      if (viewingInstalled(state.settings)) {
         setDismissedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]))
       }
     })
@@ -83,7 +79,7 @@ export function ThemeFailureNotice() {
                 variant="secondary"
                 onClick={() => {
                   dismiss()
-                  openMarketplace({ tab: 'installed', subtab: 'themes', hostId: null })
+                  openAppearanceLibrary('installed')
                 }}
               >
                 {t('marketplace:themes.openThemes')}

@@ -10,7 +10,6 @@ import { DropdownMenuSeparator } from '@renderer/components/ui/dropdown-menu'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { SegmentedControl } from '@renderer/components/affect/segmented-control'
 import { cn } from '@renderer/lib/utils'
-import { MoreByMaker } from './author-page'
 import { FeedbackTab, KnownIssueBar } from './feedback-tab'
 import type { TalkAbout } from './item-social'
 import { InstalledItemPart } from './item-parts'
@@ -277,7 +276,6 @@ export function ItemPage({
           </div>
         </article>
       </MarketAway>
-      {tab === 'about' && <MoreByMaker about={about} />}
     </>
   )
 }

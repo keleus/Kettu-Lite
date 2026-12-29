@@ -15,7 +15,6 @@ import { toast } from '@renderer/components/ui/toast'
 import { useKeptToolText } from '@renderer/features/bots/bot-tools-model'
 import { openFileInDefaultApp } from '@renderer/features/files/operations'
 import { changeServer } from '@renderer/features/marketplace/actions'
-import { keptItemKey } from '@renderer/features/marketplace/model'
 import { serverSubject } from '@renderer/features/marketplace/tile-art'
 import { ItemTile } from '@renderer/features/marketplace/tiles'
 import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
@@ -24,7 +23,6 @@ import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { openMarketplace } from '@renderer/stores/view'
 import { useLeave } from './leave'
 import {
   Folded,
@@ -44,7 +42,7 @@ import { usePinnedOrder, type ProjectMcp } from './project-library'
 const STACK = 4
 
 export function McpPage({ project, mcp }: { project: Project; mcp: ProjectMcp }) {
-  const { t } = useTranslation(['sidebar', 'common'])
+  const { t } = useTranslation(['sidebar', 'common', 'settings'])
   const leave = useLeave()
   const scope = useHostScope()
   const textOf = useKeptToolText()
@@ -61,8 +59,7 @@ export function McpPage({ project, mcp }: { project: Project; mcp: ProjectMcp })
   const skipped = summary.hasSkippedDeclared || overview?.consentStatus === 'skipped'
   const firstFile = declaredSourceFileLabel(summary.declared[0]?.files ?? [])
 
-  const openSettings = () =>
-    leave(() => openMarketplace({ tab: 'installed', subtab: 'mcp', hostId }))
+  const openSettings = () => leave(() => openHostSettingsItem(hostId, 'mcp-skills', null))
   const openPermissions = () =>
     leave(() => openHostSettingsItem(hostId, 'permissions', 'always-allow-project-config'))
 
@@ -100,19 +97,7 @@ export function McpPage({ project, mcp }: { project: Project; mcp: ProjectMcp })
         data-project-mcp={server.id}
         title={runs ? `${title} · ${runs}` : title}
         icon={<ItemTile subject={subject} size="compact" />}
-        name={
-          <button
-            type="button"
-            className="focus-ring"
-            onClick={() =>
-              leave(() =>
-                openMarketplace({ item: keptItemKey('mcp', server.id), tab: 'installed', hostId }),
-              )
-            }
-          >
-            {title}
-          </button>
-        }
+        name={title}
         end={end}
       />
     )
@@ -128,7 +113,7 @@ export function McpPage({ project, mcp }: { project: Project; mcp: ProjectMcp })
           title={t('projectSettings.mcp.none')}
           action={
             <Button type="button" variant="outline" size="md" onClick={openSettings}>
-              {t('projectSettings.goAdd')}
+              {t('settings:sections.mcp-skills')}
             </Button>
           }
         >

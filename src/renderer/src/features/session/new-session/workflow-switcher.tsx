@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import {
   Add01Icon,
-  ArrowRight01Icon,
   PencilEdit02Icon,
   Search01Icon,
   SparklesIcon,
@@ -12,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@renderer/components/ui
 import { Glyph } from '@renderer/features/shell/glyph'
 import { attachGlideFill, supportsFineHover, type GlideFillOptions } from '@renderer/lib/glide-fill'
 import { cn } from '@renderer/lib/utils'
-import { openMarketplace, openWorkflowEditor } from '@renderer/stores/view'
+import { openWorkflowEditor } from '@renderer/stores/view'
 import { useHostWorkflows } from '@renderer/stores/workflows'
 import {
   chooseWorkflowSelection,
@@ -235,7 +234,6 @@ export function WorkflowSwitcher({
           )}
         </div>
 
-        {/* 底部固定操作栏：新建编排 + 去市场找 */}
         <div className="flex items-center justify-between border-t border-(--thread-line) bg-app px-3 py-2 text-small">
           <button
             type="button"
@@ -247,17 +245,6 @@ export function WorkflowSwitcher({
           >
             <Glyph icon={Add01Icon} size={13} />
             <span>{t('newSession.workflow.newWorkflow')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              openMarketplace({ tab: 'workflow', hostId })
-            }}
-            className="inline-flex items-center gap-0.5 font-medium text-link hover:underline"
-          >
-            <span>{t('newSession.workflow.browseMarketplace')}</span>
-            <Glyph icon={ArrowRight01Icon} size={12} />
           </button>
         </div>
       </PopoverContent>

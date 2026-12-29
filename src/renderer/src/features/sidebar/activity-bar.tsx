@@ -204,14 +204,6 @@ function usePageSignalDetail(
       if (sig?.kind === 'unread') return t('activityBar.signals.routinesUnread')
       return null
     }
-    case 'marketplace': {
-      const sig = nav.marketplaceSignal
-      if (!sig) return null
-      if (sig.kind === 'attention') {
-        return t('activityBar.signals.marketplaceAttention', { count: sig.count })
-      }
-      return t('activityBar.signals.marketplaceUpdates', { count: sig.count })
-    }
     case 'usage':
       return usageDetail
     case 'remoteDesktop': {
@@ -622,7 +614,6 @@ function ActivityMoreButton({
         row={<TooltipTrigger delay={500} render={button} />}
         pages={nav.hiddenPages}
         activePage={nav.activeSidebarPage}
-        marketplaceSignal={nav.marketplaceSignal}
         onOpen={nav.openPage}
         onOpenChange={setOpen}
       />
@@ -808,7 +799,6 @@ export function ActivityBar() {
       overviewUnread: nav.overviewUnread,
       routineSignal: nav.routineSignal,
       routineRunningCount: nav.routineRunningCount,
-      marketplaceSignal: nav.marketplaceSignal,
       remoteDesktop: nav.remoteDesktop,
       plugins: Object.fromEntries(nav.availablePages.map((page) => [page.key, page.badge])),
     }),
@@ -817,7 +807,6 @@ export function ActivityBar() {
       nav.overviewUnread,
       nav.routineSignal,
       nav.routineRunningCount,
-      nav.marketplaceSignal,
       nav.remoteDesktop,
       nav.availablePages,
     ],

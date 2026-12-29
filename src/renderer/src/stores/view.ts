@@ -239,19 +239,6 @@ type PageView =
     }
   // The Artifacts page, opened from the sidebar; with `deleted`, its Recently deleted view.
   | { kind: 'artifacts'; deleted?: true }
-  // The Marketplace, opened from the sidebar: its directory on a tab, or with `item`, the listing
-  // of the server with that id, a step of the history of its own. `hostId`, when set, pins the
-  // page to that host (null being this computer) instead of following the window's host. `from` is
-  // the session whose side panel opened the listing, which its Back returns to.
-  | {
-      kind: 'marketplace'
-      item?: string
-      tab?: MarketplaceTab
-      /** The kind tab of Installed; set whenever `tab` is `installed`. */
-      subtab?: MarketplaceInstalledTab
-      hostId?: string | null
-      from?: SessionView
-    }
   // A task's page, opened from its row in the sidebar: its flowchart (default) or timeline.
   | { kind: 'task'; taskId: string; flow?: true }
   // Hybrid dual-mode workflow editor (visual canvas <-> YAML <-> AI rewrite), opened on demand.
@@ -271,9 +258,6 @@ type PageView =
 
 /** A session as a place to return to. */
 export type SessionView = Extract<PaneView, { kind: 'session' }>
-
-/** 市场页面的完整视图状态（空间页签、子页签、详情项、钉住主机与来源会话）。 */
-export type MarketplaceView = Extract<PageView, { kind: 'marketplace' }>
 
 /** 产出品板块可记忆的视图状态（列表页、最近删除页，或从产出品列表打开的查看器）。 */
 export type ArtifactsSectionView =
@@ -295,64 +279,14 @@ export type MarketplaceTab =
 /** Routes of earlier versions that links may still name; each opens its new home. */
 export type MarketplaceTabLink = MarketplaceTab | 'updates' | 'builtin'
 
-/** What Installed can show: everything, or one kind of its filter row, in the order they stand. */
-export const MARKETPLACE_INSTALLED_TABS = [
-  'all',
-  'mcp',
-  'skills',
-  'workflows',
-  'plugins',
-  'themes',
-  'cards',
-  'builtin',
-] as const
+export const MARKETPLACE_INSTALLED_TABS = ['all', 'themes', 'builtin'] as const
 
-/** Everything that is installed, or one kind of it. */
-export type MarketplaceInstalledTab = (typeof MARKETPLACE_INSTALLED_TABS)[number]
+// Other surfaces can still send legacy links. Only Lite's filters are stored or rendered.
+export type MarketplaceInstalledTab =
+  (typeof MARKETPLACE_INSTALLED_TABS)[number] | 'mcp' | 'skills' | 'workflows' | 'plugins' | 'cards'
 
-/** Installed tabs of earlier versions that links may still name. */
 export type MarketplaceInstalledTabLink =
   MarketplaceInstalledTab | 'overview' | 'commands' | 'avatars'
-
-/** The `item` of the page Kettu's own tools had in earlier versions. */
-const MARKETPLACE_KETTU_TOOLS_ITEM = 'builtin:kettu'
-
-function isInstalledTab(value: unknown): value is MarketplaceInstalledTab {
-  return (MARKETPLACE_INSTALLED_TABS as readonly unknown[]).includes(value)
-}
-
-/** Reads a stored Installed tab, falling back to everything. */
-export function readMarketplaceInstalledTab(value: unknown): MarketplaceInstalledTab {
-  return isInstalledTab(value) ? value : 'all'
-}
-
-/** The tab of Installed a link names now; null for one that no longer exists. */
-function installedTabOf(
-  link: MarketplaceInstalledTabLink | undefined,
-): MarketplaceInstalledTab | null {
-  // Avatar packs stand with the themes, and the overview is Installed with no filter lit.
-  if (link === 'avatars') return 'themes'
-  if (link === 'overview') return 'all'
-  return isInstalledTab(link) ? link : null
-}
-
-/**
- * Maps a Marketplace route, old ones included, to the page it opens now: Updates opens Installed,
- * Built into Kettu opens its tab of Installed, and an Installed tab that no longer exists opens the
- * last tab the user looked at.
- */
-export function resolveMarketplaceRoute(
-  tab: MarketplaceTabLink | undefined,
-  subtab: MarketplaceInstalledTabLink | undefined,
-  lastInstalledTab: MarketplaceInstalledTab,
-): { tab: MarketplaceTab | undefined; subtab?: MarketplaceInstalledTab } {
-  if (tab === 'builtin' || subtab === 'builtin') {
-    return { tab: 'installed', subtab: 'builtin' }
-  }
-  const next: MarketplaceTab | undefined = tab === 'updates' ? 'installed' : tab
-  if (next !== 'installed') return { tab: next }
-  return { tab: next, subtab: installedTabOf(subtab) ?? lastInstalledTab }
-}
 
 // An artifact in the viewer, which Back leaves for what the main area showed before; `history`
 // opens it with its version history.
@@ -577,10 +511,6 @@ export type SidePanelFallback = SidePane | { docKey: string } | null
 interface ViewStore {
   /** The regular New session draft's choices, kept while another view replaces its pane. */
   newSessionDraft: Extract<PaneView, { kind: 'new' }> | null
-  /** 最近一次停留的市场视图状态；从其他页面或会话切回市场时用于恢复原位（非持久化）。 */
-  lastMarketplaceView: MarketplaceView | null
-  /** The Installed tab the user looked at last, which Installed opens on. */
-  marketplaceInstalledTab: MarketplaceInstalledTab
   /** 最近一次停留的产出品板块视图状态；从其他页面或会话切回产出品时用于恢复原位（非持久化）。 */
   lastArtifactsView: ArtifactsSectionView | null
   /** 最近一次停留的例程板块视图状态；从其他页面或会话切回例程时用于恢复原位（非持久化）。 */
@@ -796,8 +726,6 @@ interface Persisted {
   layout?: unknown
   /** Under a new name since the page went flat: every run saved the old grouping as it was. */
   artifactsDisplay?: { arrange?: string; group?: string; sort?: string }
-  /** Under a new name since every kind shows together: earlier runs always saved one kind. */
-  marketplaceInstalledShows?: MarketplaceInstalledTab
 }
 
 const KEY = 'view:v1'
@@ -821,8 +749,6 @@ export function updateMigratedLastSessionId(from: string, to: string): void {
 
 export const useViewStore = create<ViewStore>()(() => ({
   newSessionDraft: null,
-  lastMarketplaceView: null,
-  marketplaceInstalledTab: readMarketplaceInstalledTab(saved.marketplaceInstalledShows),
   lastArtifactsView: null,
   lastRoutinesView: null,
   sidebarResetSeq: { overview: 0, usage: 0, routines: 0, artifacts: 0 },
@@ -1296,7 +1222,6 @@ function serializePersistedView(state: ViewStore): string {
     floatingBoardOpen: ofKept(state.floatingBoardOpen),
     layout: saveLayout(state.layout),
     artifactsDisplay: state.artifactsView,
-    marketplaceInstalledShows: state.marketplaceInstalledTab,
   }
   return JSON.stringify(persisted)
 }
@@ -1362,8 +1287,7 @@ useViewStore.subscribe((state, previous) => {
     state.boardLastOpen === previous.boardLastOpen &&
     state.floatingBoardOpen === previous.floatingBoardOpen &&
     state.layout === previous.layout &&
-    state.artifactsView === previous.artifactsView &&
-    state.marketplaceInstalledTab === previous.marketplaceInstalledTab
+    state.artifactsView === previous.artifactsView
   ) {
     return
   }
@@ -3171,205 +3095,81 @@ export function openBotEditor(
   })
 }
 
-/**
- * 打开市场页面：
- * - 显式传入目标参数（`item`、`tab`、`subtab`、`hostId`、`from`）时，直接导航到目标位置并记录为最近状态；
- * - 无参调用（如点击侧边栏「市场」或命令面板入口）时：
- *   - 若当前在其他会话/页面，恢复离开前最后停留的市场视图（并标记恢复滚动位置）；
- *   - 若当前仅被设置浮层遮挡，关闭设置并保持底层市场页面原样；
- *   - 若当前已停留在市场页内，再次点击则回到市场首页（保留当前显式选中的主机，已在首页则不变）。
- */
+export type AppearanceTab = 'themes' | 'installed'
+
+/** Settings keeps a single item key. A remote avatar pack keeps the Bot's host on every step. */
+export function appearanceRoute(key: string | null) {
+  const match = /^(themes|installed):([^:]*):(.*)$/.exec(key ?? '')
+  if (!match) return null
+  try {
+    return {
+      tab: match[1] as AppearanceTab,
+      hostId: decodeURIComponent(match[2]!) || null,
+      item: match[3] || null,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function openAppearanceLibrary(tab: AppearanceTab, hostId: string | null = null, item = '') {
+  openSettingsItem('appearance', `${tab}:${encodeURIComponent(hostId ?? '')}:${item}`)
+}
+
+/** Compatibility for existing listing links and older thread entries. */
 export function openMarketplace(options?: {
   item?: string
   tab?: MarketplaceTabLink
   subtab?: MarketplaceInstalledTabLink
   hostId?: string | null
   from?: SessionView
-  /** 返回目录页时是否恢复离开前的滚动位置。 */
   restoreScroll?: boolean
 }): void {
-  const before = useViewStore.getState()
-  guardViewChange(
-    () => {
-      const hasExplicitTarget =
-        options !== undefined &&
-        (options.item !== undefined ||
-          options.tab !== undefined ||
-          options.subtab !== undefined ||
-          options.hostId !== undefined ||
-          options.from !== undefined)
-
-      let scrollRestoreView: MarketplaceView | null = null
-
-      useViewStore.setState((s) => {
-        if (!hasExplicitTarget) {
-          // 当前已经在市场页且未被设置浮层遮挡时，再次点击市场入口回到市场首页。
-          if (s.main.kind === 'marketplace' && !s.settings.open) {
-            const alreadyHome =
-              !s.main.item &&
-              (!s.main.tab || s.main.tab === 'all') &&
-              !s.main.subtab &&
-              !s.main.from
-            if (alreadyHome) {
-              return s.lastMarketplaceView === s.main ? s : { lastMarketplaceView: s.main }
-            }
-            const home = marketplaceView(undefined, undefined, undefined, undefined)
-            return { main: home, lastMarketplaceView: home }
-          }
-
-          // 从设置浮层切回底层市场页，或从其他会话/页面切回上次停留的市场位置。
-          const target =
-            s.main.kind === 'marketplace'
-              ? s.main
-              : (s.lastMarketplaceView ??
-                marketplaceView(undefined, undefined, undefined, undefined))
-          if (s.main.kind !== 'marketplace' && s.lastMarketplaceView !== null) {
-            scrollRestoreView = target
-          }
-          return {
-            main: target,
-            lastMarketplaceView: target,
-            settings: { ...s.settings, open: false },
-          }
-        }
-
-        const { hostId, from, restoreScroll } = options
-        // 在 Installed 某个页签下点进详情页时，自动继承当前页签，便于返回原分类。
-        const inheritedSubtab =
-          options.subtab === undefined &&
-          options.item &&
-          s.main.kind === 'marketplace' &&
-          s.main.tab === 'installed' &&
-          (options.tab ?? s.main.tab) === 'installed'
-            ? s.main.subtab
-            : options.subtab
-        const oldTools = options.item === MARKETPLACE_KETTU_TOOLS_ITEM
-        const route = resolveMarketplaceRoute(
-          oldTools ? 'builtin' : options.tab,
-          inheritedSubtab,
-          s.marketplaceInstalledTab,
-        )
-        const item = oldTools ? undefined : options.item
-        const keptHost =
-          hostId !== undefined
-            ? hostId
-            : item && s.main.kind === 'marketplace'
-              ? s.main.hostId
-              : undefined
-        const next: MarketplaceView = {
-          ...marketplaceView(item, route.tab, keptHost, route.subtab),
-          ...(item && from ? { from } : {}),
-        }
-        if (restoreScroll) scrollRestoreView = next
-        return {
-          main: next,
-          lastMarketplaceView: next,
-          settings: { ...s.settings, open: false },
-          ...(route.subtab ? { marketplaceInstalledTab: route.subtab } : {}),
-        }
-      })
-
-      // 在历史订阅执行完后登记恢复标记，让目录页与详情页能够恢复离开前的滚动位置并跳过入场动画。
-      if (scrollRestoreView) {
-        returned.add(viewKey(scrollRestoreView))
-      }
-    },
-    { leavesMain: before.main.kind !== 'marketplace' },
-  )
-}
-
-/** Shows another section of the Marketplace in place, clearing any open item page. */
-export function setMarketplaceTab(tab: MarketplaceTabLink, subtab?: MarketplaceInstalledTab): void {
-  const { main } = useViewStore.getState()
-  const show = () =>
-    useViewStore.setState((s) => {
-      if (s.main.kind !== 'marketplace') return s
-      const route = resolveMarketplaceRoute(tab, subtab, s.marketplaceInstalledTab)
-      // Navigating between Marketplace sections releases any temporary deep-link host pin.
-      const next = marketplaceView(undefined, route.tab, undefined, route.subtab)
-      return {
-        main: next,
-        lastMarketplaceView: next,
-        ...(route.subtab ? { marketplaceInstalledTab: route.subtab } : {}),
-      }
-    })
-  // Moving between sections is no step of the history, from Built into Kettu either.
-  const from = main.kind === 'marketplace' && main.hostId === undefined ? main.subtab : undefined
-  if (from === 'builtin') inPlace(show)
-  else show()
-}
-
-/** 在 Installed 空间内切换类型页签，保持历史栈不新增条目，并记住这一类供下次打开。 */
-export function setMarketplaceSubtab(subtab: MarketplaceInstalledTab): void {
-  inPlace(() =>
-    useViewStore.setState((s) => {
-      if (s.main.kind !== 'marketplace' || s.main.item) return s
-      const next = marketplaceView(undefined, 'installed', s.main.hostId, subtab)
-      return { main: next, lastMarketplaceView: next, marketplaceInstalledTab: subtab }
-    }),
-  )
-}
-
-/** Clears any deep-linked host pin on the Marketplace view so the global sidebar host switcher takes effect. */
-export function unpinMarketplaceHost(): void {
-  const { main, lastMarketplaceView } = useViewStore.getState()
-  const pinMain = main.kind === 'marketplace' && main.hostId !== undefined
-  const pinLast = lastMarketplaceView !== null && lastMarketplaceView.hostId !== undefined
-  if (!pinMain && !pinLast) return
-  inPlace(() =>
-    useViewStore.setState((s) => {
-      const nextMain =
-        s.main.kind === 'marketplace' && s.main.hostId !== undefined
-          ? {
-              ...marketplaceView(s.main.item, s.main.tab, undefined, s.main.subtab),
-              ...(s.main.from ? { from: s.main.from } : {}),
-            }
-          : s.main
-      const nextLast =
-        s.lastMarketplaceView !== null && s.lastMarketplaceView.hostId !== undefined
-          ? {
-              ...marketplaceView(
-                s.lastMarketplaceView.item,
-                s.lastMarketplaceView.tab,
-                undefined,
-                s.lastMarketplaceView.subtab,
-              ),
-              ...(s.lastMarketplaceView.from ? { from: s.lastMarketplaceView.from } : {}),
-            }
-          : s.lastMarketplaceView
-      return {
-        ...(nextMain !== s.main ? { main: nextMain } : {}),
-        ...(nextLast !== s.lastMarketplaceView ? { lastMarketplaceView: nextLast } : {}),
-      }
-    }),
-  )
-}
-
-/** Shows `next` in place of the listing `item`, as no step of the history; nothing once it was left. */
-export function replaceMarketplaceItem(item: string, next: string): void {
-  inPlace(() =>
-    useViewStore.setState((s) => {
-      const swap = <V extends { item?: string }>(view: V): V => ({ ...view, item: next })
-      const main = s.main.kind === 'marketplace' && s.main.item === item ? swap(s.main) : s.main
-      const last = s.lastMarketplaceView
-      return { main, lastMarketplaceView: last?.item === item ? swap(last) : last }
-    }),
-  )
-}
-
-function marketplaceView(
-  item: string | undefined,
-  tab: MarketplaceTab | undefined,
-  hostId?: string | null,
-  subtab?: MarketplaceInstalledTab,
-): MarketplaceView {
-  return {
-    kind: 'marketplace',
-    ...(item ? { item } : {}),
-    ...(tab && tab !== 'all' ? { tab } : {}),
-    ...(tab === 'installed' && subtab ? { subtab } : {}),
-    ...(hostId !== undefined ? { hostId } : {}),
+  const { tab, subtab, item } = options ?? {}
+  if (item?.startsWith('skill:builtin:')) {
+    openSettingsItem('mcp-skills', item)
+    return
   }
+  if (
+    item === 'builtin:kettu' ||
+    tab === 'builtin' ||
+    subtab === 'builtin' ||
+    tab === 'mcp' ||
+    tab === 'skills'
+  ) {
+    openSettings('mcp-skills')
+    return
+  }
+  if (tab === 'workflow') {
+    openSettings('workflows')
+    return
+  }
+  const { settings } = useViewStore.getState()
+  const current =
+    settings.open && settings.section === 'appearance' ? appearanceRoute(settings.item) : null
+  const host = options?.hostId === undefined ? (current?.hostId ?? null) : options.hostId
+  const target =
+    tab === 'themes'
+      ? 'themes'
+      : tab === 'installed' || tab === 'updates'
+        ? 'installed'
+        : (current?.tab ?? 'themes')
+  openAppearanceLibrary(target, host, item)
+}
+
+export function setMarketplaceTab(tab: MarketplaceTabLink, subtab?: MarketplaceInstalledTab): void {
+  openMarketplace({ tab, subtab })
+}
+
+export function setMarketplaceSubtab(subtab: MarketplaceInstalledTab): void {
+  setMarketplaceTab('installed', subtab)
+}
+
+export function replaceMarketplaceItem(item: string, next: string): void {
+  const { settings } = useViewStore.getState()
+  if (!settings.open || settings.section !== 'appearance') return
+  const route = appearanceRoute(settings.item)
+  if (route?.item === item) inPlace(() => openAppearanceLibrary(route.tab, route.hostId, next))
 }
 
 /** A task's page, on its flowchart by default unless `flow: false` asks for its timeline. */
@@ -4003,7 +3803,9 @@ export function settingsBack(): void {
   if (!settings.open) return
   guardSettingsNavigation(() => {
     const current = useViewStore.getState().settings
-    if (current.item) openSettingsItem(current.section ?? 'agents', null)
+    const looks = current.section === 'appearance' ? appearanceRoute(current.item) : null
+    if (looks?.item) openAppearanceLibrary(looks.tab, looks.hostId)
+    else if (current.item) openSettingsItem(current.section ?? 'agents', null)
     else if (current.section && isPhoneWindow()) openSettings()
     else closeSettings()
   })
@@ -5598,12 +5400,6 @@ export function viewKey(view: HistoryView): string {
       return `bot-edit:${view.botId ?? view.example ?? 'new'}${view.hostId ? `@${view.hostId}` : ''}${view.connect && view.connect !== 'choose' ? `+${view.connect}` : ''}`
     case 'artifacts':
       return view.deleted ? 'artifacts:deleted' : 'artifacts'
-    case 'marketplace': {
-      const host = view.hostId === undefined ? '' : `@${view.hostId ?? ''}`
-      // Links open Built into Kettu from anywhere, so Back must return from it to the page before.
-      const page = view.item ?? (view.subtab === 'builtin' ? 'installed-builtin' : null)
-      return page ? `marketplace${host}:${page}` : `marketplace${host}`
-    }
     case 'artifact':
       return `artifact:${view.id}`
     case 'task':
@@ -5797,7 +5593,6 @@ function applyStep(s: ViewStore, step: Step): Partial<ViewStore> {
         layout,
         main: step.page,
         retainedSidePanel: nextRetainedSidePanel(s, layout, s.projectPath),
-        ...(step.page.kind === 'marketplace' ? { lastMarketplaceView: step.page } : {}),
         ...(isArtifactsSection(step.page) ? { lastArtifactsView: step.page } : {}),
         ...(step.page.kind === 'routines' || step.page.kind === 'routine'
           ? { lastRoutinesView: step.page }

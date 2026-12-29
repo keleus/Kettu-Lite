@@ -1437,12 +1437,6 @@
   .mkt-side__go > .mkt-ib {
     margin-left: auto;
   }
-  .mkt-use {
-    grid-template-columns: 1fr;
-  }
-  .mkt-use .mkt-pic__v {
-    height: 310px;
-  }
   .mkt-notice--f {
     flex-wrap: wrap;
   }
@@ -1450,33 +1444,19 @@
     display: none;
   }
 }
-@container top-bar (max-width: 940px) {
-  :lang(en) .mkt-top[data-find] :is(.mkt-name, .mkt-nav, .mkt-iconfind) {
-    display: none;
+@container ui-as-main (max-width: 760px) {
+  .mkt-use {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
-  :lang(en) .mkt-top[data-find] .mkt-find {
-    display: flex;
-    flex: 1;
-  }
-  :lang(en) .mkt-top[data-find] > .flex-1 {
-    display: none;
+  .mkt-use .mkt-pic__v {
+    height: auto;
+    aspect-ratio: 16 / 9;
   }
 }
-@container top-bar (max-width: 900px) {
-  .mkt-top[data-find] :is(.mkt-name, .mkt-nav, .mkt-iconfind) {
-    display: none;
+@container ui-as-main (max-width: 28rem) {
+  .mkt-use {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .mkt-top[data-find] .mkt-find {
-    display: flex;
-    flex: 1;
-  }
-  .mkt-top[data-find] > .flex-1 {
-    display: none;
-  }
-}
-/* the preview's own controls: not part of the design */
-.mkt-page > .k-alert {
-  margin: 0 0 16px;
 }
 
 /* ── Parts the app has no component for ── */

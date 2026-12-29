@@ -43,7 +43,6 @@ import { checkForUpdates } from '@renderer/stores/updates'
 import { showZoomHint } from '@renderer/stores/zoom-hint'
 import {
   openBot,
-  openMarketplace,
   openNewSession,
   openProviderSettings,
   openRoutines,
@@ -353,10 +352,6 @@ export function useAppCommands(): void {
         case 'open-plugin-line':
           coordinator.cancel()
           void openPlacedLine(command.entry, command.item)
-          break
-        case 'open-marketplace':
-          coordinator.cancel()
-          openMarketplace()
           break
         case 'open-marketplace-listing':
           coordinator.cancel()

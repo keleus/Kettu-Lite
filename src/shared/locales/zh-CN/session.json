@@ -1799,7 +1799,7 @@
       "autoNode": "自动选模型",
       "nodeClickHint": "点击任意智能体节点可单独指定该步模型或跨主机目标",
       "toolsLabel": "所需工具",
-      "needsApprovalHint": "这个工作流还没批准，或者有新版本等你批准。去它的页面看过流程再批准。",
+      "needsApprovalHint": "这个工作流还没批准，或者有新版本等你批准。请先检查流程再批准。",
       "approveNow": "批准并启用",
       "approvedToast": "已批准「{{name}}」",
       "stepStrategyLabel": "节点「{{step}}」模型：",

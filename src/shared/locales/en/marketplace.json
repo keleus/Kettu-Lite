@@ -7,7 +7,7 @@
     "descriptionOn": "Plugins, skills, MCP servers and workflows for the agents on {{host}}, from the makers of the tools you use and from the community.",
     "descriptionAllMac": "With all hosts shown, this page manages this Mac. Choose one host to manage its plugins, skills, MCP servers and workflows.",
     "descriptionAllComputer": "With all hosts shown, this page manages this computer. Choose one host to manage its plugins, skills, MCP servers and workflows.",
-    "search": "Search the Marketplace",
+    "search": "Search themes and avatar packs",
     "tabs": {
       "skills": "Skills",
       "workflow": "Workflows",
@@ -142,7 +142,7 @@
     "relatedFrom": "More from {{publisher}}",
     "missingTitle": "This server isn’t listed",
     "missingText": "It may have left the MCP Registry, or been uninstalled.",
-    "backToDirectory": "Back to the Marketplace",
+    "backToDirectory": "Back to Appearance",
     "verified": "Verified publisher",
     "community": "Community"
   },
@@ -2689,7 +2689,7 @@
       "tabImport": "Import from Agents",
       "tabImportFound": "{{count}} ready to import",
       "tabImportNone": "Scan local Agents",
-      "githubEmpty": "No supported Kettu plugins, themes, Skills, workflows, or MCP servers found in this repository.",
+      "githubEmpty": "No Kettu themes found in this repository.",
       "summaryTools_one": "{{count}} tool",
       "summaryTools_other": "{{count}} tools",
       "summaryViews_one": "{{count}} panel",
@@ -2702,7 +2702,7 @@
       "invalid": "Invalid",
       "authorBanner": "Are you the author of this repository? Publish it directly to the Marketplace so everyone can install it in one click.",
       "switchToPublish": "Publish to Marketplace →",
-      "localEmpty": "No recognized Kettu extension was found at that location.",
+      "localEmpty": "No themes or avatar packs found.",
       "importFoundAgents": "Found {{count}} items across {{agents}} ready to import into Kettu.",
       "reviewImport": "Review & import",
       "themeInstalled": "Installed theme {{name}}",
@@ -3415,7 +3415,10 @@
     }
   },
   "builtinPage": {
-    "manage": { "mcp": "Manage MCP servers", "skills": "Manage local skills" },
+    "manage": {
+      "mcp": "Manage MCP servers",
+      "skills": "Manage local skills"
+    },
     "reload": "Reload",
     "presetLabel": "Preset",
     "localProfile": "Files here reload automatically. Allowlist and app switches both apply. Reconnect the session for cached instructions, native skills or direct connections.",
@@ -4326,26 +4329,28 @@
     "workflowMinKettuBody": "This workflow sets limits.parallel and needs Kettu {{version}} or later. Older versions of Kettu cannot read or run it.",
     "workflowMinKettuConfirm": "Copy link",
     "workflowMinKettuInline": "Needs Kettu {{version}} or later (uses limits.parallel).",
-    "askTitle": "To see this listing, turn on the Marketplace",
-    "askText": "You turned the Marketplace off in Settings. Once it’s on, Kettu connects to kettu.sh.",
+    "askTitle": "Enable the online catalog to view this item",
+    "askText": "Kettu will connect to kettu.sh.",
     "openInBrowser": "View in browser",
-    "turnOn": "Turn on Marketplace",
-    "backToMarket": "Back to Marketplace",
+    "turnOn": "Enable catalog",
+    "backToMarket": "Back to Appearance",
     "takenDownTitle": "Taken down",
-    "takenDown": "It was taken down from the Kettu Marketplace. If you already installed it, it keeps working.",
+    "takenDown": "This item was taken down. Installed copies still work.",
     "goneTitle": "Listing not found",
     "gone": "The link may be incomplete, or its author no longer shares it.",
-    "waitsForDialog": "The Marketplace listing opens once you close this dialog"
+    "waitsForDialog": "Close this dialog to view the shared item in Appearance."
   },
   "market": {
+    "unavailable": "Unavailable in Lite",
+    "liteScope": "Only themes and avatar packs are available here.",
     "nav": {
       "discover": "Discover",
       "installed": "Installed",
       "publish": "Publish",
       "add": "Add",
-      "search": "Search",
+      "search": "Search looks",
       "results": "Search",
-      "addHint": "Bring something in from outside. Kettu works out what it is."
+      "addHint": "Add a theme from GitHub or add a local theme or avatar pack."
     },
     "kinds": {
       "mcp": "MCP servers",
@@ -4804,7 +4809,7 @@
       "unchecked": "From GitHub. Kettu has not checked it.",
       "runsUnasked": "Runs {{what}} without asking you",
       "textOnly": "Instructions only",
-      "drop": "Drop a folder, a .mcpb, a workflow or a theme file",
+      "drop": "Drop a theme file or a folder with a theme or avatar pack",
       "choose": "Choose",
       "address": "Address or command",
       "addressPlaceholder": "https://example.com/mcp or npx my-server",
@@ -4818,8 +4823,8 @@
       "install_one": "Install {{value}}",
       "install_other": "Install {{value}}",
       "usesUnasked": "Uses {{what}} without asking you",
-      "pickFolder": "Choose a folder with a plugin, a skill, a theme or an avatar pack",
-      "pickFile": "Choose a theme or a workflow file",
+      "pickFolder": "Choose a theme or avatar pack folder",
+      "pickFile": "Choose a theme file",
       "chooseFolder": "Choose a folder",
       "chooseFile": "Choose a file",
       "chooseTheme": "Theme",
@@ -5271,7 +5276,8 @@
       "team": "Teams",
       "user": "Users",
       "workflow": "Workflows"
-    }
+    },
+    "library": "Online catalog"
   },
   "cards": {
     "own": "Make your own",

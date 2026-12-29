@@ -9,6 +9,6 @@ import { backLabelForTab } from './item-page-model'
 export function useBackLabel(tab: MarketplaceTab): string {
   const { t } = useTranslation('marketplace')
   const { useMarketplaceStore } = useHostScope()
-  const searching = useMarketplaceStore((s) => s.query.trim().length > 0)
+  const searching = useMarketplaceStore((s) => tab === 'themes' && s.query.trim().length > 0)
   return searching ? t('market.nav.results') : backLabelForTab(tab, t)
 }

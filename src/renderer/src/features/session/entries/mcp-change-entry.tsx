@@ -1,7 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import {
   ArrowDown01Icon,
-  ArrowRight01Icon,
   Cancel01Icon,
   CancelCircleIcon,
   CheckmarkCircle02Icon,
@@ -27,7 +26,6 @@ import { containsActiveElement } from '@renderer/lib/protected-surface'
 import { Button } from '@renderer/components/ui/button'
 import { toast } from '@renderer/components/ui/toast'
 import { emitAppEvent } from '@renderer/app/events'
-import { itemKey } from '@renderer/features/marketplace/model'
 import { requestSignIn } from '@renderer/features/marketplace/sign-in-request'
 import { basename } from '@renderer/lib/format'
 import { errorMessage, host } from '@renderer/lib/host'
@@ -37,7 +35,7 @@ import { cn } from '@renderer/lib/utils'
 import { agentName } from '@renderer/stores/agents'
 import { hostScope, LOCAL_SCOPE } from '@renderer/stores/host-scope'
 import { findProjectForPath, useProjectsStore } from '@renderer/stores/projects'
-import { openMarketplace } from '@renderer/stores/view'
+import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
 import { useEntry, useEntryAnimation } from '../use-thread'
 import { revealWaiting } from './helpers'
 import { useSessionHost } from './session-host'
@@ -68,11 +66,6 @@ export const McpChangeEntry = memo(function McpChangeEntry({
     <SwitchLine sessionId={sessionId} entry={entry} className={animation} />
   )
 })
-
-/** The server's page in the Marketplace, on the session's host. */
-function openServer(hostId: string | null, serverId: string): void {
-  openMarketplace({ item: itemKey({ kind: 'mcp', id: serverId }), tab: 'mcp', hostId })
-}
 
 /** A project's name in the sidebar, from its path on the session's host. */
 function useProjectName(hostId: string | null): (path: string) => string {
@@ -252,7 +245,6 @@ function McpCard({
   })
   const title = t(`mcpChange.title_${kind}`)
   const button = add ? t('mcpChange.add') : on ? t('mcpChange.turnOn') : t('mcpChange.turnOff')
-  const first = entry.items[0]
 
   return (
     <div ref={card} data-entry-id={entry.id} className={cn('min-w-0', className)}>
@@ -270,19 +262,6 @@ function McpCard({
           }}
           revocable={false}
           disabled={answering !== null || doing || away}
-          actions={
-            !add &&
-            first && (
-              <button
-                type="button"
-                className="ui-prc__btn ks-permission__other ks-settings-card__view"
-                onClick={() => openServer(hostId, first.serverId)}
-              >
-                {t('mcpChange.view')}
-                <Icon icon={ArrowRight01Icon} size={12} />
-              </button>
-            )
-          }
           labels={{
             title: () => <b>{title}</b>,
             risk: () => t('status.needsApproval'),
@@ -432,21 +411,10 @@ function AddLine({
             className="ks-settings-line__undo"
             onClick={() => {
               requestSignIn(hostId, server.serverId)
-              openServer(hostId, server.serverId)
+              openHostSettingsItem(hostId, 'mcp-skills', null)
             }}
           >
             {t('mcpChange.signInButton')}
-          </Button>
-        )}
-        {done && (
-          <Button
-            variant="quiet"
-            size="xs"
-            className="ks-settings-line__undo ks-settings-line__open"
-            onClick={() => openServer(hostId, server.serverId)}
-          >
-            {t('mcpChange.open')}
-            <Icon icon={ArrowRight01Icon} size={12} />
           </Button>
         )}
       </div>

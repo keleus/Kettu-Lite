@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Alert02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { SidebarMarketplaceSignal } from '@shared/marketplace-updates'
 import type { PluginBadge } from '@shared/plugin-slots'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { useHasSessionDraft } from '@renderer/features/session/composer/drafts'
@@ -76,33 +75,6 @@ export function PluginBadgeMark({ badge }: { badge: PluginBadge }) {
     )
   }
   const label = t('nav.pluginNew')
-  return (
-    <span className="kettu-market-signal__slot" title={label} aria-label={label}>
-      <span aria-hidden className="kettu-market-signal__dot" />
-    </span>
-  )
-}
-
-/**
- * Marketplace nav row end (dual-tier):
- * - Fox-orange count pill when blocking/review items exist (`attention`)
- * - Single quiet 7px Kettu-blue dot when only routine updates are available (`updates`)
- */
-export function MarketplaceSignalMark({ signal }: { signal: SidebarMarketplaceSignal }) {
-  const { t } = useTranslation('sidebar')
-  if (!signal) return null
-  if (signal.kind === 'attention') {
-    const label = t('nav.marketplaceAttention', { count: signal.count })
-    return (
-      <>
-        <span className="kettu-overview-badge__pill" title={label} aria-label={label}>
-          {formatHomeBadgeCount(signal.count)}
-        </span>
-        <span aria-hidden className="kettu-overview-badge__dot" />
-      </>
-    )
-  }
-  const label = t('nav.marketplaceUpdates', { count: signal.count })
   return (
     <span className="kettu-market-signal__slot" title={label} aria-label={label}>
       <span aria-hidden className="kettu-market-signal__dot" />

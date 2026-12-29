@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { BrandIcon } from '@renderer/components/brand'
 import { cn } from '@renderer/lib/utils'
-import { openMarketplace, type MarketplaceTab } from '@renderer/stores/view'
+import type { MarketplaceTab } from '@renderer/stores/view'
 import { usePersonPicture } from './people-data'
 import { tileColorFor } from './tile-art'
 import { ItemTile } from './tiles'
@@ -69,10 +69,9 @@ export function MakerName({ maker, badge = 13 }: { maker: Maker; badge?: number 
   )
 }
 
-/** The line saying who made something; it opens everything they made. */
+/** Credit the maker without opening their full catalog. */
 export function MadeBy({
   maker,
-  tab,
   size = 16,
   className,
 }: {
@@ -81,7 +80,6 @@ export function MadeBy({
   size?: number
   className?: string
 }) {
-  const { t } = useTranslation('marketplace')
   if (!maker) return null
   const inside = (
     <>
@@ -91,19 +89,5 @@ export function MadeBy({
       </span>
     </>
   )
-  const { page } = maker
-  if (page === null) return <span className={cn('mkt-by', className)}>{inside}</span>
-  return (
-    <button
-      type="button"
-      className={cn('mkt-by', className)}
-      title={t('market.person.seeWorks', { name: maker.name })}
-      onClick={(event) => {
-        event.stopPropagation()
-        openMarketplace({ item: page, tab })
-      }}
-    >
-      {inside}
-    </button>
-  )
+  return <span className={cn('mkt-by', className)}>{inside}</span>
 }

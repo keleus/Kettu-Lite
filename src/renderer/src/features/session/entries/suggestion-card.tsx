@@ -118,7 +118,7 @@ import { useLevelName } from '@renderer/features/session/composer/level-name'
 import { MODE_GLYPH, modeLook } from '../composer/modes'
 import { AgentMenu } from '../new-session/agent-menu'
 import { StepSpeedNote } from '@renderer/features/session/new-session/step-speed-note'
-import { openWorkflowMarketplace } from '../new-session/open-task'
+import { openWorkflowEditor } from '../new-session/open-task'
 import { readFirstOptions } from '../new-session/prepared'
 import {
   applyMenuModelChoice,
@@ -2102,12 +2102,13 @@ function DeclinedLine({ card }: { card: WorkflowSuggestion }) {
 }
 
 function SavedLine({ card, workflowId }: { card: WorkflowSuggestion; workflowId: string }) {
+  const { hostId } = useHostScope()
   const { t, i18n } = useTranslation('session')
   return (
     <AnsweredLine
       icon={CheckmarkCircle02Icon}
       tone="done"
-      action={{ label: t('workflow.card.open'), run: () => openWorkflowMarketplace(workflowId) }}
+      action={{ label: t('workflow.card.open'), run: () => openWorkflowEditor(workflowId, hostId) }}
     >
       {t('workflow.card.saved', { name: nameOf(card.workflow, i18n.language) })}
     </AnsweredLine>

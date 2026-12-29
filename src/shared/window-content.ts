@@ -13,7 +13,6 @@ const MAIN_KINDS = [
   'bot-settings',
   'artifacts',
   'artifact',
-  'marketplace',
   'task',
   'workflow-editor',
   'remote-desktop-hub',

@@ -28,7 +28,7 @@ import { loadFullEntry } from '@renderer/stores/threads'
 import { useHostWorkflows, useWorkflowsStore } from '@renderer/stores/workflows'
 import { useTasksStore } from '@renderer/stores/tasks'
 import { useLevelName } from '@renderer/features/session/composer/level-name'
-import { openWorkflowMarketplace } from '../new-session/open-task'
+import { openWorkflowEditor } from '../new-session/open-task'
 import {
   listOf,
   pickNames,
@@ -226,7 +226,7 @@ function SavedCard({
               <button
                 type="button"
                 className="shrink-0 text-meta text-link hover:underline"
-                onClick={() => openWorkflowMarketplace(saved.workflowId)}
+                onClick={() => openWorkflowEditor(saved.workflowId, hostId)}
               >
                 {t('workflow.saved.open')}
               </button>

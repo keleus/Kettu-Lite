@@ -74,8 +74,9 @@ import { rowGlide } from '@renderer/lib/row-glide'
 import { prefersReducedMotion, useSettingsStore } from '@renderer/stores/settings'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { loadContext } from '@renderer/stores/usage'
-import { openMarketplace, openUsage, toggleSidePane } from '@renderer/stores/view'
-import { itemKey } from '@renderer/features/marketplace/model'
+import { openUsage, toggleSidePane } from '@renderer/stores/view'
+import { requestSignIn } from '@renderer/features/marketplace/sign-in-request'
+import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
 import { ItemTile } from '@renderer/features/marketplace/tiles'
 import { contextTone, METER, useContextEstimates, useContextRead } from './context-reading'
 import { NamedModelMark } from './model-mark'
@@ -301,11 +302,8 @@ function McpServersPart({
   const page = (server: SessionMcpServer | null) => {
     onLeave()
     const hostId = sessionHost(sessionId)
-    openMarketplace(
-      server
-        ? { item: itemKey({ kind: 'mcp', id: server.serverId }), tab: 'installed', hostId }
-        : { tab: 'installed', subtab: 'mcp', hostId },
-    )
+    if (server) requestSignIn(hostId, server.serverId)
+    openHostSettingsItem(hostId, 'mcp-skills', null)
   }
   if (changed.length === 0 && (servers === null || servers.length === 0)) return null
   const hasServers = servers !== null && servers.length > 0
@@ -428,7 +426,7 @@ function McpServerRow({
   const { t } = useTranslation('composer')
   const tokenUnit = useTokenUnit()
   const { state } = server
-  const hasPage = !server.project && !server.fileManaged
+  const canSignIn = !server.project && !server.fileManaged
   const held = heldChanges(server)
   const facts = server.off
     ? t('usage.mcp.offHere')
@@ -468,7 +466,7 @@ function McpServerRow({
       <span className="kettu-ctx__mcp-name">
         <span className="kettu-ctx__mcp-title" title={tooltip}>
           <span className="kettu-ctx__mcp-title-text">{label}</span>
-          {!hasPage && (
+          {!canSignIn && (
             <span className="kettu-ctx__mcp-project">
               {t(server.fileManaged ? 'usage.mcp.fileManaged' : 'usage.mcp.project')}
             </span>
@@ -506,7 +504,7 @@ function McpServerRow({
         <button type="button" className="kettu-ctx__mcp-act" data-tone="warn" onClick={review}>
           {t('usage.mcp.review')}
         </button>
-      ) : state.state === 'needs-sign-in' && hasPage ? (
+      ) : state.state === 'needs-sign-in' && canSignIn ? (
         <button type="button" className="kettu-ctx__mcp-act" onClick={open}>
           {t('usage.mcp.signIn')}
         </button>
@@ -530,9 +528,6 @@ function McpServerRow({
             <DropdownMenuItem disabled={!server.routed} onClick={() => act('off')}>
               {t('usage.mcp.turnOff')}
             </DropdownMenuItem>
-            {hasPage && (
-              <DropdownMenuItem onClick={open}>{t('usage.mcp.openPage')}</DropdownMenuItem>
-            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

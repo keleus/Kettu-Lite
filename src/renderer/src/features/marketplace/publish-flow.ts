@@ -23,7 +23,7 @@ import {
   type PublishFlowMap,
   type PublishFlowRecord,
 } from '@shared/market-publish-flow'
-import { openMarketplace, useViewStore } from '@renderer/stores/view'
+import { openMarketplace } from '@renderer/stores/view'
 import { publishItem } from './published-keys'
 
 /** What a failed request's problems were, as the host passed them on. */
@@ -89,23 +89,6 @@ interface FlowStore {
 const useFlows = create<FlowStore>(() => ({ flows: {} }))
 
 let sequence = 0
-
-function clearStaleLastMarketplaceView(id: string): void {
-  const item = publishItem(id)
-  useViewStore.setState((state) => {
-    const last = state.lastMarketplaceView
-    if (!last || last.item !== item) return state
-    if (state.main.kind === 'marketplace' && state.main.item === item) return state
-    return {
-      lastMarketplaceView: {
-        kind: 'marketplace',
-        ...(last.tab ? { tab: last.tab } : {}),
-        ...(last.subtab ? { subtab: last.subtab } : {}),
-        ...(last.hostId !== undefined ? { hostId: last.hostId } : {}),
-      },
-    }
-  })
-}
 
 /**
  * Starts a publish under review, and opens its page; `hostId` names the computer the folder is on
@@ -274,15 +257,12 @@ export function closePublishFlow(
   discardStaged?: (folder: string) => void,
 ): void {
   let discardFolder: string | null = null
-  let closed = false
   useFlows.setState((state) => {
     const result = closePublishFlowRecord(state.flows, id, reason)
     discardFolder = result.discardFolder
-    closed = result.closed
     return result.closed ? { flows: result.flows } : state
   })
   if (discardFolder) discardStaged?.(discardFolder)
-  if (closed) clearStaleLastMarketplaceView(id)
 }
 
 /**
@@ -290,13 +270,10 @@ export function closePublishFlow(
  * staged directories intact for navigation back, and removes flows that already finished publishing.
  */
 export function reconcilePublishFlowOnUnmount(id: string): void {
-  let closed = false
   useFlows.setState((state) => {
     const result = reconcilePublishFlowUnmount(state.flows, id)
-    closed = result.closed
     return result.closed ? { flows: result.flows } : state
   })
-  if (closed) clearStaleLastMarketplaceView(id)
 }
 
 /** Ends a publish under review, once it was published or closed. */
