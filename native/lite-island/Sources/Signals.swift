@@ -324,7 +324,10 @@ final class DotsView: NSView {
   func configure(pattern: TurnDots.Pattern, size: CGFloat, reduceMotion: Bool) {
     if let shown, shown.0 == pattern, shown.1 == size, shown.2 == reduceMotion { return }
     shown = (pattern, size, reduceMotion)
-    for dot in layer?.sublayers ?? [] { dot.removeFromSuperlayer() }
+    for dot in layer?.sublayers ?? [] {
+      dot.removeAllAnimations()
+      dot.removeFromSuperlayer()
+    }
     let unit = size / 12
     let loop = Self.loop(pattern)
     for index in 0..<9 {

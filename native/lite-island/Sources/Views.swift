@@ -352,6 +352,28 @@ struct FactView: View {
   }
 }
 
+/// Compact unread indicator shown in the collapsed island: glowing blue dot + tabular count.
+struct UnreadCountBadge: View {
+  let count: Int
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Circle()
+        .fill(Theme.unread)
+        .frame(width: 6, height: 6)
+        .background(Circle().fill(Theme.unread.opacity(0.24)).frame(width: 10, height: 10))
+      Text("\(count)")
+        .font(Fonts.ui(11, .semibold))
+        .monospacedDigit()
+        .foregroundColor(Theme.headerBlueText)
+    }
+    .padding(.horizontal, 6)
+    .frame(height: 18)
+    .background(Capsule().fill(Theme.headerBlueTint))
+    .fixedSize()
+  }
+}
+
 /// The signal and its fact, as the right of the collapsed island.
 struct TrailingStatus: View {
   let collapsed: Collapsed?
@@ -359,10 +381,19 @@ struct TrailingStatus: View {
 
   var body: some View {
     HStack(spacing: 5) {
-      if let signal = collapsed?.signal {
-        SignalView(signal: signal, size: 11.5, reduceMotion: reduceMotion)
+      if let collapsed {
+        if collapsed.signal == .unread {
+          UnreadCountBadge(count: max(1, collapsed.unreadCount))
+        } else {
+          if let signal = collapsed.signal {
+            SignalView(signal: signal, size: 11.5, reduceMotion: reduceMotion)
+          }
+          if let fact = collapsed.fact { FactView(fact: fact).monospacedDigit().lineLimit(1) }
+          if collapsed.unreadCount > 0 {
+            UnreadCountBadge(count: collapsed.unreadCount)
+          }
+        }
       }
-      if let fact = collapsed?.fact { FactView(fact: fact).monospacedDigit().lineLimit(1) }
     }
   }
 }

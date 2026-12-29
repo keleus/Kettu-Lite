@@ -66,6 +66,7 @@ struct Collapsed: Equatable {
   let agents: [IslandAgent]
   let signal: Signal?
   let fact: Fact?
+  let unreadCount: Int
   let title: String?
 }
 
@@ -331,9 +332,10 @@ final class IslandModel: ObservableObject {
     return "\(row.key)@\(row.status)@\(row.since ?? 0)"
   }
 
-  /// A turn that ended, failed or done, or a used-up limit, which the user has not seen yet.
+  /// A failed turn or used-up limit which the user has not seen yet; unread turns remain marked
+  /// until read in Kettu so the collapsed unread badge stays accurate.
   private static func marksUntilSeen(_ row: IslandRow) -> Bool {
-    row.status == "failed" || row.status == "unread" || row.status == "limited"
+    row.status == "failed" || row.status == "limited"
   }
 
   /// Where the island goes when it is neither grown nor open: collapsed while something needs a
@@ -341,10 +343,8 @@ final class IslandModel: ObservableObject {
   private var resting: Mode { collapsed == nil ? .rest : .collapsed }
 
   /// The most urgent group decides what the collapsed island shows: waiting, failed, running,
-  /// done, limited, and with none of them nil, so the island shrinks into the notch. Failed, done
-  /// and limited rows mark it until the user opens the island, or reads a turn in Kettu, so a turn
-  /// that ended while a Kettu window was in front, which pops nothing, still shows. The fact beside
-  /// the signal: a count past one, the running session's plan, the minutes stuck or the reset.
+  /// unread, limited, and with none of them nil, so the island shrinks into the notch. Unread
+  /// count is always carried alongside higher-priority groups so the collapsed badge stays visible.
   private static func collapse(_ rows: [IslandRow], model: IslandModel) -> Collapsed? {
     func agents(_ list: [IslandRow]) -> [IslandAgent] {
       var seen = Set<String>()
@@ -354,6 +354,9 @@ final class IslandModel: ObservableObject {
       row.map { $0.title.isEmpty ? model.text("untitled") : $0.title }
     }
     func counted(_ count: Int) -> Fact? { count > 1 ? .count(count) : nil }
+    let unread = rows.filter { $0.status == "unread" }
+    let unreadCount = unread.count
+
     let waiting = rows.filter { $0.status == "waiting" || $0.status == "sign_in" }
     if !waiting.isEmpty || model.taskRequests > 0 {
       let count = max(model.store.summary.waiting, waiting.count + model.taskRequests)
@@ -362,14 +365,14 @@ final class IslandModel: ObservableObject {
       let lead = first.map { model.row($0.row) } ?? waiting.first
       return Collapsed(
         agents: lead.map { [$0.agent] } ?? [], signal: .waiting, fact: counted(count),
-        title: title(lead) ?? first?.task?.title)
+        unreadCount: unreadCount, title: title(lead) ?? first?.task?.title)
     }
     let unseen = rows.filter { marksUntilSeen($0) && !model.seen.contains(model.seenKey($0)) }
     let failed = unseen.filter { $0.status == "failed" }
     if !failed.isEmpty {
       return Collapsed(
         agents: agents(failed), signal: .failed, fact: counted(failed.count),
-        title: title(failed.first))
+        unreadCount: unreadCount, title: title(failed.first))
     }
     let running = rows.filter { $0.status == "running" || $0.status == "starting" }
     if !running.isEmpty {
@@ -380,26 +383,28 @@ final class IslandModel: ObservableObject {
         return Collapsed(
           agents: agents(running), signal: .stuck,
           fact: minutes.map { .word(model.text("duration.minutes", ["m": "\($0)"])) },
-          title: title(running.first))
+          unreadCount: unreadCount, title: title(running.first))
       }
       let lead = moving[0]
       let signal: Signal =
         lead.status == "starting" ? .running(.think) : .running(TurnDots.Pattern(phase: lead.phase))
       let fact: Fact? =
         lead.plan.map { .plan(done: $0.done, step: $0.step, total: $0.total) } ?? counted(moving.count)
-      return Collapsed(agents: agents(moving), signal: signal, fact: fact, title: title(lead))
-    }
-    let done = unseen.filter { $0.status == "unread" }
-    if !done.isEmpty {
       return Collapsed(
-        agents: agents(done), signal: .unread, fact: counted(done.count), title: title(done.first))
+        agents: agents(moving), signal: signal, fact: fact, unreadCount: unreadCount,
+        title: title(lead))
+    }
+    if !unread.isEmpty {
+      return Collapsed(
+        agents: agents(unread), signal: .unread, fact: nil, unreadCount: unreadCount,
+        title: title(unread.first))
     }
     let limited = unseen.filter { $0.status == "limited" }
     if !limited.isEmpty {
       let reset = limited.compactMap { $0.limit?.resetsAt }.min()
       return Collapsed(
         agents: agents(limited), signal: .limited, fact: reset.map { .word(model.resetDay($0)) },
-        title: title(limited.first))
+        unreadCount: unreadCount, title: title(limited.first))
     }
     return nil
   }
