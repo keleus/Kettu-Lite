@@ -1972,7 +1972,10 @@ function DraftComposer({
       rawEffort?.id,
     ],
   )
-  const modeControl = useModeControl(mode, pickMode, { scopeKey: modeScopeKey })
+  const modeControl = useModeControl(mode, pickMode, {
+    scopeKey: modeScopeKey,
+    agentId: agentId ?? undefined,
+  })
   // Tracks rapid Alt+E presses before React commits the updated effort option.
   const steppedEffort = useRef<{
     optionId: string
