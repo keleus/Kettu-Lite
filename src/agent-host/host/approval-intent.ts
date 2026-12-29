@@ -1,9 +1,10 @@
 import { commandOf, howShown } from '@shared/asked-text'
+import { visibleCommandWhitespace } from '@shared/hidden-text'
 import { redactLogText } from '@shared/log/process-log'
 
 export function intentPrompt(input: string | null | undefined, language: string): string | null {
   const command = commandOf(input)
-  if (!command || howShown(command, true) !== 'whole') return null
+  if (!command || howShown(visibleCommandWhitespace(command), true) !== 'whole') return null
   const text = redactLogText(command)
   const excerpt =
     text.length > 12000 ? text.slice(0, 8000) + '\n[omitted]\n' + text.slice(-4000) : text

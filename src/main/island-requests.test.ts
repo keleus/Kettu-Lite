@@ -189,6 +189,37 @@ describe('a request on the island', () => {
     ).toEqual(['deny'])
   })
 
+  it('makes long ASCII whitespace and CRLF visible only on revision-bound Lite commands', () => {
+    const rawInput = 'cat <<EOF\r\n' + ' '.repeat(20) + 'echo 1\r\nEOF'
+    const { card, sent } = build(pending({ rawInput }), false, true)
+    expect(card.lines).toEqual(['cat <<EOF⟦CR⟧', '⟦20×␠⟧echo 1⟦CR⟧', 'EOF'])
+    expect(card.options.map((o) => o.style)).toEqual(ALL)
+    expect(mayStillAnswer(sent, 'p1', pending({ rawInput }))).toBe(true)
+    expect(mayStillAnswer(sent, 'p1', pending({ rawInput: card.lines.join('\n') }))).toBe(false)
+    expect(run(rawInput).answers).toEqual(['deny'])
+  })
+
+  it.each(['\u200b', '\u202e', '\r', '\u001b'])(
+    'still blocks concealed text in Lite: %j',
+    (char) => {
+      const request = pending({ rawInput: 'ls\r\n' + ' '.repeat(20) + char + 'rm a' })
+      const { card, sent } = build(request, false, true)
+      const point = 'U+' + char.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()
+      expect(card.title).toContain(point)
+      expect(card.lines[1]).toBe(`⟦20×␠⟧⟦${point}⟧rm a`)
+      expect(card.options.map((o) => o.style)).toEqual(['deny'])
+      expect(mayStillAnswer(sent, 'p1', request)).toBe(false)
+    },
+  )
+
+  it('keeps unusual spaces and dangling joiners out of Lite approvals', () => {
+    for (const rawInput of ['echo ' + '\u3000'.repeat(16) + 'x', 'echo \u{1f332}\u200d\r\nls']) {
+      expect(build(pending({ rawInput }), false, true).card.options.map((o) => o.style)).toEqual([
+        'deny',
+      ])
+    }
+  })
+
   it('keeps its answers where the card shows the whole command', () => {
     expect(run('pnpm test')).toEqual({ title: 'Wants to run', lines: ['pnpm test'], answers: ALL })
     expect(run('cd app\n\nrm -r out\n  ls  -l').lines).toEqual(['cd app', 'rm -r out', '  ls  -l'])

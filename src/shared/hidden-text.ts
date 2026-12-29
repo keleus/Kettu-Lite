@@ -22,3 +22,30 @@ const IN_EMOJI = new RegExp(
 export function hidesText(line: string): boolean {
   return LONG_BLANKS.test(line) || DRAWS_NOTHING.test(line.replace(IN_EMOJI, ''))
 }
+
+function codePoint(char: string): string {
+  return 'U+' + char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')
+}
+
+export function hiddenCodePoint(text: string): string | undefined {
+  const char = DRAWS_NOTHING.exec(text.replaceAll('\n', ' ').replace(IN_EMOJI, ''))?.[0]
+  return char && codePoint(char)
+}
+
+const HIDDEN_IN_LINE = new RegExp(DRAWS_NOTHING.source, 'gu')
+
+/** Escape the controls in an already blocked preview so they cannot reorder its text. */
+export function markHiddenCharacters(line: string): string {
+  return line.replace(HIDDEN_IN_LINE, (char) => `⟦${codePoint(char)}⟧`)
+}
+
+const BLANK_RUNS = new RegExp(LONG_BLANKS.source, 'gu')
+
+/** Only the Lite command preview can show these explicitly and bind approval to the original. */
+export function visibleCommandWhitespace(command: string): string {
+  // Brackets keep a dangling joiner from looking like part of an emoji next to the marker.
+  return command.replace(/\r(?=\n)/g, '⟦CR⟧').replace(BLANK_RUNS, (run) => {
+    if (/[^ \t]/.test(run)) return run
+    return run.replace(/ +|\t+/g, (part) => `⟦${part.length}×${part[0] === ' ' ? '␠' : '␉'}⟧`)
+  })
+}

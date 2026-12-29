@@ -164,6 +164,8 @@
     "notWhole": {
       "missing": "{{title}} · 智能体没有给出具体内容",
       "hidden": "{{title}} · 其中有看不见的字符",
+      "character": "{{title}} · 含不可见字符 {{point}}，请在 Kettu 中核对",
+      "blanks": "{{title}} · 含连续空白，请在 Kettu 中核对",
       "part": "{{title}} · 这里没有显示全"
     }
   },

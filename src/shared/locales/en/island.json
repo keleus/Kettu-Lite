@@ -168,6 +168,8 @@
     "notWhole": {
       "missing": "{{title}} · the agent did not say what",
       "hidden": "{{title}} · holds characters that do not show",
+      "character": "{{title}} · Hidden character {{point}}. Review in Kettu.",
+      "blanks": "{{title}} · Long whitespace. Review in Kettu.",
       "part": "{{title}} · not all of it shows here"
     }
   },

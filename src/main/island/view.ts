@@ -16,6 +16,11 @@ import { commandOf, filesOf, howShown } from '@shared/asked-text'
 import { botSessionTitle } from '@shared/bots'
 import type { BrowserOriginDecision } from '@shared/browser'
 import type { ComputerAppDecision } from '@shared/computer-use'
+import {
+  hiddenCodePoint,
+  markHiddenCharacters,
+  visibleCommandWhitespace,
+} from '@shared/hidden-text'
 import type { PendingRequest, PendingTool } from '@shared/pending-requests'
 import type { LimitView } from '@shared/plan-limits'
 import type { PlacedEntry } from '@shared/plugin-placed'
@@ -454,7 +459,7 @@ function buildRequest(
         code: boolean,
       ): BuiltRequest => {
         if (revision && text !== null && howShown(text, true) === 'whole') {
-          const preview = text.slice(0, Math.min(room, 4000))
+          const preview = cutText(text, Math.min(room, 4000))
           const built = make('permission', title, [], code, options)
           built.request.lines = wholeLines(preview)
           if (preview.length < text.length) built.request.shortened = true
@@ -474,13 +479,25 @@ function buildRequest(
         for (const [key, answer] of answers) {
           if (allows(permission.options, answer)) answers.delete(key)
         }
+        let reason = islandT(`request.notWhole.${shown}`, { title })
+        if (revision && text !== null && shown === 'hidden') {
+          const point = hiddenCodePoint(text)
+          lines = lines.map(markHiddenCharacters)
+          reason = point
+            ? islandT('request.notWhole.character', { title, point })
+            : islandT('request.notWhole.blanks', { title })
+        }
         return make(
           'permission',
-          islandT(`request.notWhole.${shown}`, { title }),
+          reason,
           lines,
           code,
           options.filter((option) => answers.has(option.id)),
         )
+      }
+      const permitCommand = (title: string, command: string) => {
+        const text = revision ? visibleCommandWhitespace(command) : command
+        return permit(title, text, shortLines(text), true)
       }
       /** A request that does not say what it is about: the title is the agent's own words. */
       const unsaid = (title: string): BuiltRequest => {
@@ -492,12 +509,12 @@ function buildRequest(
       if (mcp) {
         const command = mcpCommand(tool.rawInput)
         if (command === null) return make('permission', mcp, [], false, options)
-        return permit(mcp, command, shortLines(command), true)
+        return permitCommand(mcp, command)
       }
       const title = islandT(`request.tool.${TOOL_KEY[tool.toolKind]}`)
       if (tool.toolKind === 'execute') {
         const command = commandOf(tool.rawInput)
-        return command === null ? unsaid(title) : permit(title, command, shortLines(command), true)
+        return command === null ? unsaid(title) : permitCommand(title, command)
       }
       const files = FILE_KINDS.has(tool.toolKind) ? filesOf(tool) : []
       if (files.length === 0) {
