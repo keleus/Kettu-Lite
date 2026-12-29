@@ -7,7 +7,7 @@ import { kettuSkills } from '../guide/guide'
 import { kettuSkillRoot, writeKettuSkills } from '../guide/skill-files'
 import { startTestHost } from '../testing/harness'
 import { tempFolder } from '../testing/temp'
-import { GATEWAY_TOOL, type ToolListing } from '../tool-gateway'
+import { declared, GATEWAY_TOOL, type ToolListing } from '../tool-gateway'
 
 async function start(directory?: string, allTools = false) {
   const host = await startTestHost({
@@ -91,6 +91,48 @@ it('offers session coordination and progress without appending a behavior prompt
   )
 })
 
+it('keeps enabled Lite tools directly available when a managed MCP server attaches', async () => {
+  const { attach, service, host, id } = await start()
+  const entry = attach()
+  service.routerAccess(id, host.project, null)?.gate(['external'])
+  const tools = await entry.list()
+  const names = tools.map((tool) => tool.name)
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'find_tools',
+      GATEWAY_TOOL,
+      'list_sessions',
+      'read_session_history',
+      'render_ui',
+      'read_kettu_guide',
+      'list_skills',
+      'read_skill',
+    ]),
+  )
+  expect(names).not.toContain('stop_session')
+  expect(names).not.toContain('save_card')
+  expect(entry.server.autoAllow).not.toContain(GATEWAY_TOOL)
+  expect(Buffer.byteLength(JSON.stringify(tools.map(declared)))).toBeLessThanOrEqual(16_800)
+  expect(tools.find((tool) => tool.name === 'render_ui')?.description).toContain('read_kettu_guide')
+  const native = await attach('all', true).list()
+  expect(native.some((tool) => tool.name === 'read_kettu_guide')).toBe(false)
+  expect(native.find((tool) => tool.name === 'render_ui')?.description).toContain('kettu-genui')
+})
+
+it('omits links to disabled skills and unavailable guide tools', async () => {
+  const dir = await tempFolder('lite-guide-')
+  await writeFile(
+    path.join(dir, 'builtins.json'),
+    JSON.stringify({ tools: ['list_sessions', 'render_ui'], skills: ['kettu-genui'] }),
+  )
+  const { attach } = await start(dir)
+  const fallback = await attach().list()
+  expect(JSON.stringify(fallback)).not.toMatch(/read_kettu_guide|kettu-genui/)
+  const native = await attach('core', true).list()
+  expect(JSON.stringify(native)).not.toMatch(/read_kettu_guide|kettu-sessions/)
+  expect(native.find((tool) => tool.name === 'render_ui')?.description).toContain('kettu-genui')
+})
+
 it('excludes removed groups even after enabling all optional tools', async () => {
   const { attach, service, port, id } = await start(undefined, true)
   const { server, list, call } = attach()
@@ -152,7 +194,7 @@ it('uses one external policy for guide, skill files, descriptions and calls', as
     JSON.stringify({
       tools,
       skills: ['kettu-sessions'],
-      descriptions: { get_session: 'External description.' },
+      descriptions: { get_session: 'External description.', list_sessions: 'Custom lookup.' },
     }),
   )
   await writeFile(path.join(dir, 'instructions.md'), 'My instructions.\n')
@@ -166,6 +208,7 @@ it('uses one external policy for guide, skill files, descriptions and calls', as
   expect(listed.find(({ name }) => name === 'get_session')?.description).toBe(
     'External description.',
   )
+  expect(listed.find(({ name }) => name === 'list_sessions')?.description).toBe('Custom lookup.')
   expect(JSON.stringify(await call('read_kettu_guide', { topic: 'sessions' }))).toContain(
     'Custom session guide.',
   )

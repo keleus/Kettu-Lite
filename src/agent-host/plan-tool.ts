@@ -36,7 +36,8 @@ export const PLAN_TOOLS: Tool[] = [
   {
     name: PLAN_TOOL,
     title: 'Set plan',
-    description: 'Replaces the progress plan at the top of the session. Unavailable to subagents.',
+    description:
+      'Track work with several milestones when progress helps the user. Replace the plan as milestones change. Skip quick tasks and duplicate plans. Unavailable to subagents.',
     inputSchema: {
       type: 'object',
       properties: {

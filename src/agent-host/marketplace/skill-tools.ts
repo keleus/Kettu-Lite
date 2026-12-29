@@ -48,7 +48,7 @@ export const SKILL_TOOLS: Tool[] = [
     name: LIST_SKILLS,
     title: 'List skills',
     description:
-      'Lists installed skills available to this session with their names and descriptions. To read one, pass its name to read_skill. A skill may include additional files.',
+      'Find a named skill or a workflow for a specialized task before building one from scratch. Lists available names and descriptions. Use read_skill for a match.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },

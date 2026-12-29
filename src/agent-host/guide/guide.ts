@@ -113,6 +113,25 @@ function isTopicEnabled(topic: GuideTopic, flags: GuideFlags): boolean {
   return !spec || on(spec, flags)
 }
 
+// Point to one entry per workflow. Some clients show skill names without descriptions.
+const GUIDE_ENTRIES = new Map<string, [GuideTopic, string]>([
+  ['list_sessions', ['sessions', 'For history and session links']],
+  ['start_session', ['delegation', 'For handoffs and reports']],
+  ['render_ui', ['genui', 'For spec examples and submissions']],
+])
+
+export function withGuideReferences(tools: Tool[], flags: GuideFlags, native: boolean): Tool[] {
+  if (!native && !tools.some((tool) => tool.name === GUIDE_TOOL)) return tools
+  const ref = native ? skillRef : toolRef
+  return tools.map((tool) => {
+    const entry = GUIDE_ENTRIES.get(tool.name)
+    if (!entry || !isTopicEnabled(entry[0], flags)) return tool
+    const [topic, purpose] = entry
+    const description = `${tool.description} ${purpose}, see ${ref(topic)}.`
+    return { ...tool, description }
+  })
+}
+
 function buildSkill(spec: SkillSpec, flags: GuideFlags): KettuSkill {
   const override = flags.profile?.overrides.get(spec.name)
   const description = override?.description ?? spec.description(flags)
@@ -215,7 +234,8 @@ export function guideTool(flags: GuideFlags): Tool {
   return {
     name: GUIDE_TOOL,
     title: 'Read the Kettu guide',
-    description: 'Optional reference for the available Kettu tools.',
+    description:
+      'Read the matching built-in skill for a Kettu workflow or an unfamiliar tool before guessing how to use it. Skip for straightforward calls.',
     inputSchema: {
       type: 'object',
       properties: {

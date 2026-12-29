@@ -11,6 +11,7 @@ import {
   guideTool,
   guideTopics,
   serviceInstructions,
+  withGuideReferences,
   type GuideFlags,
   type GuideTopic,
 } from '../guide/guide'
@@ -1123,7 +1124,7 @@ export class ArtifactService {
     if (filter?.disabledTools?.length) {
       const disabledTools = new Set(filter.disabledTools)
       const byGroup = new Map<KettuBuiltinGroup, string[]>()
-      for (const tool of this.availableTools(undefined, undefined, false)) {
+      for (const tool of this.availableTools(null)) {
         if (INFRA_TOOLS.has(tool.name) || this.deps.plugins?.has(tool.name)) continue
         const group = TOOL_GROUPS.get(tool.name)
         if (!group || group === 'plugins') continue
@@ -1444,13 +1445,13 @@ export class ArtifactService {
   }
 
   /**
-   * 返回当前主机与会话角色在应用用户禁用配置前的全量可用工具；
-   * `includeGuide` 为 false 时跳过 `guideTool`（避免 `effectiveDisabledGroups` 计算 `guideFlags` 递归）。
+   * Tools available to this host and role before applying the user's switches.
+   * Pass null while computing disabled groups to avoid recursing through the guide flags.
    */
   private availableTools(
+    flags: GuideFlags | null,
     grant?: Grant,
     callerSessionId?: string | null,
-    includeGuide = true,
   ): Tool[] {
     const sessionId = this.listedFor(grant, callerSessionId)
     const folderSessions =
@@ -1503,10 +1504,12 @@ export class ArtifactService {
               ? MEMORY_TOOLS
               : []
     const guide =
-      includeGuide && !(grant?.skills && this.deps.profile)
-        ? [guideTool(this.guideFlagsFor(sessionId))]
+      flags &&
+      !(grant?.skills && this.deps.profile) &&
+      !this.isToolDisabledForSession(GUIDE_TOOL, sessionId)
+        ? [guideTool(flags)]
         : []
-    return this.profileTools([
+    const tools = [
       ...guide,
       ...(skills ? SKILL_TOOLS : []),
       ...serviceTools,
@@ -1527,7 +1530,10 @@ export class ArtifactService {
       ...(this.deps.fileAccess ? FILE_ACCESS_TOOLS : []),
       ...(this.deps.ssh?.listed() ?? []),
       ...(this.deps.plugins?.listed(sessionId) ?? []),
-    ])
+    ]
+    return this.profileTools(
+      grant && flags ? withGuideReferences(tools, flags, grant.skills) : tools,
+    )
   }
 
   /**
@@ -1549,7 +1555,8 @@ export class ArtifactService {
         }
       }
     }
-    return this.availableTools(grant, callerSessionId, hasGuideTopics).filter((tool) => {
+    const available = this.availableTools(hasGuideTopics ? flags : null, grant, callerSessionId)
+    return available.filter((tool) => {
       if (folderSessions !== null) {
         // 共享目录授权下只要目录内任一活跃会话对该工具受保护（或全局未禁用），就保留在清单中，调用阶段再按具体会话把关。
         if (!this.isToolDisabledForSession(tool.name, null)) return true
@@ -1564,7 +1571,7 @@ export class ArtifactService {
 
   /** 返回主机全量可用内置工具摘要（含字节数、开关状态与加载层级标注），供市场详情页管理。 */
   toolSummaries(): McpToolSummary[] {
-    return this.availableTools().map((tool) => {
+    return this.availableTools(this.guideFlags).map((tool) => {
       const locked = INFRA_TOOLS.has(tool.name)
       const isPlugin = this.deps.plugins?.has(tool.name) === true
       const group: McpToolGroup = isPlugin ? 'plugins' : (TOOL_GROUPS.get(tool.name) ?? 'sessions')
