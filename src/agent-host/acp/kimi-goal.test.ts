@@ -432,7 +432,7 @@ describe('Kimi ACP goal parsing and tracker', () => {
         true,
       )
 
-      // 3. Stale read #1 resolves with `goal: null` — must be discarded, never overwriting the new Goal.
+      // 3. Discard the stale null result from read #1 to preserve the new goal.
       read1.resolve({ goal: null, wirePath, turnActive: false })
       await Promise.resolve()
       await Promise.resolve()

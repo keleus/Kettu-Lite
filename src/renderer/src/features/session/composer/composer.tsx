@@ -1536,6 +1536,7 @@ function ComposerInner({
   const botCeiling = ownBot ? botChatCeiling(ownBot, botChat) : 'full'
   const botOutside = isBotOutsideChat(botChat)
   const modeAgentId = pending?.agentId ?? session.agentId
+  const isFull = typeof mode?.value === 'string' && isFullAccessMode(mode.value, session.agentId)
   const botModeOptions =
     isBotMain && ownBot
       ? {
@@ -1581,7 +1582,7 @@ function ComposerInner({
   const ownModeControl = useModeControl(mode, set, {
     ...(botModeOptions ?? {}),
     scopeKey: optionScopeKey,
-    agentId: pending?.agentId ?? session.agentId,
+    agentId: modeAgentId,
   })
   const modeControl = side?.mode ?? ownModeControl
 
@@ -3633,9 +3634,7 @@ function ComposerInner({
           isScratch={isScratch}
           sessionTitleText={session.title}
           agentId={session.agentId}
-          originFullAccess={
-            typeof mode?.value === 'string' && isFullAccessMode(mode.value, session.agentId)
-          }
+          originFullAccess={isFull}
           initialTask={crossHostDraft.task}
           onDelegated={() => {
             // Clear the origin draft only if it was prefilled and has not been modified since.
