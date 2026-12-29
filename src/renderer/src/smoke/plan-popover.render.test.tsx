@@ -2,9 +2,12 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@shared/agent-host'
 import type { AgentId, PlanEntry, PlanItem, SessionStatus, ThreadState } from '@shared/thread'
+import { BoardContent } from '@renderer/features/board/board-pane'
 import { PlanChip } from '@renderer/features/session/plan-chip'
+import { TooltipProvider } from '@renderer/components/ui/tooltip'
 import { applyLanguage } from '@renderer/lib/i18n'
 import { useSessionsStore } from '@renderer/stores/sessions'
+import { useSettingsStore } from '@renderer/stores/settings'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { mountGuard, seedStores, settle } from './fixtures'
 
@@ -402,5 +405,97 @@ describe('Plan popover render smoke', () => {
     const factAfter = body.querySelector('[data-testid="plan-panel-fact"]')
     expect(factAfter?.textContent).toBe('1 个等你确认')
     expect(factAfter?.className).toContain('ks-plan-ask')
+  })
+
+  it('renders the plan card directly above terminals inside the board', async () => {
+    applyLanguage('zh-CN')
+    seedPlanSession({
+      status: 'running',
+      items: [
+        { content: 'Inspect build boundaries', priority: 'high', status: 'completed' },
+        { content: 'Trim icon-set bundles', priority: 'high', status: 'in_progress' },
+        { content: 'Verify bundle size', priority: 'medium', status: 'pending' },
+      ],
+    })
+    // Add a background terminal task so both plan and terminals sections appear in the board.
+    useThreadsStore.setState((s) => {
+      const replica = s.replicas[SESSION_ID]!
+      return {
+        replicas: {
+          ...s.replicas,
+          [SESSION_ID]: {
+            ...replica,
+            state: {
+              ...replica.state!,
+              session: {
+                ...replica.state!.session,
+                background: [
+                  {
+                    id: 'bg-1',
+                    kind: 'shell',
+                    title: 'pnpm test',
+                    command: 'pnpm test',
+                    status: 'running',
+                    startedAt: NOW - 10_000,
+                    endedAt: null,
+                    summary: null,
+                    outputPath: null,
+                    toolCallId: null,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      }
+    })
+
+    const { container } = render(
+      <TooltipProvider delay={0}>
+        <BoardContent sessionId={SESSION_ID} layout="floating" />
+      </TooltipProvider>,
+      guard.rootOptions,
+    )
+    await settle()
+
+    const sections = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-section]'),
+      (el) => el.dataset.section,
+    )
+    const planIndex = sections.indexOf('plan')
+    const terminalsIndex = sections.indexOf('terminals')
+    expect(planIndex).toBeGreaterThanOrEqual(0)
+    expect(terminalsIndex).toBe(planIndex + 1)
+
+    const planSection = container.querySelector<HTMLElement>('[data-section="plan"]')!
+    expect(planSection.querySelector('.kb-sec-title')?.textContent).toBe('任务进度')
+    expect(planSection.querySelector('.kb-plan-header-count')?.textContent).toBe('1/3')
+    const body = planSection.querySelector<HTMLElement>('[data-testid="board-plan-body"]')!
+    expect(body).not.toBeNull()
+    expect(segmentStates(body)).toEqual(['done', 'running', 'pending'])
+
+    // Collapse the plan section and verify rollup stays informative.
+    const toggle = planSection.querySelector<HTMLButtonElement>('.kb-sec-trigger')!
+    act(() => void fireEvent.click(toggle))
+    await settle()
+    expect(planSection.dataset.open).toBe('false')
+    expect(planSection.querySelector('.kb-rollup')?.textContent).toContain('1/3')
+
+    // Switching planPlacement to header hides the board plan card; switching to both restores it.
+    act(() => {
+      useSettingsStore.setState((s) => ({
+        settings: { ...s.settings, thread: { ...s.settings.thread, planPlacement: 'header' } },
+      }))
+    })
+    await settle()
+    expect(container.querySelector('[data-section="plan"]')).toBeNull()
+
+    act(() => {
+      useSettingsStore.setState((s) => ({
+        settings: { ...s.settings, thread: { ...s.settings.thread, planPlacement: 'both' } },
+      }))
+    })
+    await settle()
+    expect(container.querySelector('[data-section="plan"]')).not.toBeNull()
   })
 })

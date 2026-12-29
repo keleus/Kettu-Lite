@@ -7,6 +7,7 @@ import {
   AUTO_EXPAND_DEPTHS,
   AUTO_EXPAND_TOOLS,
   DEFAULT_SETTINGS,
+  PLAN_PLACEMENTS,
   RUNNING_SENDS,
   THOUGHT_EXPAND_MODES,
 } from '@shared/settings'
@@ -359,6 +360,26 @@ export function NewSessionBoard() {
       ]}
       onChange={(v) => setNewSessionBoardMode(v)}
     />
+  )
+}
+
+export function PlanPlacementChoice({ label }: { label: string }) {
+  const { t } = useTranslation('settings')
+  const value = useSettings().thread.planPlacement ?? DEFAULT_SETTINGS.thread.planPlacement
+  const [apply, error] = useApply()
+  return (
+    <>
+      <ControlError error={error} />
+      <Segmented
+        label={label}
+        value={value}
+        options={PLAN_PLACEMENTS.map((mode) => ({
+          value: mode,
+          label: t(`conversation.planPlacement.${mode}`),
+        }))}
+        onChange={(v) => apply({ thread: { planPlacement: v } })}
+      />
+    </>
   )
 }
 

@@ -20,6 +20,7 @@ import {
   BoardPlacement,
   GuidedQuestions,
   NewSessionBoard,
+  PlanPlacementChoice,
   ReplyCardsChoice,
   RestoreAttachmentsOnCancel,
   RestorePromptOnCancel,
@@ -78,6 +79,12 @@ export function useConversationSection(): SectionDef {
         setting: 'conversation.new-session-board',
         group: board,
         render: () => <NewSessionBoard />,
+      },
+      {
+        id: 'plan-placement',
+        setting: 'conversation.plan-placement',
+        group: board,
+        render: () => <PlanPlacementChoice label={t('conversation.planPlacement.name')} />,
       },
       {
         id: 'guided-questions',

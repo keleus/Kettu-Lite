@@ -3,9 +3,11 @@ import { ArrowLeft01Icon, ArrowRight01Icon, BubbleChatIcon } from '@hugeicons/co
 import { useTranslation } from 'react-i18next'
 import type { SessionSummary } from '@shared/agent-host'
 import { resolveBotSessionTargetId } from '@shared/bot-nav'
+import { DEFAULT_SETTINGS } from '@shared/settings'
 import { countSwarmActivity } from '@shared/swarm'
 import type { SessionView } from '@shared/thread'
 import { useBotWorkReadOnly } from '@renderer/stores/bots'
+import { useSettingsStore } from '@renderer/stores/settings'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { GlideHighlight } from '@renderer/components/glide-highlight'
 import { useGlideRows } from '@renderer/components/glide-rows'
@@ -254,7 +256,13 @@ export const SessionHeader = memo(function SessionHeader({
   const branchState = useBranchNavigatorState(summary, session, archived, !botWork)
   const workspaceModel = useSessionWorkspaceModel(summary, session)
   const pr = useGitStore((s) => s.currentPr?.[folder] ?? null)
-  const planEligible = Boolean(session && !archived && summary.origin !== 'subagent' && !botWork)
+  const planPlacement = useSettingsStore(
+    (s) => s.settings.thread.planPlacement ?? DEFAULT_SETTINGS.thread.planPlacement,
+  )
+  const showPlanInHeader = planPlacement === 'header' || planPlacement === 'both'
+  const planEligible = Boolean(
+    showPlanInHeader && session && !archived && summary.origin !== 'subagent' && !botWork,
+  )
   const planState = useSessionPlanState(summary.id, session?.status, planEligible)
   const viewersState = useSessionViewers(summary.id, summary.projectPath)
   const swarm = useSwarmContext(summary.id)

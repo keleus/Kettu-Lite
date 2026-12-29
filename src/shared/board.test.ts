@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { computeProjectCardRowLayout } from './board'
+import { BOARD_SECTION_IDS, computeProjectCardRowLayout, normalizeBoardSectionOrder } from './board'
+
+describe('normalizeBoardSectionOrder', () => {
+  it('places plan immediately above terminals by default', () => {
+    expect(BOARD_SECTION_IDS).toEqual(['git', 'agents', 'plan', 'terminals', 'status', 'artifacts'])
+    expect(normalizeBoardSectionOrder(null)).toEqual(BOARD_SECTION_IDS)
+  })
+
+  it('inserts plan directly before terminals when upgrading a persisted order', () => {
+    expect(
+      normalizeBoardSectionOrder(['git', 'agents', 'terminals', 'status', 'artifacts']),
+    ).toEqual(['git', 'agents', 'plan', 'terminals', 'status', 'artifacts'])
+    expect(
+      normalizeBoardSectionOrder(['terminals', 'git', 'agents', 'status', 'artifacts']),
+    ).toEqual(['plan', 'terminals', 'git', 'agents', 'status', 'artifacts'])
+  })
+
+  it('preserves a user-reordered plan position', () => {
+    expect(
+      normalizeBoardSectionOrder(['git', 'terminals', 'status', 'plan', 'agents', 'artifacts']),
+    ).toEqual(['git', 'terminals', 'status', 'plan', 'agents', 'artifacts'])
+  })
+})
 
 describe('computeProjectCardRowLayout (#5199)', () => {
   it('keeps long branch tags inline without premature 140px truncation when row width fits', () => {

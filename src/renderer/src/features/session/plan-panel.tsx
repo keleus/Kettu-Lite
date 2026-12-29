@@ -170,6 +170,8 @@ export interface PlanPanelProps {
   open: boolean
   /** Drops the panel's own outer framing when rendered inside another popover (e.g. `+N`). */
   flat?: boolean
+  /** Adapts header and scrolling when embedded inside a Board section. */
+  embedded?: boolean
   onOpenSubagent: (child: SessionSummary) => void
 }
 
@@ -189,6 +191,7 @@ export function PlanPanel({
   now,
   open,
   flat = false,
+  embedded = false,
   onOpenSubagent,
 }: PlanPanelProps) {
   const { t } = useTranslation('session')
@@ -311,14 +314,14 @@ export function PlanPanel({
 
   // Bring the first unfinished step into view when the panel opens on a long list.
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open || embedded) return
     const scroller = scrollRef.current
     if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return
     const target = scroller.querySelector<HTMLElement>(
       ".ks-plan-row:not([data-k='done']):not([data-k='fold'])",
     )
     if (target) scroller.scrollTop = Math.max(0, target.offsetTop - 60)
-  }, [open])
+  }, [open, embedded])
 
   const renderSubsession = (view: SubsessionView) => {
     const statusText = t(`planChip.subagentStatus.${view.tone}`)
@@ -459,27 +462,39 @@ export function PlanPanel({
 
   return (
     <div
-      className={cn('ks-plan-panel', flat && 'ks-plan-panel--flat')}
-      data-testid="plan-popover-body"
+      className={cn(
+        'ks-plan-panel',
+        flat && 'ks-plan-panel--flat',
+        embedded && 'ks-plan-panel--embedded',
+      )}
+      data-testid={embedded ? 'board-plan-body' : 'plan-popover-body'}
       data-tone={effectiveTone}
     >
       <div className="ks-plan-head">
-        <div className="ks-plan-head__row">
-          <span className="ks-plan-title">{t('planChip.title')}</span>
-          <span className="ks-plan-count">{t('planChip.count', { step: doneCount, total })}</span>
-          {factText !== '' && (
-            <span
-              className={cn(
-                'ks-plan-fact',
-                factTone === 'ask' && 'ks-plan-ask',
-                factTone === 'err' && 'ks-plan-err',
-              )}
-              data-testid="plan-panel-fact"
-            >
-              {factText}
-            </span>
-          )}
-        </div>
+        {(!embedded || factText !== '') && (
+          <div className="ks-plan-head__row">
+            {!embedded && (
+              <>
+                <span className="ks-plan-title">{t('planChip.title')}</span>
+                <span className="ks-plan-count">
+                  {t('planChip.count', { step: doneCount, total })}
+                </span>
+              </>
+            )}
+            {factText !== '' && (
+              <span
+                className={cn(
+                  'ks-plan-fact',
+                  factTone === 'ask' && 'ks-plan-ask',
+                  factTone === 'err' && 'ks-plan-err',
+                )}
+                data-testid={embedded ? 'board-plan-fact' : 'plan-panel-fact'}
+              >
+                {factText}
+              </span>
+            )}
+          </div>
+        )}
         <div
           className="ks-plan-bar"
           role="meter"

@@ -4231,6 +4231,49 @@ describe('auto-hide floating board setting', () => {
   })
 })
 
+describe('plan placement setting', () => {
+  it('defaults to board, loads stored modes, and falls back to board on invalid values', async () => {
+    expect((await SettingsStore.load(dir)).get().thread.planPlacement).toBe('board')
+    for (const mode of ['board', 'header', 'both'] as const) {
+      await save({ version: 1, thread: { planPlacement: mode } })
+      expect((await SettingsStore.load(dir)).get().thread.planPlacement).toBe(mode)
+    }
+    for (const bad of ['top', 1, null, {}]) {
+      await save({ version: 1, thread: { planPlacement: bad } })
+      expect((await SettingsStore.load(dir)).get().thread.planPlacement).toBe('board')
+    }
+  })
+
+  it('validates, merges, persists, stays client-side, and exposes its settings catalog entry', async () => {
+    const patch = validateSettingsPatch({ thread: { planPlacement: 'both' } })
+    expect(patch).toEqual({ thread: { planPlacement: 'both' } })
+    const next = mergeSettings(DEFAULT_SETTINGS, patch)
+    expect(next.thread.planPlacement).toBe('both')
+    expect(splitSettingsPatch(patch)).toEqual({ host: null, client: patch })
+    expect(withHostSettings(next, hostSettingsPart(DEFAULT_SETTINGS)).thread.planPlacement).toBe(
+      'both',
+    )
+
+    const entry = CATALOG['conversation.plan-placement']
+    expect(entry.section).toBe('conversation')
+    expect(entry.part).toBe('desktop')
+    expect(entry.kind).toBe('choice')
+    expect(entry.get?.(DEFAULT_SETTINGS, null)).toBe('board')
+    expect(entry.patch?.('header', DEFAULT_SETTINGS, null)).toEqual({
+      thread: { planPlacement: 'header' },
+    })
+
+    const store = await SettingsStore.load(dir)
+    store.update(patch)
+    await store.flush()
+    expect((await SettingsStore.load(dir)).get().thread.planPlacement).toBe('both')
+
+    for (const bad of ['top', 0, null, []]) {
+      expect(() => validateSettingsPatch({ thread: { planPlacement: bad } })).toThrow()
+    }
+  })
+})
+
 describe('restore prompt on cancel settings', () => {
   it('defaults both toggles to false, loads stored booleans, and falls back to false on invalid values', async () => {
     const initial = (await SettingsStore.load(dir)).get().thread

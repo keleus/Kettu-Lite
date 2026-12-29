@@ -374,6 +374,14 @@
       "wide": "Wide screens",
       "last": "Last used"
     },
+    "planPlacement": {
+      "name": "Plan progress placement",
+      "description": "Show task progress in the board, the top bar, or both.",
+      "keywords": "plan progress chip board top bar header placement show hide both",
+      "board": "Board only",
+      "header": "Top bar only",
+      "both": "Both"
+    },
     "guidedQuestions": {
       "name": "Auto-advance and review questions",
       "description": "Advance automatically on single-choice answers, with a final review before submitting.",

@@ -373,6 +373,14 @@
       "wide": "宽屏默认打开",
       "last": "记忆上次状态"
     },
+    "planPlacement": {
+      "name": "任务进度显示位置",
+      "description": "选择任务进度卡片显示在看板、顶部栏，或两处同时显示。",
+      "keywords": "任务进度 计划 胶囊 看板 顶栏 顶部栏 位置 显示 plan progress chip board header both",
+      "board": "仅看板",
+      "header": "仅顶栏",
+      "both": "同时显示"
+    },
     "guidedQuestions": {
       "name": "单选自动推进并汇总确认",
       "description": "单选后自动跳下一题，答完先汇总确认再提交。",

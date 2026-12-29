@@ -209,6 +209,10 @@ export type NewSessionList = (typeof NEW_SESSION_LISTS)[number]
 export const RUNNING_SENDS = ['queue', 'steer', 'quickReply'] as const
 export type RunningSend = (typeof RUNNING_SENDS)[number]
 
+/** Where session plan progress is shown: only in the board, only in the top bar, or both. */
+export const PLAN_PLACEMENTS = ['board', 'header', 'both'] as const
+export type PlanPlacement = (typeof PLAN_PLACEMENTS)[number]
+
 /** Which tool calls and runs open by default in a session's thread. */
 export const AUTO_EXPAND_TOOLS = ['none', 'failed', 'all'] as const
 export type AutoExpandTools = (typeof AUTO_EXPAND_TOOLS)[number]
@@ -406,6 +410,7 @@ export interface SettingsFile {
     promptCacheDropNotice: boolean // warn after a turn when measured prompt cache hits drop sharply
     guidedQuestions: boolean // single-select advances questions and multi-question cards open a review step
     autoHideFloatingBoard: boolean // temporarily collapse the floating board rail while the right side panel is open
+    planPlacement: PlanPlacement // where task progress appears: board only, top bar only, or both
     restorePromptOnCancel: boolean // restore the last sent prompt into the composer when stopping a turn
     restoreAttachmentsOnCancel: boolean // also restore the last sent attachments when restoring on cancel
     autoExpandSteps: boolean // open step lists independently of the cards inside them
@@ -1506,6 +1511,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     promptCacheDropNotice: false,
     guidedQuestions: false,
     autoHideFloatingBoard: true,
+    planPlacement: 'board',
     restorePromptOnCancel: false,
     restoreAttachmentsOnCancel: false,
     autoExpandSteps: false,

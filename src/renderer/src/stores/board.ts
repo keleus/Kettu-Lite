@@ -66,7 +66,7 @@ export function isBoardClickSuppressed(): boolean {
 interface BoardStore {
   /** By session id: the live items the board's button has counted as seen. */
   seen: Record<string, readonly string[]>
-  /** User-ordered sequence of the four flat board sections. */
+  /** User-ordered sequence of the flat board sections. */
   sectionOrder: BoardSectionId[]
   /** Whether each section is expanded (persisted across sessions). */
   sectionOpen: Record<BoardSectionId, boolean>
@@ -81,7 +81,7 @@ interface BoardStore {
 }
 
 function defaultOpen(): Record<BoardSectionId, boolean> {
-  return { git: true, agents: true, terminals: true, status: true, artifacts: true }
+  return { git: true, agents: true, plan: true, terminals: true, status: true, artifacts: true }
 }
 
 function readSectionOrder(): BoardSectionId[] {

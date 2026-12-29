@@ -27,10 +27,12 @@ import {
 } from '@shared/board'
 import { changedFileCount } from '@shared/git'
 import { isScheduledTask } from '@shared/scheduled-tasks'
+import { DEFAULT_SETTINGS } from '@shared/settings'
 import { arrange } from '@shared/theme-components/layout'
 import type { BackgroundTaskView, ThreadEntry, ToolEntry } from '@shared/thread'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { toast } from '@renderer/components/ui/toast'
+import { useSessionPlanState } from '@renderer/features/session/session-header-hooks'
 import { subagentRunning, useSubagentDigests } from '@renderer/features/session/subagent/progress'
 import { PaneBody, PaneEmpty, PaneIcon } from '@renderer/features/shell/panel-button'
 import { createShellResizeDeferrer } from '@renderer/features/shell/shell-resize'
@@ -73,8 +75,10 @@ import {
   useGitStore,
   watchReference,
 } from '@renderer/stores/git'
-import { useProjectsStore } from '@renderer/stores/projects'
-import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
+import { useBotWorkReadOnly } from '@renderer/stores/bots'
+import { isSessionInArchivedProject, useProjectsStore } from '@renderer/stores/projects'
+import { hostOfSession, sessionArchived, useSessionsStore } from '@renderer/stores/sessions'
+import { useSettingsStore } from '@renderer/stores/settings'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { newSessionPanelPath } from '@renderer/stores/view'
 import { openGitPane } from '@renderer/features/git/pane/open-pane'
@@ -102,6 +106,7 @@ import { EndedAgent, EndedCommandRow, EndedTask } from './earlier'
 import { computeOverlaySectionMaxHeights } from './floating-board-glide'
 import { BoardGitAllCleanRow, BoardGitMultiRepoList, BoardGitSectionContent } from './git-section'
 import { AgentLive, TaskLive } from './live-rows'
+import { BoardPlanSectionContent } from './plan-section'
 import { ProjectCard } from './project-card'
 import { drawnCardHeights } from './drawn-card'
 import { BoardSection } from './section-shell'
@@ -235,8 +240,29 @@ export function BoardContent({
   overlay?: boolean
 }) {
   const { t } = useTranslation('board')
+  const { t: tSession } = useTranslation('session')
   const summary = useSessionsStore((s) => s.byId[sessionId])
   // 按需细粒度订阅看板所需切片，避免流式文本 delta 触发整块 BoardContent 每帧重渲染。
+  const sessionStatus = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.status)
+  const sessionIsArchived = useSessionsStore((s) => sessionArchived(s.byId, sessionId))
+  const projectIsArchived = useProjectsStore((s) =>
+    summary ? isSessionInArchivedProject(summary, s.projects) : false,
+  )
+  const botWork = useBotWorkReadOnly(summary)
+  const planPlacement = useSettingsStore(
+    (s) => s.settings.thread.planPlacement ?? DEFAULT_SETTINGS.thread.planPlacement,
+  )
+  const showPlanInBoard = planPlacement === 'board' || planPlacement === 'both'
+  const planEligible = Boolean(
+    showPlanInBoard &&
+    summary &&
+    sessionStatus &&
+    !sessionIsArchived &&
+    !projectIsArchived &&
+    summary.origin !== 'subagent' &&
+    !botWork,
+  )
+  const planState = useSessionPlanState(sessionId, sessionStatus, planEligible)
   const tasks = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.background ?? NO_TASKS)
   const liveThreadRefs = useThreadsStore(
     useShallow((s) => {
@@ -544,6 +570,7 @@ export function BoardContent({
   const hasSectionContent: Record<BoardSectionId, boolean> = {
     git: boardGit.mode !== 'none',
     agents: subagents.length > 0,
+    plan: planState !== null,
     terminals: orderedTasks.length > 0 || plainCommandRuns.length > 0,
     status: statusPartition.all.length > 0 || plugged.lines.length > 0,
     artifacts: artifacts.length > 0,
@@ -882,6 +909,53 @@ export function BoardContent({
       )
     }
 
+    if (id === 'plan' && planState) {
+      const countText = tSession('planChip.count', {
+        step: planState.done,
+        total: planState.total,
+      })
+      const rollupParts: ReactNode[] = [countText]
+      if (planState.tone === 'waiting') {
+        rollupParts.push(
+          <span key="wait" className="kb-rollup--warn">
+            {tSession('planChip.waiting')}
+          </span>,
+        )
+      } else if (planState.tone === 'ended') {
+        rollupParts.push(tSession('planChip.stopped'))
+      }
+      const planDot =
+        planState.tone === 'waiting'
+          ? 'live'
+          : planState.tone === 'running' || planState.done === planState.total
+            ? 'green'
+            : null
+      return (
+        <BoardSection
+          key={id}
+          id={id}
+          index={index}
+          title={t('sections.plan')}
+          open={open}
+          onToggleOpen={() => toggleBoardSection(id)}
+          rollup={joinRollup(rollupParts)}
+          rollupDot={planDot}
+          headerAction={
+            <span className="kb-plan-header-count" aria-hidden={!open}>
+              {countText}
+            </span>
+          }
+          sectionRef={setSectionRef}
+          overlayMaxHeight={overlayMaxHeight}
+          bodyContentRef={setBodyContentRef}
+          sortableDisabled={visibleSections.length <= 1}
+          place={place}
+        >
+          <BoardPlanSectionContent sessionId={sessionId} state={planState} open={open} />
+        </BoardSection>
+      )
+    }
+
     if (id === 'terminals') {
       const hasBackground = orderedTasks.length > 0
       const failedEnded = hasBackground
@@ -1132,7 +1206,7 @@ export function BoardContent({
     .map(
       (id) =>
         `${id}:${sectionOpen[id] ? 1 : 0}:${historyMap?.[id] === true ? 1 : 0}:${
-          id !== 'git' && peekOpen[id] === true ? 1 : 0
+          id !== 'git' && id !== 'plan' && peekOpen[id] === true ? 1 : 0
         }`,
     )
     .concat(cardsDrawn ? 'drawn' : 'own')

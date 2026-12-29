@@ -88,6 +88,7 @@ export function PlanChipPopoverContent({
   state,
   open,
   flat = false,
+  embedded = false,
   onClose,
 }: {
   sessionId: string
@@ -95,7 +96,9 @@ export function PlanChipPopoverContent({
   open: boolean
   /** Drops the panel's own outer framing when another popover already frames it. */
   flat?: boolean
-  onClose: () => void
+  /** Adapts header and scrolling when embedded inside a Board section. */
+  embedded?: boolean
+  onClose?: () => void
 }) {
   const threadState = useThreadsStore((s) => s.replicas[sessionId]?.state ?? null)
   const parentAgentId = useSessionsStore((s) => s.byId[sessionId]?.agentId ?? null)
@@ -188,8 +191,9 @@ export function PlanChipPopoverContent({
       stoppedAt={stoppedAt}
       open={open}
       flat={flat}
+      embedded={embedded}
       onOpenSubagent={(child) => {
-        onClose()
+        onClose?.()
         openSession(child.id, child.projectPath)
       }}
     />
@@ -353,6 +357,7 @@ export function PlanPopoverBody({
   stoppedAt,
   open,
   flat = false,
+  embedded = false,
   onOpenSubagent,
 }: {
   items: readonly PlanItem[]
@@ -365,6 +370,8 @@ export function PlanPopoverBody({
   open: boolean
   /** Drops the panel's own outer framing when another popover already frames it. */
   flat?: boolean
+  /** Adapts header and scrolling when embedded inside a Board section. */
+  embedded?: boolean
   onOpenSubagent: (child: SessionSummary) => void
 }) {
   const flatLinked = useMemo(() => {
@@ -427,6 +434,7 @@ export function PlanPopoverBody({
       now={now}
       open={open}
       flat={flat}
+      embedded={embedded}
       onOpenSubagent={onOpenSubagent}
     />
   )
