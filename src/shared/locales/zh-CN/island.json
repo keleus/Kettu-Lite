@@ -161,6 +161,7 @@
       "allowAlways": "始终允许"
     },
     "agentSays": "智能体的说明：{{words}}",
+    "marked": "{{title}} · 已标出不可见字符 {{point}}",
     "notWhole": {
       "missing": "{{title}} · 智能体没有给出具体内容",
       "hidden": "{{title}} · 其中有看不见的字符",

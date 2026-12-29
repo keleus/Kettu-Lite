@@ -39,6 +39,23 @@ export function markHiddenCharacters(line: string): string {
   return line.replace(HIDDEN_IN_LINE, (char) => `⟦${codePoint(char)}⟧`)
 }
 
+// Preserve joiners inside emoji. All other zero-width and direction marks become literal text.
+const PREVIEW_MARKS = new RegExp(
+  `(${IN_EMOJI.source})|[\\p{Bidi_Control}\\u200b-\\u200d\\u2060\\ufeff]`,
+  'gu',
+)
+
+export function markInvisibleText(value: string): { text: string; point?: string } {
+  let point: string | undefined
+  const text = value.replace(PREVIEW_MARKS, (char, emoji: string | undefined) => {
+    if (emoji) return char
+    const label = codePoint(char)
+    point ??= label
+    return `⟦${label}⟧`
+  })
+  return point ? { text, point } : { text }
+}
+
 const BLANK_RUNS = new RegExp(LONG_BLANKS.source, 'gu')
 
 /** Only the Lite command preview can show these explicitly and bind approval to the original. */

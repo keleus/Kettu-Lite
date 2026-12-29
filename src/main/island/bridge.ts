@@ -77,6 +77,7 @@ export const COALESCE_MS = 50
 const MAX_CRASHES = 3
 const CRASH_WINDOW_MS = 60_000
 const RESTART_DELAY_MS = 1_000
+const POP_RECEIPT_MS = 1_000
 /** How long the helper gets to answer the hello, and to leave after `quit`. */
 const READY_WAIT_MS = 10_000
 const QUIT_WAIT_MS = 1_000
@@ -258,6 +259,8 @@ export class IslandBridge {
   /** Whether the helper running now draws whole texts, as it said in its `ready`. */
   private wholeText = false
   private lite = false
+  private supportsPopReceipt = false
+  private readonly pendingPops = new Map<string, (shown: boolean) => void>()
   private readonly intents = new Map<string, string | null>()
   private summarizing = 0
   /** Whether the helper panel is currently expanded; collapsed mode skips expanded-only diffs. */
@@ -313,18 +316,11 @@ export class IslandBridge {
     return this.deps.now?.() ?? Date.now()
   }
 
-  /**
-   * The island runs, so the notifications of the kinds it shows stay quiet: they come back only
-   * once it is turned off or stopped after repeated crashes.
-   */
   showing(): boolean {
     return this.phase === 'running'
   }
 
-  /**
-   * Whether it shows this in place of a notification while it runs: all but a workflow task's,
-   * and a reminder, whose notification can put it off.
-   */
+  /** Eligibility only. The caller uses the delivery result to decide whether to notify. */
   shows(message: HostAttention): boolean {
     return (
       !(this.lite && (message.kind === 'plan-limit' || message.kind === 'routine-paused')) &&
@@ -466,9 +462,10 @@ export class IslandBridge {
   }
 
   /** What another host says needs the user, popped as this computer's would be. */
-  remoteAttention(hostId: string, attention: unknown): void {
-    if (!this.hosts.get(hostId)?.host || typeof attention !== 'object' || attention === null) return
-    this.attention(attention as HostAttention, hostId)
+  async remoteAttention(hostId: string, attention: unknown): Promise<boolean> {
+    if (!this.hosts.get(hostId)?.host || typeof attention !== 'object' || attention === null)
+      return false
+    return this.attention(attention as HostAttention, hostId)
   }
 
   /** This computer's agent host stopped; it is read again once `localHostReady` says it is back. */
@@ -476,17 +473,12 @@ export class IslandBridge {
     this.local?.close()
   }
 
-  /**
-   * What the host told main needs the user: the island pops it out unless a window in front shows
-   * that session already, so a session that ends behind another one in Kettu still says so.
-   */
-  attention(message: HostAttention, hostKey = LOCAL): void {
-    if (this.phase !== 'running' || !attentionTarget(message)) return
-    if (!this.deps.allowed(message.kind)) return
-    if (message.kind !== 'plan-limit' && 'taskId' in message) return
-    if (attentionReminder(message)) return
+  /** Only suppress the normal notification when the session is in front or the island handles it. */
+  async attention(message: HostAttention, hostKey = LOCAL): Promise<boolean> {
+    if (!attentionTarget(message) || !this.shows(message) || 'taskId' in message) return false
+    if (!this.deps.allowed(message.kind)) return false
     const front = 'front' in message ? message.front : undefined
-    if (this.deps.windowFocused() && front?.any) return
+    if (this.deps.windowFocused() && front?.any) return true
     // Flush deferred collapsed diffs or queued 50ms batches before emitting a pop so the helper's
     // grown banner and request auto-expand see the exact latest row metadata and pending requests.
     if (this.dirtyWhileCollapsed || this.flushTimer !== null) {
@@ -494,7 +486,6 @@ export class IslandBridge {
     }
     const { title, body } = attentionText(message)
     if (message.kind === 'plan-limit') {
-      if (this.lite) return
       const { sessionId } = message
       const row = sessionId ? this.rowKeyOf(hostKey, sessionId) : null
       const action: PopAction | null = row
@@ -510,7 +501,7 @@ export class IslandBridge {
             )
           : null
       const popTitle = this.limitPopTitle(message, hostKey, title, percent)
-      this.send({
+      return this.send({
         type: 'pop',
         row,
         kind: LIMIT_POP[message.level],
@@ -520,10 +511,9 @@ export class IslandBridge {
         percent,
         action: action ? this.popAction(action) : null,
       })
-      return
     }
     const row = message.kind === 'routine-paused' ? null : this.rowKeyOf(hostKey, message.sessionId)
-    if (this.lite && !row) return
+    if (this.lite && !row) return false
     const fallbackAction =
       row === null && message.kind !== 'routine-paused'
         ? this.popAction({
@@ -532,7 +522,7 @@ export class IslandBridge {
           })
         : null
     const background = attentionBackgroundTasks(message)
-    this.send({
+    const pop: Extract<MainToIsland, { type: 'pop' }> = {
       type: 'pop',
       row,
       kind: message.kind,
@@ -540,6 +530,18 @@ export class IslandBridge {
       body: background > 0 ? t('notifications.stillRunning', { count: background, body }) : body,
       ...(background > 0 ? { label: islandT('pop.replied') } : {}),
       ...(fallbackAction ? { action: fallbackAction } : {}),
+    }
+    if (!this.supportsPopReceipt) return this.send(pop)
+    const receipt = String(++this.popSeq)
+    return new Promise<boolean>((resolve) => {
+      const finish = (shown: boolean) => {
+        clearTimeout(timer)
+        this.pendingPops.delete(receipt)
+        resolve(shown)
+      }
+      const timer = setTimeout(() => finish(false), POP_RECEIPT_MS)
+      this.pendingPops.set(receipt, finish)
+      if (!this.send({ ...pop, receipt })) finish(false)
     })
   }
 
@@ -554,7 +556,7 @@ export class IslandBridge {
    */
   updatePopped(ready: boolean, words: { title: string; body: string }): boolean {
     if (this.lite || this.phase !== 'running' || !this.deps.allowed('update')) return false
-    this.send({
+    return this.send({
       type: 'pop',
       row: null,
       kind: ready ? 'update' : 'update-manual',
@@ -562,7 +564,6 @@ export class IslandBridge {
       mark: null,
       action: this.popAction({ kind: 'notice', action: ready ? 'restart' : 'updates' }),
     })
-    return true
   }
 
   /** Kettu quits: the helper is told to leave and ended if it stays, and the snapshot goes offline. */
@@ -876,6 +877,7 @@ export class IslandBridge {
       }
       this.deps.log.info(`The island ${message.version} is ready`)
       this.lite = message.features?.includes('liteApprovals') ?? false
+      this.supportsPopReceipt = message.features?.includes('popReceipt') ?? false
       this.wholeText = message.features?.includes(WHOLE_TEXT_FEATURE) ?? false
       this.supportsDisplay = message.features?.includes(DISPLAY_FEATURE) ?? false
       this.setPhase('running')
@@ -915,6 +917,9 @@ export class IslandBridge {
     switch (message.type) {
       case 'ready':
         this.deps.log.warn('The island said it was ready twice')
+        return
+      case 'popResult':
+        this.pendingPops.get(message.receipt)?.(message.shown)
         return
       case 'resync':
         this.sendView()
@@ -1187,6 +1192,8 @@ export class IslandBridge {
     this.sent = EMPTY_BUILT
     this.wholeText = false
     this.lite = false
+    this.supportsPopReceipt = false
+    for (const finish of this.pendingPops.values()) finish(false)
     this.intents.clear()
     this.supportsDisplay = false
     this.expanded = false
@@ -1418,23 +1425,25 @@ export class IslandBridge {
     this.send({ type: 'view', seq: ++this.seq, ...built.view })
   }
 
-  private send(message: MainToIsland): void {
+  private send(message: MainToIsland): boolean {
     const helper = this.helper
-    if (!helper) return
+    if (!helper) return false
     const line = islandLine(message)
     if (line === null) {
       this.deps.log.error(`A ${message.type} message for the island was too long to send`)
-      return
+      return false
     }
     if (helper.unread() > MAX_UNREAD_BYTES) {
       this.deps.log.warn('The island stopped reading its input; it starts again')
       helper.kill()
-      return
+      return false
     }
     try {
       helper.write(line)
+      return true
     } catch (error) {
       this.deps.log.warn(`Could not write to the island: ${errorText(error)}`)
+      return false
     }
   }
 }

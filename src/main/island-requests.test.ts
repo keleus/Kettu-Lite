@@ -92,7 +92,12 @@ function card(tool: Partial<PendingTool>) {
 }
 
 /** A bridge with a helper that said `features` when it was ready, and one request that waits. */
-async function running(tool: Partial<PendingTool>, features?: unknown) {
+async function running(
+  tool: Partial<PendingTool>,
+  features?: unknown,
+  local = false,
+  intent: Promise<string | null> = Promise.resolve('Build the desktop app.'),
+) {
   vi.useFakeTimers()
   let listen: (chunk: Uint8Array) => void = () => {}
   const sent: MainToIsland[] = []
@@ -119,6 +124,15 @@ async function running(tool: Partial<PendingTool>, features?: unknown) {
     permissionResult: null,
   }
   const responded = vi.fn()
+  const summarize = vi.fn(() => intent)
+  const request = async (method: string, params: unknown) => {
+    if (method === 'sessions.approvalIntent') return summarize()
+    if (method === 'sessions.list') return [session]
+    if (method === 'bots.list') return { bots: [] }
+    if (method === 'sessions.requests') return { entries: [entry], askedAt: { e1: NOW } }
+    if (method === 'permissions.respond') responded(params)
+    return []
+  }
   const bridge = new IslandBridge({
     enabled: () => true,
     allowed: () => true,
@@ -128,15 +142,12 @@ async function running(tool: Partial<PendingTool>, features?: unknown) {
     locale: () => 'en',
     strings: () => ({}),
     spawn: async () => helper,
-    connectLocal: () => ({ request: async () => [] as never, close: () => {} }),
-    callRemote: async (_hostId, method, params) => {
-      if (method === 'sessions.list') return [session]
-      if (method === 'bots.list') return { bots: [] }
-      if (method === 'sessions.requests') return { entries: [entry], askedAt: { e1: NOW } }
-      if (method === 'permissions.respond') responded(params)
-      return []
-    },
-    openRemotes: () => ['mac'],
+    connectLocal: () => ({
+      request: async (method, params) => (local ? await request(method, params) : []) as never,
+      close: () => {},
+    }),
+    callRemote: async (_hostId, method, params) => request(method, params),
+    openRemotes: () => (local ? [] : ['mac']),
     open: () => {},
     updateStatus: () => null,
     noticeAction: () => {},
@@ -150,8 +161,14 @@ async function running(tool: Partial<PendingTool>, features?: unknown) {
   emit({ type: 'ready', protocol: ISLAND_PROTOCOL, version: '1.0.0', features })
   emit({ type: 'expanded' })
   await vi.advanceTimersByTimeAsync(COALESCE_MS * 4)
-  const key = 'mac/s1#e1'
+  const key = sent.flatMap((m) => (m.type === 'view' || m.type === 'change' ? m.requests : []))[0]!
+    .key
   return {
+    bridge,
+    emit,
+    sent,
+    helper,
+    summarize,
     responded,
     quit: () => bridge.quit(),
     /** The request as the helper was last sent it. */
@@ -171,6 +188,86 @@ async function running(tool: Partial<PendingTool>, features?: unknown) {
 const ALL = ['deny', 'allow_once', 'allow_always']
 const run = (rawInput: string) => card({ rawInput })
 
+describe('Lite notification delivery', () => {
+  const notice = { kind: 'permission' as const, sessionId: 's1', title: 'Allow?', body: 'Run ls' }
+
+  it('falls back if the receiving host or session is missing', async () => {
+    const island = await running({ rawInput: 'ls' }, ['liteApprovals', 'popReceipt'])
+    expect(await island.bridge.attention(notice)).toBe(false)
+    expect(await island.bridge.remoteAttention('unknown', notice)).toBe(false)
+    expect(await island.bridge.remoteAttention('mac', { ...notice, sessionId: 'missing' })).toBe(
+      false,
+    )
+    expect(island.sent.some((m) => m.type === 'pop')).toBe(false)
+    island.quit()
+  })
+
+  it('only accepts a matching helper receipt and falls back on timeout or failed delivery', async () => {
+    const island = await running({ rawInput: 'ls' }, ['liteApprovals', 'popReceipt'])
+    const pop = () => island.bridge.remoteAttention('mac', notice)
+    const first = pop()
+    const msg = island.sent.at(-1)
+    if (msg?.type !== 'pop' || !msg.receipt) throw new Error('Missing pop receipt')
+    island.emit({ type: 'popResult', receipt: msg.receipt, shown: true })
+    expect(await first).toBe(true)
+    const second = pop()
+    island.emit({ type: 'popResult', receipt: msg.receipt, shown: true })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(await second).toBe(false)
+    const third = pop()
+    const last = island.sent.at(-1)
+    if (last?.type !== 'pop') throw new Error('Missing pop')
+    island.emit({ type: 'popResult', receipt: last.receipt, shown: false })
+    expect(await third).toBe(false)
+    island.helper.write = () => {
+      throw new Error('Closed pipe')
+    }
+    expect(await pop()).toBe(false)
+    island.quit()
+  })
+
+  it('returns a pending notification to the app if the helper stops', async () => {
+    const island = await running({ rawInput: 'ls' }, ['liteApprovals', 'popReceipt'], true)
+    const handled = island.bridge.attention(notice)
+    expect(island.sent.at(-1)?.type).toBe('pop')
+    const stopped = island.bridge.stopAndWait()
+    expect(await handled).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
+    await stopped
+    island.quit()
+  })
+})
+
+describe('Lite command summaries', () => {
+  it('allows while the summary is pending and when it is unavailable', async () => {
+    for (const intent of [new Promise<null>(() => {}), Promise.resolve(null)]) {
+      const island = await running(
+        { rawInput: 'echo ' + 'x'.repeat(500) },
+        ['liteApprovals'],
+        true,
+        intent,
+      )
+      expect(island.summarize).toHaveBeenCalledTimes(1)
+      expect(island.responded).not.toHaveBeenCalled()
+      expect(await island.answer('p1')).toBe('answered')
+      expect(island.responded).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'once' }))
+      island.quit()
+    }
+  })
+
+  it('summarizes a wrapped command on the local host and allows directly', async () => {
+    const island = await running(
+      { rawInput: 'echo ' + '\u754c'.repeat(110) },
+      ['liteApprovals'],
+      true,
+    )
+    expect(island.summarize).toHaveBeenCalledTimes(1)
+    expect(island.card().intent).toBe('Build the desktop app.')
+    expect(await island.answer('p1')).toBe('answered')
+    island.quit()
+  })
+})
+
 describe('a request on the island', () => {
   it('binds Lite approvals to the whole request even when only a preview fits', () => {
     const rawInput = 'echo ' + 'a'.repeat(25000)
@@ -184,9 +281,7 @@ describe('a request on the island', () => {
     const changed = pending({ rawInput: rawInput + 'x' })
     expect(mayStillAnswer(sent, 'p1', changed)).toBe(false)
     expect(build(changed, false, true).card.key).not.toBe(card.key)
-    expect(
-      build(pending({ rawInput: 'echo a\u202eb' }), false, true).card.options.map((o) => o.style),
-    ).toEqual(['deny'])
+    expect(card.lines.join('\n').length).toBeLessThanOrEqual(4000)
   })
 
   it('makes long ASCII whitespace and CRLF visible only on revision-bound Lite commands', () => {
@@ -199,21 +294,45 @@ describe('a request on the island', () => {
     expect(run(rawInput).answers).toEqual(['deny'])
   })
 
-  it.each(['\u200b', '\u202e', '\r', '\u001b'])(
-    'still blocks concealed text in Lite: %j',
+  it.each(['\u200b', '\u202e', '\u200d', '\u2066', '\ufeff'])(
+    'shows the code point and binds Lite choices to the unmodified command: %j',
     (char) => {
-      const request = pending({ rawInput: 'ls\r\n' + ' '.repeat(20) + char + 'rm a' })
-      const { card, sent } = build(request, false, true)
-      const point = 'U+' + char.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()
+      const rawInput = 'echo a' + char + 'b'
+      const request = pending({ rawInput })
+      const { card, sent, line } = build(request, false, true)
+      const point = 'U+' + char.charCodeAt(0).toString(16).toUpperCase()
+      expect(card.lines).toEqual([`echo a⟦${point}⟧b`])
+      expect(line).not.toContain(char)
       expect(card.title).toContain(point)
-      expect(card.lines[1]).toBe(`⟦20×␠⟧⟦${point}⟧rm a`)
-      expect(card.options.map((o) => o.style)).toEqual(['deny'])
-      expect(mayStillAnswer(sent, 'p1', request)).toBe(false)
+      expect(card.options.map((o) => o.style)).toEqual(ALL)
+      expect(mayStillAnswer(sent, 'p1', request)).toBe(true)
+      expect(mayStillAnswer(sent, 'p1', pending({ rawInput: card.lines[0]! }))).toBe(false)
+      expect(run(rawInput).answers).toEqual(['deny'])
     },
   )
 
-  it('keeps unusual spaces and dangling joiners out of Lite approvals', () => {
-    for (const rawInput of ['echo ' + '\u3000'.repeat(16) + 'x', 'echo \u{1f332}\u200d\r\nls']) {
+  it('flags a direction override beyond the preview and keeps joined emoji intact', () => {
+    const emoji = '\u{1f469}\u200d\u{1f4bb}'
+    const rawInput = 'echo ' + emoji + 'x'.repeat(4200) + '\u202e'
+    const { card, sent } = build(pending({ rawInput }), false, true)
+    expect(card.title).toContain('U+202E')
+    expect(card.lines[0]).toContain(emoji)
+    expect(sent.summarize).toBe(permission.requestId)
+    expect(card.options.map((o) => o.style)).toEqual(ALL)
+  })
+
+  it.each(['\r', '\u001b'])('still blocks concealed text in Lite: %j', (char) => {
+    const request = pending({ rawInput: 'ls\r\n' + ' '.repeat(20) + char + 'rm a' })
+    const { card, sent } = build(request, false, true)
+    const point = 'U+' + char.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()
+    expect(card.title).toContain(point)
+    expect(card.lines[1]).toBe(`⟦20×␠⟧⟦${point}⟧rm a`)
+    expect(card.options.map((o) => o.style)).toEqual(['deny'])
+    expect(mayStillAnswer(sent, 'p1', request)).toBe(false)
+  })
+
+  it('keeps unusual spaces and invalid text out of Lite approvals', () => {
+    for (const rawInput of ['echo ' + '\u3000'.repeat(16) + 'x', 'echo \ud800']) {
       expect(build(pending({ rawInput }), false, true).card.options.map((o) => o.style)).toEqual([
         'deny',
       ])

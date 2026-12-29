@@ -13,6 +13,7 @@ export const ISLAND_PROTOCOL = 4
  * What a helper may say in its `ready` that it can do.
  * - `wholeText`: draws a request's whole text however long, and takes an answer that allows it only
  *   once all of the text was on screen.
+ * - `popReceipt`: acknowledges session pops after checking the row and panel.
  * - `display`: supports `display` preference updates and `windowDisplay` focus hints.
  */
 export const WHOLE_TEXT_FEATURE = 'wholeText'
@@ -204,6 +205,7 @@ export type MainToIsland =
       type: 'pop'
       row: string | null
       kind: PopKind
+      receipt?: string
       title: string
       body: string
       /** Says the state in place of the kind's own word; an older helper ignores it. */
@@ -225,6 +227,7 @@ export type MainToIsland =
 
 export type IslandToMain =
   | { type: 'ready'; protocol: number; version: string; features?: string[] }
+  | { type: 'popResult'; receipt: string; shown: boolean }
   | { type: 'answer'; id: string; request: string; option: string; seen?: string }
   /** A row's session, or Kettu itself without one. */
   | { type: 'open'; row: string | null }
@@ -290,6 +293,13 @@ export function parseIslandLineResult(line: string): ParseIslandLineResult {
         ok: true,
         message: { type: 'ready', protocol, version, ...(named ? { features } : {}) },
       }
+    }
+    case 'popResult': {
+      const { receipt, shown } = message
+      if (!isId(receipt) || typeof shown !== 'boolean') {
+        return { ok: false, reason: 'invalid pop receipt' }
+      }
+      return { ok: true, message: { type: 'popResult', receipt, shown } }
     }
     case 'answer': {
       const { id, request, option, seen } = message

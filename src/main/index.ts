@@ -165,6 +165,7 @@ import { installMenu, syncAlwaysOnTopMenu } from './menu'
 import { applyLoginItemChange, loginStart, syncLoginItemOnStartup } from './login-item'
 import { moveLocalState } from './local-state'
 import {
+  type AttentionHost,
   closeReminder,
   closeRemoteReminder,
   configureThemeSoundResolver,
@@ -1047,6 +1048,34 @@ async function start(): Promise<void> {
     localPlatform: process.platform,
     snapshot: islandSnapshot,
   })
+  async function deliverAttention(message: HostAttention, host?: AttentionHost): Promise<void> {
+    if (repeatedNotices.repeated(message)) return
+    let handled = false
+    try {
+      handled = await (host ? island.remoteAttention(host.id, message) : island.attention(message))
+    } catch (error) {
+      islandLog.warn(`Could not show a session on the island: ${String(error)}`)
+    }
+    if (isAppQuitting()) return
+    if (handled) return playAttentionSound(message, settings.get())
+    notifyAttention(
+      message,
+      settings.get(),
+      (sessionId, requestId, optionId) => {
+        if (host) {
+          return hostSessions.request(host.id, 'permissions.respond', {
+            sessionId: rawSessionId(sessionId),
+            requestId,
+            optionId,
+          })
+        }
+        agentHost.answerPermission(sessionId, requestId, optionId)
+        return true
+      },
+      host,
+    )
+  }
+
   registerProtocolBridge(nativePlugins, {
     appVersion: app.getVersion(),
     stop: () => agentHost.stopProtocolBridge(),
@@ -1284,18 +1313,7 @@ async function start(): Promise<void> {
       return remoteHostRef.pluginRemoteCall(pluginId, call)
     },
     onAttention: (message) => {
-      // While the island runs, it shows what needs the user in place of a notification.
-      if (!repeatedNotices.repeated(message)) {
-        island.attention(message)
-        if (island.shows(message)) {
-          playAttentionSound(message, settings.get())
-        } else {
-          notifyAttention(message, settings.get(), (sessionId, requestId, optionId) => {
-            agentHost.answerPermission(sessionId, requestId, optionId)
-            return true
-          })
-        }
-      }
+      void deliverAttention(message)
       hostAdmin?.attention(message)
       remoteHost.attention(message)
     },
@@ -1662,24 +1680,7 @@ async function start(): Promise<void> {
     attention: (hostId, attention) => {
       const host = remoteHost.hosts?.find((known) => known.id === hostId)
       if (!host || typeof attention !== 'object' || attention === null) return
-      if (repeatedNotices.repeated(attention as HostAttention)) return
-      // While the island runs, it shows another host's too in place of a notification.
-      island.remoteAttention(hostId, attention)
-      if (island.shows(attention as HostAttention)) {
-        playAttentionSound(attention as HostAttention, settings.get())
-        return
-      }
-      notifyAttention(
-        attention as HostAttention,
-        settings.get(),
-        (sessionId, requestId, optionId) =>
-          hostSessions.request(hostId, 'permissions.respond', {
-            sessionId: rawSessionId(sessionId),
-            requestId,
-            optionId,
-          }),
-        { id: hostId, name: hostDisplayName(host) },
-      )
+      void deliverAttention(attention as HostAttention, { id: hostId, name: hostDisplayName(host) })
     },
     ended: (hostId) => {
       island.remoteClosed(hostId)

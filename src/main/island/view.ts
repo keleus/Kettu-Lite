@@ -19,6 +19,7 @@ import type { ComputerAppDecision } from '@shared/computer-use'
 import {
   hiddenCodePoint,
   markHiddenCharacters,
+  markInvisibleText,
   visibleCommandWhitespace,
 } from '@shared/hidden-text'
 import type { PendingRequest, PendingTool } from '@shared/pending-requests'
@@ -458,14 +459,28 @@ function buildRequest(
         lines: string[],
         code: boolean,
       ): BuiltRequest => {
-        if (revision && text !== null && howShown(text, true) === 'whole') {
-          const preview = cutText(text, Math.min(room, 4000))
-          const built = make('permission', title, [], code, options)
-          built.request.lines = wholeLines(preview)
-          if (preview.length < text.length) built.request.shortened = true
-          if (code && (text.length > 160 || text.split('\n').length > 3))
-            built.request.intent = null
-          return built
+        if (revision && text !== null) {
+          const marked = markInvisibleText(text)
+          if (howShown(marked.text, true) === 'whole') {
+            const preview = cutText(marked.text, Math.min(room, 4000))
+            const heading = marked.point
+              ? islandT('request.marked', { title, point: marked.point })
+              : title
+            const built = make('permission', heading, [], code, options)
+            built.request.lines = wholeLines(preview)
+            if (preview.length < marked.text.length) built.request.shortened = true
+            if (
+              code &&
+              (marked.point ||
+                built.request.shortened ||
+                text.length > 160 ||
+                !fitsCard(built.request.lines, true))
+            ) {
+              built.request.intent = null
+            }
+            return built
+          }
+          text = marked.text
         }
         if (text !== null && text.length <= room && howShown(text, true) === 'whole') {
           const built = make('permission', title, [], code, options)
@@ -967,6 +982,7 @@ export function buildView(
     )
     if (lite && listedIn.get(summary) === 'finished') row.status = 'unread'
     if (lite && listedIn.get(summary) === 'running' && row.status === 'idle') row.status = 'running'
+    if (lite && waiting) row.line = markInvisibleText(row.line).text
     rows.push(row)
     rowMap.set(row.key, { hostKey: state.key, sessionId: summary.id })
     // An offline host's requests cannot be answered until it is back.

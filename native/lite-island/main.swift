@@ -70,6 +70,7 @@ final class Island: ObservableObject {
     var windowDisplay: Int?
     var collapse: DispatchWorkItem?
     var hovered = false
+    var visibleRows: Set<String> = []
     var regular: [Row] = []
     var botsFirst = false
     var bots: [Row] = []
@@ -218,7 +219,7 @@ final class Island: ObservableObject {
         if let next = input["displayId"] as? Int { windowDisplay = next }
         switch type {
         case "hello":
-            send(["type": "ready", "protocol": 4, "version": "1.0.0", "features": ["liteApprovals", "display"]])
+            send(["type": "ready", "protocol": 4, "version": "1.0.0", "features": ["liteApprovals", "display", "popReceipt"]])
         case "view", "change":
             guard let next = input["seq"] as? Int else { return }
             if type == "change" && seq + 1 != next { send(["type": "resync"]); return }
@@ -233,7 +234,18 @@ final class Island: ObservableObject {
                 return
             }
         case "pop":
-            if !rows.isEmpty && !hovered { setExpanded(true); deferCollapse(5) }
+            let row = input["row"] as? String
+            let found = rows.contains { $0.key == row }
+            if found && !hovered { setExpanded(true); deferCollapse(5) }
+            if let receipt = input["receipt"] as? String {
+                // Wait for the expanded list to lay out. A row below the fold needs a notification too.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+                    let shown = found && expanded && panel.isVisible && panel.occlusionState.contains(.visible)
+                        && row.map { visibleRows.contains($0) } == true
+                    send(["type": "popResult", "receipt": receipt, "shown": shown])
+                }
+            }
+            return
         case "answered":
             if let id = input["id"] as? String, let key = pending.first(where: { $0.value == id })?.key {
                 if input["result"] as? String == "failed" {
@@ -360,6 +372,13 @@ private struct Signal: View {
     }
 }
 
+private struct VisibleSessions: PreferenceKey {
+    static let defaultValue: Set<String> = []
+    static func reduce(value: inout Set<String>, nextValue: () -> Set<String>) {
+        value.formUnion(nextValue())
+    }
+}
+
 struct IslandView: View {
     @ObservedObject var model: Island
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -399,11 +418,7 @@ struct IslandView: View {
                     .id(model.botsFirst)
                     .padding(.horizontal, metrics.inset)
                     .padding(.top, metrics.gutter).padding(.bottom, metrics.inset)
-                    .background(GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { resize(to: proxy.size.height) }
-                            .onChange(of: proxy.size.height) { resize(to: $0) }
-                    })
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { resize(to: $0) }
                 }
             }
         }
@@ -413,6 +428,7 @@ struct IslandView: View {
             .offset(y: model.floating ? 0 : -radius)
             .size(width: model.panel.frame.width, height: model.panel.frame.height + (model.floating ? 0 : radius)))
         .preferredColorScheme(.dark)
+        .onPreferenceChange(VisibleSessions.self) { model.visibleRows = $0 }
         .onHover { inside in
             model.hovered = inside
             if inside { model.setExpanded(true) } else { model.deferCollapse(0.45) }
@@ -502,6 +518,13 @@ struct IslandView: View {
                     if inside { pointed = row.key } else if pointed == row.key { pointed = nil }
                 }
             }
+            .background {
+                GeometryReader { proxy in
+                    let y = proxy.frame(in: .global).midY
+                    let visible = y >= model.header && y < model.panel.frame.height
+                    Color.clear.preference(key: VisibleSessions.self, value: visible ? [row.key] : [])
+                }
+            }
             .help(Text(verbatim: title + "\n" + detail))
             .accessibilityLabel(Text(verbatim: title + ", " + detail))
             ForEach(model.requests[row.key] ?? []) { card in
@@ -530,10 +553,6 @@ struct Approval: View {
                 Button(model.label("openInKettu")) { send(["type": "openRequest", "request": card.key]) }
                     .buttonStyle(.link).fixedSize()
             }
-            if let intent = card.intent {
-                Text(verbatim: intent.isEmpty ? model.label("noIntent") : model.label("intent") + " · " + intent)
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
             if !card.lines.isEmpty {
                 let text = Text(verbatim: card.lines.joined(separator: "\n"))
                     .font(card.code ? .system(.caption, design: .monospaced) : .body)
@@ -555,11 +574,13 @@ struct Approval: View {
                     }
                     .padding(metrics.usesMenuBar ? 6 : 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
-                if details || truncated {
+                if !card.code && (details || truncated) {
                     Button(model.label(details ? "less" : "more")) { details.toggle() }.buttonStyle(.link)
                 }
             }
-            if card.shortened == true { Text(model.label("partial")).font(.caption).foregroundStyle(.orange) }
+            if card.shortened == true || (card.code && truncated) {
+                Text(model.label("partial")).font(.caption).foregroundStyle(Assets.waiting)
+            }
             if let failure = model.failed[card.key] {
                 Text(verbatim: failure).foregroundStyle(Assets.error)
             }
@@ -568,6 +589,15 @@ struct Approval: View {
                     HStack(spacing: 9) { options }.fixedSize()
                     VStack(alignment: .leading, spacing: 7) { options }
                 }.disabled(model.pending[card.key] != nil)
+            }
+            if let intent = card.intent {
+                let pending = intent == model.label("pendingIntent")
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if pending { ProgressView().controlSize(.small) }
+                    Text(verbatim: intent.isEmpty ? model.label("noIntent") :
+                        (pending ? intent : model.label("intent") + " · " + intent))
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(metrics.tile)

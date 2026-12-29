@@ -165,6 +165,7 @@
       "allowAlways": "Always allow"
     },
     "agentSays": "The agent says: {{words}}",
+    "marked": "{{title}} · Invisible character {{point}} marked",
     "notWhole": {
       "missing": "{{title}} · the agent did not say what",
       "hidden": "{{title}} · holds characters that do not show",
