@@ -66,6 +66,10 @@ export class HostForwards {
 
   constructor(private readonly options: HostForwardsOptions) {}
 
+  get active(): boolean {
+    return this.forwards.size > 0
+  }
+
   /** A message from the agent host to the device: a call that names a forward grants its port(s). */
   observe(data: unknown): void {
     const { type, event } = (data ?? {}) as { type?: unknown; event?: unknown }

@@ -1,5 +1,5 @@
 // @ts-check
-// Authorize only the manual installer and the automatic update for Apple Silicon.
+// Authorize the Apple Silicon installers and the three signed-feed components.
 import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,9 +7,10 @@ import { liteVersion } from './lite-version.mjs'
 import { parse } from 'yaml'
 
 const version = process.argv[2]
-/** @type {{version: string, files: {url: string, size: number, sha512: string}[]}} */
+/** @type {{version: string, files: {url: string, size: number, sha512: string}[], components: Record<string, {size: number, sha512: string}>}} */
 const feed = parse(readFileSync('release/latest-mac.yml', 'utf8'))
 if (
+  statSync('release/latest-mac.yml').size > 256 * 1024 ||
   !version ||
   liteVersion(version) !== version ||
   feed.version !== version ||
@@ -18,8 +19,27 @@ if (
 ) {
   throw new Error('Unexpected version or file count for latest-mac.yml')
 }
-for (const name of [`Kettu-Lite-${version}-arm64.dmg`, `Kettu-Lite-${version}-arm64-mac.zip`]) {
-  const entry = feed.files.find(({ url }) => url === name)
+const parts = JSON.parse(readFileSync('out/main/lite-components.json', 'utf8'))
+if (
+  parts.format !== 1 ||
+  !/^[a-f0-9]{64}$/.test(parts.shell) ||
+  JSON.stringify(feed.components) !== JSON.stringify(parts)
+) {
+  throw new Error('Component set does not match the packaged app')
+}
+const prefix = `Kettu-Lite-${version}-arm64`
+for (const name of [`${prefix}.dmg`, `${prefix}-mac.zip`]) {
+  await checkFile(
+    name,
+    feed.files.find(({ url }) => url === name),
+  )
+}
+for (const kind of ['ui', 'agent', 'remote']) {
+  await checkFile(`${prefix}-${kind}.pack`, feed.components[kind])
+}
+
+/** @param {string} name @param {{size: number, sha512: string} | undefined} entry */
+async function checkFile(name, entry) {
   if (!entry) throw new Error(`Missing update file: ${name}`)
   const file = join('release', name)
   if (!entry.size || statSync(file).size !== entry.size)

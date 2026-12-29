@@ -191,6 +191,8 @@ export function betaApprovalPercent(summary: BetaVerificationSummary): number {
   return Math.max(0, Math.min(100, Math.round((summary.approves / total) * 100)))
 }
 
+export type UpdateComponent = 'ui' | 'agent' | 'remote'
+
 export type UpdateState =
   | { kind: 'off'; reason: 'development' | 'unsupported' }
   | { kind: 'idle'; checkedAt: number | null } // up to date, or not checked yet
@@ -349,6 +351,9 @@ export interface UpdateStatus {
   readOnly: boolean
   offSystemVolume?: true // readOnly is for a volume other than the system's
   current: string // the running version
+  /** Installed app version and the parts a compatible signed release will replace in place. */
+  shellVersion?: string
+  components?: UpdateComponent[]
   updatedFrom: string | null // set for the first launch after an update
   dismissed: string | null // the version whose notice was dismissed
   /** The version the user skipped on this computer, null for none; absent only from older hosts. */

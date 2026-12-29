@@ -315,8 +315,9 @@ export async function restartFromReleaseNotes(): Promise<void> {
     closeReleaseNotes()
     useUpdatesStore.setState({ dialogOpen: true, dialogAfterNotes: { error } })
   }
-  const target = useUpdatesStore.getState().releaseNotesTarget
-  const work = await updates.runningWork().catch(() => null)
+  const { releaseNotesTarget: target, status } = useUpdatesStore.getState()
+  if (status?.components && status.restartWhenIdle) return ask(null)
+  const work = status?.components ? null : await updates.runningWork().catch(() => null)
   // The notes were closed while the work was read, so the restart is no longer wanted.
   if (!target || useUpdatesStore.getState().releaseNotesTarget !== target) return
   if (work && work.sessions.length + work.terminals.length > 0) return ask(null)
@@ -395,7 +396,29 @@ export function useIsLocalBetaBuild(): boolean {
 }
 
 export async function initUpdates(): Promise<void> {
-  window.kettu.updates.onChanged((status) => useUpdatesStore.setState({ status }))
+  window.kettu.app.onPrepareWindowUpdate?.(async () => {
+    const [{ prepareDraftsForUpdate }, { hasUnconfirmedSends }, { flushPersistedView }] =
+      await Promise.all([
+        import('@renderer/features/session/composer/drafts'),
+        import('@renderer/lib/send-once'),
+        import('./view'),
+      ])
+    flushPersistedView()
+    return !hasUnconfirmedSends() && prepareDraftsForUpdate()
+  })
+  window.kettu.updates.onChanged((status) => {
+    const previous = useUpdatesStore.getState().status
+    useUpdatesStore.setState(
+      previous && previous.current !== status.current
+        ? {
+            status,
+            updatedDismissed: updatedNoticeDismissed(status),
+            dialogOpen: false,
+            dialogAfterNotes: null,
+          }
+        : { status },
+    )
+  })
   window.kettu.updates.onBetaChanged((beta) => useUpdatesStore.setState({ beta }))
   const status = await window.kettu.updates.getStatus()
   const updatedDismissed = updatedNoticeDismissed(status)

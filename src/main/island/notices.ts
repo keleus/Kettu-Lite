@@ -63,13 +63,17 @@ function appNotice(status: UpdateStatus | null): [IslandNotice, NoticeAction] | 
       kind: 'app_update',
       marks: [],
       title: islandT(ready ? 'notice.appReady' : 'notice.appAvailable', { version }),
-      detail: ready ? islandT('notice.appReadyNote') : null,
+      detail: status?.components
+        ? islandT('notice.appApplyNote')
+        : ready
+          ? islandT('notice.appReadyNote')
+          : null,
       meter: null,
       trailing: null,
-      button: ready ? islandT('notice.restart') : null,
+      button: ready ? islandT(status?.components ? 'notice.update' : 'notice.restart') : null,
       link: ready ? null : islandT('notice.update'),
     },
-    ready ? 'restart' : 'updates',
+    ready && !status?.components ? 'restart' : 'updates',
   ]
 }
 

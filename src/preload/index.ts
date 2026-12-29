@@ -8,6 +8,7 @@ import { TERMINAL_METHODS, type TerminalEvent, type TerminalsApi } from '@shared
 import { DEVICE_METHODS, type DeviceEvent } from '@shared/device-host'
 import { hostRequestLimit } from '@shared/host-request-limits'
 import { filePaths } from './attachments'
+import { prepareWindowUpdate, trackSubmission } from './prepare-update'
 import { HostsClient } from './hosts-client'
 import { followSilentHost, hostTransport, invoke, send, subscribe } from './ipc'
 import { PortClient, type ClientPort } from './port-client'
@@ -192,6 +193,7 @@ const api: DesktopApi = {
         beforeQuitFlushListeners.delete(listener)
       }
     },
+    onPrepareWindowUpdate: prepareWindowUpdate,
     setPendingFlush: (pending) => send('app:set-pending-flush', Boolean(pending)),
     onCommand: (listener) => {
       commandListeners.add(listener)
@@ -353,7 +355,7 @@ const api: DesktopApi = {
     request: (hostId, method, params) =>
       isRemovedHostMethod(method)
         ? Promise.reject(new Error('Unavailable in Kettu Lite'))
-        : otherHosts.request(hostId, method, params),
+        : trackSubmission(method, otherHosts.request(hostId, method, params)),
     onSession: (listener) => otherHosts.onSession(listener),
   },
   account: {
@@ -601,7 +603,7 @@ const api: DesktopApi = {
     request: (method, params) =>
       isRemovedHostMethod(method)
         ? Promise.reject(new Error('Unavailable in Kettu Lite'))
-        : agents.request(method, params),
+        : trackSubmission(method, agents.request(method, params)),
     onEvent: (listener) => agents.onEvent(listener),
     onConnection: (listener) => agents.onConnection(listener),
     onSilent: onSilentHost,

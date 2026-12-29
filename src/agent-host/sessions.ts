@@ -45851,6 +45851,26 @@ export class SessionManager {
     }
   }
 
+  /** A live update also waits for approvals, side questions and transitions between turns. */
+  canRenew(): boolean {
+    if (
+      this.configQueues.size ||
+      this.resumingInterrupted.size ||
+      this.updateAutoResumeQueue.length
+    )
+      return false
+    for (const live of this.live.values()) {
+      if (
+        this.isSessionBusy(live) ||
+        this.userActions.has(live.id) ||
+        live.pendingInterSession.length ||
+        live.deliveringInterSession
+      )
+        return false
+    }
+    return true
+  }
+
   /** The sessions quitting would stop: a turn runs or waits, or work runs beside one. */
   busy(): BusySession[] {
     const out: BusySession[] = []

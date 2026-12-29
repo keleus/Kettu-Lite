@@ -450,6 +450,7 @@ export type MainToHost =
       agentId: AgentId
       release?: boolean
     }
+  | { type: 'host:renew-if-idle' }
   | { type: 'host:shutdown' }
 
 /**
@@ -863,6 +864,8 @@ export type HostToMain =
   | { type: 'host:busy'; requestId: number; sessions: BusySession[] }
   // It ends itself and wants to be started again at once, which is no crash.
   | { type: 'host:renewing' }
+  | { type: 'host:updating' }
+  | { type: 'host:renew-deferred' }
   // It moves stored files before it can be ready, which may take longer than a start does.
   | { type: 'host:slow-start' }
   // Names the startup phase advancing before host:ready, so the parent keeps waiting up to its
@@ -1491,6 +1494,7 @@ export type MainToRemoteHost =
   // A device's activity; answered by remote-host:activity.
   | { type: 'remote-host:activity'; requestId: number; id: string }
   | { type: 'remote-host:host-name'; name: string }
+  | { type: 'remote-host:app-version'; version: string }
   // Removes every device and voids the code, before main makes a new identity; answered by
   // remote-host:reset.
   // 受控回环端口转发活跃隧道列表发生变动时推送给主进程。
@@ -1610,6 +1614,7 @@ export type MainToRemoteHost =
       projectPath?: string
     }
   | { type: 'remote-host:file-transfer-cancel'; transferId: string }
+  | { type: 'remote-host:renew-if-idle' }
   // Tells every device why, then stops.
   | { type: 'remote-host:shutdown'; reason: RemoteHostStopReason }
 
@@ -1918,4 +1923,6 @@ export type RemoteHostToMain =
     }
   | { type: 'remote-host:reset'; requestId: number }
   | { type: 'remote-host:stop-serving'; requestId: number }
+  | { type: 'remote-host:renewing' }
+  | { type: 'remote-host:renew-deferred' }
   | { type: 'remote-host:stopped' }

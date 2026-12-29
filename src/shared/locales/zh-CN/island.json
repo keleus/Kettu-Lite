@@ -172,6 +172,7 @@
   },
   "notice": {
     "appReady": "Kettu {{version}} 已就绪",
+    "appApplyNote": "无需重启应用",
     "appReadyNote": "会话会自动恢复",
     "restart": "重启",
     "appAvailable": "Kettu {{version}} 可以更新了",

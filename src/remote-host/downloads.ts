@@ -2,7 +2,7 @@
 // media files it reads. Each goes a frame at a time, so the channel's JSON slips in between, and
 // waits while the transport holds more than a little, so a device that stops reading stops it.
 
-import type { FileHandle } from 'node:fs/promises'
+import { open, realpath, type FileHandle } from 'node:fs/promises'
 import { words } from '@shared/hosts-text'
 import type { PortError } from '@shared/port-rpc'
 import { BYTES_PER_FRAME, type Channel } from '@shared/remote/channel'
@@ -121,6 +121,10 @@ export class Downloads {
     this.highWater = options.highWater ?? HIGH_WATER
   }
 
+  get active(): boolean {
+    return this.downloads.size > 0
+  }
+
   /**
    * A stream for `source`, which sends nothing until `start`, so the message that names it goes
    * first; `finished` settles once it is over, sent, cancelled or failed.
@@ -226,5 +230,42 @@ export class Downloads {
     this.downloads.delete(download.stream)
     download.finish()
     await download.source.close().catch(() => {})
+  }
+}
+
+/** The part of a file a `media.read` asks for, or why its numbers are not one. */
+export function mediaRange(params: unknown): { offset: number; length: number | null } | string {
+  const { offset, length } = (typeof params === 'object' && params !== null ? params : {}) as {
+    offset?: unknown
+    length?: unknown
+  }
+  const count = (value: unknown) =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  if (offset !== undefined && !count(offset)) return 'offset must be a whole number of bytes'
+  if (length !== undefined && !count(length)) return 'length must be a whole number of bytes'
+  return {
+    offset: (offset as number | undefined) ?? 0,
+    length: (length as number | undefined) ?? null,
+  }
+}
+
+/**
+ * The file the agent host authorized, open, when it is still a regular file at the same real
+ * path; null otherwise, as when it was swapped for a link since.
+ */
+export async function openMedia(
+  real: string,
+): Promise<{ handle: FileHandle; size: number; mtimeMs: number; ctimeMs: number } | null> {
+  try {
+    if ((await realpath(real)) !== real) return null
+    const handle = await open(real, 'r')
+    const info = await handle.stat().catch(() => null)
+    if (info?.isFile()) {
+      return { handle, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs }
+    }
+    await handle.close()
+    return null
+  } catch {
+    return null
   }
 }

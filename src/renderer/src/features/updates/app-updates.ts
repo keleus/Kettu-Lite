@@ -1,15 +1,76 @@
-import { isUpdateSilenced, isUpdateSkipped, type UpdateStatus } from '@shared/updates'
+import {
+  isUpdateSilenced,
+  isUpdateSkipped,
+  type UpdateComponent,
+  type UpdateStatus,
+} from '@shared/updates'
 import { i18n } from '@renderer/lib/i18n'
+
+export function componentNote(parts: UpdateComponent[], waiting = false): string {
+  if (!Array.isArray(parts) || !parts.length) return i18n.t('updates:app.noRestart')
+  const items: string[] = []
+  if (parts.includes('ui')) {
+    if (parts.length === 1) return i18n.t(waiting ? 'updates:app.uiWaiting' : 'updates:app.ui')
+    items.push(i18n.t('updates:app.uiPart'))
+  }
+  if (parts.includes('agent')) {
+    if (parts.length === 1)
+      return i18n.t(waiting ? 'updates:app.agentWaiting' : 'updates:app.agent')
+    items.push(i18n.t('updates:app.agentPart'))
+  }
+  if (parts.includes('remote')) {
+    if (parts.length === 1)
+      return i18n.t(waiting ? 'updates:app.remoteWaiting' : 'updates:app.remote')
+    items.push(i18n.t('updates:app.remotePart'))
+  }
+  const list = { parts: items.join(i18n.t('updates:fleet.hostSeparator')) }
+  if (waiting) return i18n.t('updates:app.mixedWaiting', list)
+  const notes = [i18n.t('updates:app.mixed', list)]
+  if (parts.includes('remote')) notes.push(i18n.t('updates:app.reconnect'))
+  if (parts.includes('agent')) notes.push(i18n.t('updates:app.waitForSessions'))
+  return notes.join(' ')
+}
+
+export function componentCard(parts: UpdateComponent[], waiting = false) {
+  const kind = Array.isArray(parts) && parts.length === 1 ? parts[0] : null
+  const title =
+    kind === 'ui'
+      ? i18n.t('updates:app.shortUi')
+      : kind === 'agent'
+        ? i18n.t('updates:app.shortAgent')
+        : kind === 'remote'
+          ? i18n.t('updates:app.shortRemote')
+          : i18n.t('updates:app.shortMixed')
+  const note = waiting
+    ? i18n.t('updates:app.shortWaiting')
+    : kind === 'agent'
+      ? i18n.t('updates:app.shortIdle')
+      : Array.isArray(parts) && parts.includes('remote')
+        ? i18n.t('updates:app.shortReconnect')
+        : i18n.t('updates:app.shortLive')
+  return {
+    title,
+    note,
+    action: i18n.t(waiting ? 'updates:app.shortManage' : 'updates:app.shortApply'),
+  }
+}
 
 /** The app's update notice, shown only when there is something to do. */
 export type AppUpdateNotice =
   // waiting: the restart waits for this many working sessions to finish.
-  | { kind: 'ready'; version: string; waiting: number | null; beta?: boolean }
+  | {
+      kind: 'ready'
+      version: string
+      waiting: number | null
+      components?: UpdateComponent[]
+      beta?: boolean
+    }
   // moves: Update moves the app to Applications first, off a read-only volume or, with
   // offSystemVolume, off a disk other than the startup disk.
   | {
       kind: 'available'
       version: string
+      components?: UpdateComponent[]
       moves: boolean
       offSystemVolume?: true
       beta?: boolean
@@ -46,6 +107,7 @@ export function appUpdateNotice(
     return {
       kind: 'ready',
       version: state.version,
+      components: status.components,
       waiting: status.restartWhenIdle
         ? status.restartWhenIdle.sessions + (status.restartWhenIdle.terminals ?? 0)
         : null,
@@ -56,6 +118,7 @@ export function appUpdateNotice(
       ? {
           kind: 'available',
           version: state.version,
+          components: status.components,
           moves: status.readOnly,
           ...(status.offSystemVolume ? { offSystemVolume: true } : {}),
           ...(beta ? { beta: true } : {}),
@@ -102,7 +165,17 @@ export function appUpdateText(notice: AppUpdateNotice): AppUpdateText {
   ): AppUpdateText => ({ title, note, rowNote, action, actionLabel, href })
   switch (notice.kind) {
     case 'ready': {
-      const { waiting } = notice
+      const { waiting, components } = notice
+      if (components) {
+        const card = componentCard(components, waiting !== null)
+        return text(
+          card.title,
+          card.note,
+          componentNote(components, waiting !== null),
+          'restart',
+          card.action,
+        )
+      }
       const waitingNote =
         waiting === null
           ? null
@@ -118,6 +191,16 @@ export function appUpdateText(notice: AppUpdateNotice): AppUpdateText {
       )
     }
     case 'available': {
+      if (notice.components) {
+        const card = componentCard(notice.components)
+        return text(
+          card.title,
+          card.note,
+          componentNote(notice.components),
+          'update',
+          i18n.t('updates:app.update'),
+        )
+      }
       const note = i18n.t(
         notice.offSystemVolume
           ? 'updates:app.moveDiskNote'

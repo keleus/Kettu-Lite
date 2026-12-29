@@ -7,6 +7,7 @@ import { cn } from 'cn/vite'
 import { asciiSources } from './tools/build/ascii-source'
 import { csstreeInlineData } from './tools/build/csstree-inline-data'
 import { desktopWebManifest } from './tools/build/desktop-web-manifest'
+import { liteHostEntries } from './tools/build/lite-components'
 import { noCircularChunks } from './tools/build/no-circular-chunks'
 import { omitArtifactOffice } from './tools/build/omit-artifact-office'
 import { pageRuntime } from './tools/build/page-runtime'
@@ -20,6 +21,19 @@ import { themeIcons } from './tools/build/theme-icons'
 import { thirdPartyNotices } from './tools/build/third-party-notices'
 
 const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }
+
+// A throwaway macOS HOME has no login keychain. Pass the switch before Electron initializes
+// its storage, even when a queued test runner starts electron-vite with its own arguments.
+if (
+  process.platform === 'darwin' &&
+  process.env.NODE_ENV_ELECTRON_VITE === 'development' &&
+  (process.env.KETTU_UI_TEST === 'background' || process.env.KETTU_UI_TEST === 'foreground') &&
+  process.env.KETTU_USER_DATA?.trim()
+) {
+  const args: string[] = JSON.parse(process.env.ELECTRON_CLI_ARGS || '[]')
+  if (!args.includes('--use-mock-keychain'))
+    process.env.ELECTRON_CLI_ARGS = JSON.stringify([...args, '--use-mock-keychain'])
+}
 
 const sharedAlias = { '@shared': resolve('src/shared') }
 const notices = thirdPartyNotices(resolve('.'))
@@ -118,6 +132,7 @@ export default defineConfig({
   main: {
     resolve: { alias: sharedAlias },
     plugins: [
+      liteHostEntries(),
       omitArtifactOffice(),
       ssh2PureJs(),
       csstreeInlineData(),
@@ -190,6 +205,7 @@ export default defineConfig({
       pluginFrame(resolve('src/renderer/src/lib/plugin-frame/runtime.ts')),
       pdfjsData(),
       desktopWebManifest(),
+      desktopWebManifest('index.html'),
       noCircularChunks(),
       asciiSources(),
     ],

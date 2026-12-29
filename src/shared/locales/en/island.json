@@ -176,6 +176,7 @@
   },
   "notice": {
     "appReady": "Kettu {{version}} is ready",
+    "appApplyNote": "No app restart needed",
     "appReadyNote": "Sessions resume",
     "restart": "Restart",
     "appAvailable": "Kettu {{version}} is available",

@@ -31,16 +31,18 @@ fi
 node tools/install/device-helpers.mjs
 test -x out/helpers/kettu-lite-island
 test -x out/helpers/kettu-mcp-bridge
+mkdir release
+node --no-warnings --experimental-strip-types tools/workflow/lite-components.mjs release
 KETTU_MAC_CERT_P12=$(base64 < "$signing/macos.p12") \
   KETTU_MAC_CERT_PASSWORD=$(cat "$signing/macos.p12.password") \
   bash tools/workflow/sign-lite-mac.sh app dmg zip --arm64
-mkdir release
 mv "dist/Kettu-Lite-$version-arm64.dmg" "dist/Kettu-Lite-$version-arm64-mac.zip" release/
 node --input-type=module - "$version" "$commit" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parse, stringify } from 'yaml'
 const [version, sha] = process.argv.slice(2)
 const feed = parse(readFileSync('dist/latest-mac.yml', 'utf8'))
+feed.components = JSON.parse(readFileSync('out/main/lite-components.json', 'utf8'))
 feed.releaseNotes = readFileSync('notes.md', 'utf8')
 writeFileSync('release/latest-mac.yml', stringify(feed, { lineWidth: 0 }))
 writeFileSync('release/build-info.json', JSON.stringify({ version, sha, run: 'local' }, null, 2) + '\n')

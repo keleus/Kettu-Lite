@@ -2,7 +2,7 @@
 // `assets/` transitively reachable from `web/index.html`. `tools/build/desktop-web.mjs` stages
 // that list as `shared-assets.json` so the desktop remote host serves the web client straight from
 // `out/renderer/assets/` without shipping a second copy of the bundle or exposing desktop-only
-// scripts on the direct port.
+// scripts on the direct port. The desktop entry uses its own graph for signed UI updates.
 
 import type { Plugin, Rolldown } from 'vite'
 
@@ -14,8 +14,9 @@ const JS_ASSET_REF =
   /["'`](?:\.\.?\/|\/)?(?:assets\/)?([A-Za-z0-9_.-]+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+)["'`]/g
 
 export function desktopWebManifest(webHtmlKey = 'web/index.html'): Plugin {
+  const desktop = webHtmlKey === 'index.html'
   return {
-    name: 'kettu:desktop-web-manifest',
+    name: desktop ? 'kettu:desktop-assets' : 'kettu:desktop-web-manifest',
     apply: 'build',
     enforce: 'post',
     generateBundle: {
@@ -60,13 +61,13 @@ export function desktopWebManifest(webHtmlKey = 'web/index.html'): Plugin {
           if (ref.endsWith('.js')) entryScripts++
           if (ref.endsWith('.css')) entryStyles++
           if (!chunks.has(ref) && !assets.has(ref)) {
-            this.error(`web/index.html references missing asset: ${ref}`)
+            this.error(`${webHtmlKey} references missing asset: ${ref}`)
           }
           enqueue(ref)
         }
         if (entryScripts === 0 || entryStyles === 0) {
           this.error(
-            `web/index.html is missing expected entry assets (scripts=${entryScripts}, styles=${entryStyles})`,
+            `${webHtmlKey} is missing expected entry assets (scripts=${entryScripts}, styles=${entryStyles})`,
           )
         }
 
@@ -105,7 +106,11 @@ export function desktopWebManifest(webHtmlKey = 'web/index.html'): Plugin {
 
         const urls = [...reachable].map((fileName) => `/${fileName}`).sort()
         if (urls.length === 0) {
-          this.error('Generated empty desktop web asset manifest')
+          this.error(`Generated empty asset manifest for ${webHtmlKey}`)
+        }
+        if (desktop) {
+          this.emitFile({ type: 'asset', fileName: 'lite-ui.json', source: JSON.stringify(urls) })
+          return
         }
         if (!urls.some((url) => url.startsWith('/assets/media-worker-'))) {
           this.error('Desktop web asset manifest is missing the media-worker script')

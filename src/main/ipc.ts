@@ -218,6 +218,7 @@ import { exportPluginFile } from './plugin-export'
 import { exportUsageFile } from './usage-export'
 import { exportBotFile, saveBotWorkspaceFile } from './bot-export'
 import type { ThemeStore } from './themes'
+import type { ComponentWindows } from './components/windows'
 import type { Updater } from './updater'
 import {
   isComputerOverlay,
@@ -276,6 +277,7 @@ export interface IpcDeps {
   /** The computer's model, read once per run. */
   computerModel(): Promise<string>
   updater: Updater
+  componentWindows?: ComponentWindows
   quit: QuitFlow
   reports: Reports
   storage: AdminStorage
@@ -852,10 +854,10 @@ async function chooseProgram(
 }
 
 /** `app:get-info`, which a device's `host.info` carries too. */
-export async function appInfo(): Promise<AppInfo> {
+export async function appInfo(version = app.getVersion()): Promise<AppInfo> {
   return {
     name: app.getName(),
-    version: app.getVersion(),
+    version,
     system: await systemNameForRun(),
     userDataPath: app.getPath('userData'),
     logsPath: app.getPath('logs'),
@@ -978,6 +980,7 @@ export function registerIpcHandlers({
   hostsStatus,
   computerModel,
   updater,
+  componentWindows,
   quit,
   reports,
   storage,
@@ -990,7 +993,7 @@ export function registerIpcHandlers({
   onWindowContent,
   onRetryRelay,
 }: IpcDeps): void {
-  handle('app:get-info', 0, () => appInfo())
+  handle('app:get-info', 0, () => appInfo(updater.getStatus().current))
   handle('app:user-at-window', 0, ({ window }) => window !== null && userAtWindow(window))
   handle('app:default-browser', 0, () => defaultBrowser(app))
   handle('app:dock-icon-status', 0, () => readMacDockIconStatus())
@@ -2233,7 +2236,12 @@ export function registerIpcHandlers({
     if (rejected > 0) log.warn(`Rejected ${rejected} action record(s) from a window`)
   })
 
-  on('perf:interactive', () => {
+  on('update:window-prepared', (event, id, ready) => {
+    componentWindows?.prepared(event.sender, id, ready)
+  })
+
+  on('perf:interactive', (event) => {
+    componentWindows?.interactive(event.sender)
     const ms = Math.round(process.uptime() * 1000)
     if (launchToInteractiveMs === null) {
       launchToInteractiveMs = ms

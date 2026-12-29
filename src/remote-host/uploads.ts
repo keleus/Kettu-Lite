@@ -145,6 +145,10 @@ export class Uploads {
     this.idleMs = options.idleMs ?? UPLOAD_IDLE_MS
   }
 
+  get active(): boolean {
+    return this.uploads.size > 0
+  }
+
   /**
    * Takes `stream` as the device's next id, for an upload or another of its streams; false when
    * it breaks the protocol, being even or not above the last.

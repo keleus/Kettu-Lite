@@ -35,6 +35,9 @@ import {
   type UpdatePhase,
   type UpdateStatus,
 } from '@shared/updates'
+import type { ComponentUpdates } from './components/updates'
+import type { ComponentPlan } from './components/manifest'
+import { DownloadProgressTracker } from './update-progress'
 import type { AppStateStore, StableCheck } from './app-state'
 import { relaunchArguments, startRelaunch } from './appimage'
 import { loadAutoUpdater } from './auto-updater'
@@ -129,6 +132,8 @@ import {
   type DetectWindowsLockedFilesOptions,
   type WindowsLockedFilesCheckResult,
 } from './windows-locked-files'
+
+export { DownloadProgressTracker, type DownloadProgressSample } from './update-progress'
 
 const log = createLogger('updater')
 
@@ -317,74 +322,6 @@ interface AppUpdaterInternals {
   closeServerIfExists?: () => void
 }
 
-export interface DownloadProgressSample {
-  total?: number
-  delta?: number
-  transferred?: number
-  percent?: number
-}
-
-/**
- * Tracks monotonic byte progress for a single download attempt so duplicate zero-advance ticks do
- * not reset the stall watchdog indefinitely, while resetting cleanly if differential download falls
- * back to a full stream with a different total byte count.
- */
-export class DownloadProgressTracker {
-  private lastTotal: number | null = null
-  private maxTransferred = 0
-  private maxPercent = 0
-
-  record(progress: DownloadProgressSample): { advanced: boolean; completed: boolean } {
-    const total =
-      typeof progress.total === 'number' && Number.isFinite(progress.total) && progress.total > 0
-        ? progress.total
-        : null
-    const transferred =
-      typeof progress.transferred === 'number' &&
-      Number.isFinite(progress.transferred) &&
-      progress.transferred >= 0
-        ? progress.transferred
-        : null
-    const percent =
-      typeof progress.percent === 'number' &&
-      Number.isFinite(progress.percent) &&
-      progress.percent >= 0
-        ? progress.percent
-        : null
-    const delta =
-      typeof progress.delta === 'number' && Number.isFinite(progress.delta) ? progress.delta : null
-
-    if (total !== null) {
-      if (this.lastTotal !== null && total !== this.lastTotal) {
-        this.maxTransferred = 0
-        this.maxPercent = 0
-      }
-      this.lastTotal = total
-    }
-
-    let advanced = false
-    if (transferred !== null) {
-      if (transferred > this.maxTransferred && (delta === null || delta >= 0)) {
-        this.maxTransferred = transferred
-        if (percent !== null && percent > this.maxPercent) {
-          this.maxPercent = percent
-        }
-        advanced = true
-      }
-    } else if (percent !== null) {
-      if (percent > this.maxPercent && (delta === null || delta > 0)) {
-        this.maxPercent = percent
-        advanced = true
-      }
-    }
-
-    const completed =
-      (percent !== null && percent >= 100) ||
-      (total !== null && transferred !== null && transferred >= total)
-    return { advanced, completed }
-  }
-}
-
 type DownloadAttemptResult =
   { ok: true } | { ok: false; error: unknown; stalled: boolean; downloaded: boolean }
 
@@ -401,6 +338,7 @@ type BaseUpdateStatus = Pick<
 >
 
 export interface UpdaterDeps {
+  components?: ComponentUpdates
   appState: AppStateStore
   settings(): SettingsFile
   /**
@@ -605,7 +543,11 @@ export class Updater {
   private readonly checkScheduler: UpdateCheckScheduler
 
   constructor(private readonly deps: UpdaterDeps) {
-    const current = app.getVersion()
+    const current = deps.components?.version ?? app.getVersion()
+    if (deps.components) {
+      deps.components.onFallback = () =>
+        this.publish({ ...this.status, current: deps.components!.version, updatedFrom: null })
+    }
     const { lastRunVersion, dismissedUpdate, skippedUpdate, updateAfterMove } = deps.appState.get()
     if (skippedUpdate && !skipTarget(skippedUpdate, current)) {
       deps.appState.update({ skippedUpdate: null })
@@ -706,7 +648,12 @@ export class Updater {
    * failed check leaves as it was. Resolves once it has finished.
    */
   async check(): Promise<UpdateStatus> {
-    if (!this.isModeSelected()) return this.status
+    if (
+      !this.isModeSelected() ||
+      this.deps.components?.applying ||
+      (this.waitingForIdle && this.deps.components?.offer)
+    )
+      return this.status
     const { kind } = this.status.state
     if (kind === 'off' || kind === 'moving') return this.status
     if (kind === 'downloading' && this.downloadActive) return this.status
@@ -1093,6 +1040,10 @@ export class Updater {
       return this.status
     }
     this.endSkip(this.status.state.version)
+    if (this.deps.components?.offer) {
+      this.beginComponentInstall(this.deps.components.offer, initiator)
+      return this.status
+    }
     this.stopWaiting(false)
     const requestId = randomUUID()
     this.activeRequestId = requestId
@@ -1117,6 +1068,57 @@ export class Updater {
       this.publish()
     }
     return this.status
+  }
+
+  private beginComponentInstall(plan: ComponentPlan, initiator: UpdateInitiator): void {
+    if (this.waitingForIdle || this.shuttingDown) return
+    this.activeInitiator = initiator
+    this.activeRequestId ??= randomUUID()
+    this.outcome = null
+    this.waitingForIdle = true
+    this.acceptedPhase = false
+    const run = ++this.waitRun
+    this.publish({ ...this.status, restartWhenIdle: { sessions: 0 } })
+    void this.applyComponents(plan, run)
+  }
+
+  private async applyComponents(plan: ComponentPlan, run: number): Promise<void> {
+    const components = this.deps.components
+    const current = (): boolean => run === this.waitRun && !this.shuttingDown
+    if (!components || !current() || components.offer !== plan) return
+    try {
+      const from = this.status.current
+      const applied = await components.apply(plan, current)
+      if (!current()) return
+      if (!applied) {
+        if (components.offer !== plan) return
+        if (this.status.components?.join() !== components.remaining.join()) this.publish()
+        this.waitTimer = setTimeout(() => void this.applyComponents(plan, run), WAIT_POLL_MS)
+        this.waitTimer.unref()
+        return
+      }
+      this.stopWaiting(false)
+      this.lastAvailable = null
+      this.lastFiles = []
+      this.stagedChannel = null
+      this.foundRelease = null
+      this.ownPackage = null
+      this.outcome = null
+      this.activeInitiator = null
+      this.activeRequestId = null
+      this.deps.appState.update({ lastRunVersion: plan.version })
+      this.publish({
+        ...this.status,
+        state: { kind: 'idle', checkedAt: this.now() },
+        current: plan.version,
+        updatedFrom: from,
+      })
+    } catch (error) {
+      if (!current()) return
+      this.stopWaiting(false)
+      log.error('Component installation failed', error)
+      this.dispatch({ type: 'error', message: errorMessage(error), manual: true })
+    }
   }
 
   /** Responds to an active timing confirmation request (`now`, `whenIdle`, or `cancel`). */
@@ -1453,6 +1455,10 @@ export class Updater {
     initialBusy?: UpdateBusySummary,
   ): Promise<void> {
     if (this.status.state.kind !== 'ready') throw new Error(t('updater.nothingReady'))
+    if (this.deps.components?.offer) {
+      this.requestUpdateRestart(false, initiator ?? LOCAL_UPDATE_INITIATOR)
+      return
+    }
     if (requestId && this.cancelledWhenIdleRequestId === requestId) {
       this.cancelledWhenIdleRequestId = null
       return
@@ -1671,7 +1677,7 @@ export class Updater {
    * is downloaded already included; only a package Squirrel.Mac was handed cannot be taken back.
    */
   skip(rawVersion: string | null): UpdateStatus {
-    const version = rawVersion === null ? null : skipTarget(rawVersion, app.getVersion())
+    const version = rawVersion === null ? null : skipTarget(rawVersion, this.status.current)
     if (rawVersion !== null && !version) throw new Error(t('updater.invalidVersion'))
     const previous = this.skippedVersion()
     if (version === previous) return this.status
@@ -1713,7 +1719,20 @@ export class Updater {
   }
 
   /** Flushes any pending persistent updater metadata (such as cached release notes) to disk. */
-  async flush(): Promise<void> {
+  async flush(quitting = false): Promise<void> {
+    const { components } = this.deps
+    const { state } = this.status
+    if (
+      quitting &&
+      components?.offer &&
+      state.kind === 'ready' &&
+      !this.shuttingDown &&
+      this.outcome?.kind !== 'cancelled' &&
+      !this.isSkipped(state.version) &&
+      installOnQuit({ choice: this.deps.settings().updates.automatic, startedBy: this.startedBy })
+    ) {
+      await components.installOnQuit()
+    }
     await this.releaseNotesCache.flush()
   }
 
@@ -2595,6 +2614,7 @@ export class Updater {
 
   /** Synchronously cancels and clears any pre-install state of the channel switched away from. */
   private resetPendingUpdate(): void {
+    this.deps.components?.discard()
     const token = this.cancellation
     this.cancellation = null
     this.downloadActive = false
@@ -2686,7 +2706,10 @@ export class Updater {
   /** Today's check on Stable, unless it found an update that is not installed yet. */
   private stableUpToDateToday(): StableCheck | null {
     const check = this.stableCheckToday()
-    return check && compareVersions(check.latest, app.getVersion()) <= 0 ? check : null
+    return check &&
+      compareVersions(check.latest, this.deps.components?.version ?? app.getVersion()) <= 0
+      ? check
+      : null
   }
 
   /** An update that should have downloaded by itself is still only found, as its download failed. */
@@ -2728,6 +2751,7 @@ export class Updater {
     const onQuit = installOnQuit({ choice: settings.updates.automatic, startedBy: this.startedBy })
     const mac = this.platform === 'darwin'
     updater.autoInstallOnAppQuit =
+      !this.deps.components?.offer &&
       this.mode === 'install' &&
       !this.readOnly &&
       !this.shuttingDown &&
@@ -2825,6 +2849,7 @@ export class Updater {
           provider: 'custom',
           updateProvider: sourcesProvider(Provider, CancellationToken, {
             current,
+            components: this.deps.components,
             userAgent: updaterUserAgent(current, process.platform, process.arch),
             log,
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
@@ -2870,6 +2895,11 @@ export class Updater {
             return
           }
           this.stagedChannel = this.activeCheck?.channel ?? this.updateChannel()
+          this.deps.components?.select(
+            info,
+            this.stagedChannel,
+            !this.readOnly && !this.squirrel.version && this.mode === 'install',
+          )
           this.lastAvailable = info.version
           this.lastFiles = info.files
           // An automatic download, which the check starts as it ends, is the updater's own.
@@ -2890,7 +2920,7 @@ export class Updater {
             this.stagedChannel = null
             this.discardPackage(autoUpdater)
           }
-          this.recordCheck(app.getVersion())
+          this.recordCheck(this.status.current)
           this.lastAvailable = null
           this.lastCheckedAt = Date.now()
           this.dispatch({ type: 'not-available', at: this.lastCheckedAt, clearReady })
@@ -3042,6 +3072,8 @@ export class Updater {
   }
 
   private async automaticCheck(): Promise<void> {
+    if (this.deps.components?.applying || (this.waitingForIdle && this.deps.components?.offer))
+      return
     if (!this.isModeSelected()) return
     if (this.deps.settings().updates.automatic === 'off') return
     const { kind } = this.status.state
@@ -3185,7 +3217,24 @@ export class Updater {
           this.cancellation = token
         }
         this.applyInstallOnQuit(updater, this.deps.settings())
-        if (this.mode === 'link') await this.downloadDiskImage(token)
+        const components = this.deps.components
+        const plan = components?.offer
+        if (plan && plan.version === version && components) {
+          if (!this.run || !this.downloadFile) throw new Error(t('updates.checkFirst'))
+          await components.download(
+            plan,
+            {
+              run: this.run,
+              download: this.downloadFile,
+              progress: (percent) => this.dispatch({ type: 'progress', percent }),
+            },
+            token,
+          )
+          if (downloadGen !== this.channelGeneration) return
+          this.dispatch({ type: 'downloaded', version })
+          if (this.startedBy === 'user')
+            this.beginComponentInstall(plan, this.activeInitiator ?? LOCAL_UPDATE_INITIATOR)
+        } else if (this.mode === 'link') await this.downloadDiskImage(token)
         else await this.downloadFromSources(updater, token)
         completedSuccessfully = true
       } catch (error) {
@@ -3658,6 +3707,12 @@ export class Updater {
       readOnly: base.readOnly,
       ...(base.offSystemVolume ? { offSystemVolume: true } : {}),
       current: base.current,
+      ...(this.deps.components ? { shellVersion: this.deps.components.shellVersion } : {}),
+      ...(this.deps.components?.offer &&
+      'version' in state &&
+      state.version === this.deps.components.offer.version
+        ? { components: this.deps.components.remaining }
+        : {}),
       updatedFrom: base.updatedFrom,
       dismissed: base.dismissed,
       skipped: this.skippedVersion(),

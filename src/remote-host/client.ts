@@ -16,7 +16,7 @@ import { PortRequestError } from '@shared/port-rpc'
 import { Acknowledger } from '@shared/remote/acks'
 import type { ChannelMessage } from '@shared/remote/channel'
 import { DATA_LANE_FEATURE, type LaneTarget } from '@shared/remote/data-lane'
-import { addressKey, isLocalHost } from '@shared/remote/address'
+import { addressKey } from '@shared/remote/address'
 import { deviceId, normalizeDeviceName, isDeviceModel } from '@shared/remote/device'
 import { startDeviceChannel, type DeviceChannel } from '@shared/remote/device-channel'
 import {
@@ -181,7 +181,6 @@ import {
   stricterRelayPolicy,
   type ClientDataLane,
   type DataLaneRelayPolicy,
-  type DataLaneRouteKind,
   type DialDataLaneOptions,
   type DialedDataLane,
   type OpenDataStreamOptions,
@@ -197,6 +196,7 @@ import {
   type RelayRoute,
   type Via,
 } from './dial'
+import { classifyRouteKind, type HostRouteInfo } from './client-route'
 import { publicKeyBytes } from './devices'
 import { connectTransport } from './direct'
 import type { HostStore } from './hosts'
@@ -979,15 +979,20 @@ class HostLink {
     this.sshIdle = new SshIdleMonitor({
       timeoutMs: () => this.sshIdleTimeoutMs(),
       isOnline: () => !this.closed && Boolean(this.host?.ssh) && this.session?.open === true,
-      hasExternalWork: () =>
-        this.requests.externalWaiting > 0 ||
-        this.forwards.hasActive() ||
-        this.client.hasActiveDataWork(this.id),
+      hasExternalWork: () => this.hasActiveRequests(),
       probeRemoteBusy: () => this.probeSshRemoteBusy(),
       onIdleDisconnect: () => this.idleDisconnectSsh(),
       probeTimeoutMs: client.options.sshIdleProbeTimeoutMs,
       now: client.options.now,
     })
+  }
+
+  hasActiveRequests(): boolean {
+    return (
+      this.requests.externalWaiting > 0 ||
+      this.forwards.hasActive() ||
+      this.client.hasActiveDataWork(this.id)
+    )
   }
 
   private get host(): KnownHost | null {
@@ -6682,6 +6687,12 @@ export class HostClient {
     this.links.get(id)?.sshIdlePolicyChanged()
   }
 
+  canRenew(): boolean {
+    if (this.pairings.size || this.managing.size) return false
+    for (const link of this.links.values()) if (link.hasActiveRequests()) return false
+    return true
+  }
+
   /** Whether `hostId` has active Data Lane streams or active client/plugin forward tunnels. */
   hasActiveDataWork(hostId: string): boolean {
     if ((this.dataLanes.getActiveLane(hostId)?.activeStreams ?? 0) > 0) return true
@@ -7716,32 +7727,4 @@ export function disallowsMainOfficialRelay(target: LaneTarget): boolean {
   return dataLaneRelayPolicy(target) !== 'any'
 }
 
-/** Live Control Lane capability and route metadata for a known host. */
-export interface HostRouteInfo {
-  online: boolean
-  supportsDataLane: boolean
-  supportsP2p: boolean
-  onOfficialRelay: boolean
-  onBlockedRdRelay: boolean
-  routeKind: DataLaneRouteKind | null
-}
-
-/** Classifies an established Control or Data Lane transport path into a `DataLaneRouteKind`. */
-export function classifyRouteKind(
-  via: Via,
-  options: {
-    ssh: boolean
-    onCloudRelay: boolean
-    cloudGroup: RelayGroup | 'main' | null
-  },
-): DataLaneRouteKind {
-  if (options.ssh) return 'ssh'
-  if ('peer' in via) return 'p2p'
-  if ('relay' in via) {
-    if (!options.onCloudRelay) return 'own-relay'
-    if (options.cloudGroup === 'main') return 'main-relay'
-    if (options.cloudGroup === 'community') return 'community-relay'
-    return 'official-relay'
-  }
-  return isLocalHost(via.address.host) ? 'lan-direct' : 'direct'
-}
+export { classifyRouteKind, type HostRouteInfo }

@@ -14,6 +14,7 @@ import {
   compareReleaseVersions,
   releaseUrl,
   resolveReleaseNotesErrorBodyKind,
+  type UpdateComponent,
   type ReleaseHighlightLang,
   type ReleaseHighlightTheme,
   type ReleaseNotes,
@@ -47,6 +48,7 @@ import {
   type ReleaseNotesContext,
   type ReleaseNotesTarget,
 } from '@renderer/stores/updates'
+import { componentNote } from './app-updates'
 import { ReleaseNotesContent, ReleaseNotesSkeleton } from './release-notes-content'
 import { ReleaseNotesRangeNote } from './release-notes-range-note'
 import {
@@ -76,6 +78,7 @@ export interface ReleaseNotesDialogViewProps {
   fromVersion?: string | null
   currentVersion?: string | null
   context: ReleaseNotesContext
+  components?: UpdateComponent[]
   canRestart: boolean
   overDialog?: boolean
   loadState: ReleaseNotesLoadState
@@ -96,6 +99,7 @@ export function ReleaseNotesDialogView({
   fromVersion,
   currentVersion = null,
   context,
+  components,
   canRestart,
   overDialog = false,
   loadState,
@@ -141,16 +145,19 @@ export function ReleaseNotesDialogView({
   const isMultiRelease = entries.length > 1
   const primaryHtmlUrl = activeEntry?.release.htmlUrl ?? releaseUrl(activeVersion)
 
-  const eyebrow = buildEyebrow({
-    t,
-    context,
-    canRestart,
-    version: normalizedVersion,
-    normalizedFrom,
-    currentVersion,
-    releaseCount: entries.length,
-    dateLabel: activeDateLabel,
-  })
+  const eyebrow =
+    components && canRestart && context === 'pending'
+      ? componentNote(components)
+      : buildEyebrow({
+          t,
+          context,
+          canRestart,
+          version: normalizedVersion,
+          normalizedFrom,
+          currentVersion,
+          releaseCount: entries.length,
+          dateLabel: activeDateLabel,
+        })
   const errorBodyKind = resolveReleaseNotesErrorBodyKind({
     context,
     canRestart,
@@ -191,7 +198,7 @@ export function ReleaseNotesDialogView({
         </Button>
         <Button size="md" disabled={restarting} onClick={onRestartToUpdate}>
           {restarting && <Spinner />}
-          {t('releaseNotes.restartToUpdate')}
+          {t(components ? 'app.apply' : 'releaseNotes.restartToUpdate')}
         </Button>
       </>
     )
@@ -361,6 +368,7 @@ function ReleaseNotesDialogSession({ target }: { target: ReleaseNotesTarget }) {
   const highlightLang: ReleaseHighlightLang = locale === 'zh-CN' ? 'zh' : 'en'
   const highlightTheme: ReleaseHighlightTheme = dark ? 'dark' : 'light'
 
+  const components = useUpdatesStore((s) => s.status?.components)
   const readyVersion = useUpdatesStore((s) =>
     s.status?.state.kind === 'ready' ? s.status.state.version : null,
   )
@@ -474,6 +482,7 @@ function ReleaseNotesDialogSession({ target }: { target: ReleaseNotesTarget }) {
       currentVersion={currentVersion}
       context={target.context}
       canRestart={canRestart}
+      components={components}
       overDialog={target.overDialog}
       loadState={loadState}
       selectedVersion={activeRelease?.version ?? selectedVersion}

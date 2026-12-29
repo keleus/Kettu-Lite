@@ -26,6 +26,7 @@ import {
   type ReleaseHighlightTheme,
   type ReleaseNotes,
   type ReleaseNotesRange,
+  type UpdateComponent,
   type UpdateDialogTimingState,
 } from '@shared/updates'
 import { SegmentedControl } from '@renderer/components/affect/segmented-control'
@@ -52,6 +53,7 @@ import {
   useUpdatesStore,
 } from '@renderer/stores/updates'
 import { useWebHostStore } from '@renderer/stores/web-host'
+import { componentNote } from './app-updates'
 import { ReleaseNotesContent, ReleaseNotesSkeleton } from './release-notes-content'
 import { ReleaseNotesRangeNote } from './release-notes-range-note'
 import {
@@ -220,6 +222,7 @@ interface ParsedReleaseEntry {
 export type UpdateDialogPendingAction = 'now' | 'whenIdle' | 'stopWaiting'
 
 export interface UpdateDialogViewProps {
+  components?: UpdateComponent[]
   open: boolean
   version: string | null
   /** 当前运行版本，用于眉题里的「从哪个版本更新」。 */
@@ -261,6 +264,7 @@ export interface UpdateDialogViewProps {
  * - 页脚左侧链到 GitHub 发布页，右侧保留「稍后 / 立即重启 / 完成后重启」流程。
  */
 export function UpdateDialogView({
+  components,
   open,
   version,
   currentVersion = null,
@@ -354,15 +358,17 @@ export function UpdateDialogView({
     }
   }
 
-  const description = waiting
-    ? t('dialog.waiting')
-    : waitable
-      ? t(notWaited ? 'dialog.waitableBody' : 'dialog.waitableBodyClean')
-      : busy
-        ? `${t('dialog.stops')}${cgroupWarning}`
-        : normalizedFrom
-          ? t('dialog.readyDescFrom', { from: normalizedFrom })
-          : t('dialog.readyDesc')
+  const description = components
+    ? componentNote(components, waiting)
+    : waiting
+      ? t('dialog.waiting')
+      : waitable
+        ? t(notWaited ? 'dialog.waitableBody' : 'dialog.waitableBodyClean')
+        : busy
+          ? `${t('dialog.stops')}${cgroupWarning}`
+          : normalizedFrom
+            ? t('dialog.readyDescFrom', { from: normalizedFrom })
+            : t('dialog.readyDesc')
 
   const close = () => {
     if (!actionPending) onOpenChange(false)
@@ -389,7 +395,19 @@ export function UpdateDialogView({
   }
 
   let footerActions: ReactNode
-  if (waiting) {
+  if (components && waiting) {
+    footerActions = (
+      <>
+        <Button variant="outline" size="md" disabled={actionPending} onClick={onStopWaiting}>
+          {pendingAction === 'stopWaiting' && <Spinner />}
+          {t('dialog.stopWaiting')}
+        </Button>
+        <Button ref={defaultButton} size="md" disabled={actionPending} onClick={close}>
+          {t('dialog.keepWaiting')}
+        </Button>
+      </>
+    )
+  } else if (waiting) {
     footerActions = (
       <>
         <Button
@@ -441,9 +459,11 @@ export function UpdateDialogView({
         </Button>
         <Button ref={defaultButton} size="md" disabled={actionPending} onClick={onRestartNow}>
           {pendingAction === 'now' && <Spinner />}
-          {resolvedTiming.waitUnavailableReason !== null
-            ? t('dialog.restart')
-            : t('dialog.restartSimple')}
+          {components
+            ? t('app.apply')
+            : resolvedTiming.waitUnavailableReason !== null
+              ? t('dialog.restart')
+              : t('dialog.restartSimple')}
         </Button>
       </>
     )
@@ -466,7 +486,9 @@ export function UpdateDialogView({
         className="rn-dlg rn-dlg--update"
       >
         <AlertDialogHeader data-slot="update-dialog-header">
-          <AlertDialogTitle>{t('dialog.title', { version: version ?? '' })}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {t(components ? 'app.componentTitle' : 'dialog.title', { version: version ?? '' })}
+          </AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -596,7 +618,9 @@ export function UpdateDialog() {
       ? webHostInfo.remoteUpdateFlow === true
       : null
     : true
-  const { work, refresh: refreshWork } = useRunningWork(shown)
+  const components = status?.components
+  const { work: runningWork, refresh: refreshWork } = useRunningWork(shown && !components)
+  const work = components ? null : runningWork
   const now = useNow(shown)
   const timing = useMemo(
     () =>
@@ -742,6 +766,7 @@ export function UpdateDialog() {
       open={shown}
       version={ready?.version ?? null}
       currentVersion={current}
+      components={components}
       range={afterNotes ? null : range}
       rangeLoading={rangeLoading}
       rangeRetrying={rangeRetrying}

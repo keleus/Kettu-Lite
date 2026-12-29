@@ -3,6 +3,7 @@
 
 import type { TFunction } from 'i18next'
 import { i18n } from '@renderer/lib/i18n'
+import { componentCard, componentNote } from './app-updates'
 import {
   deriveBrowserExtensionUpdateOffer,
   type BrowserExtensionDownloadTarget,
@@ -148,9 +149,10 @@ export function fleetErrorCause(error: string | null | undefined, t: TFunction<'
 
 /** What a client waiting to restart waits for, naming background processes when there are any. */
 export function fleetWaitingText(
-  node: Pick<FleetNodeSnapshot, 'backgroundTerminals'> | null | undefined,
+  node: Pick<FleetNodeSnapshot, 'backgroundTerminals' | 'status'> | null | undefined,
   t: TFunction<'updates'>,
 ): string {
+  if (node?.status?.components) return componentNote(node.status.components, true)
   const count = node?.backgroundTerminals ?? 0
   return count > 0 ? t('fleet.nodeWaitingBackground', { count }) : t('fleet.nodeWaitingIdle')
 }
@@ -712,22 +714,30 @@ function buildTasks(
 
   if (restartPlan.showSelfRestart) {
     const id = 'restart-self'
-    const selfActionLabel = t('fleet.restartSelfAction')
-    const selfSub = restartPlan.selfRestartBatchCompleted
-      ? t('fleet.taskRestartSelfSub')
-      : t('fleet.taskRestartSelfReadySub')
+    const parts = selfNode?.status?.components
+    const card = parts ? componentCard(parts) : null
+    const selfActionLabel = t(parts ? 'app.apply' : 'fleet.restartSelfAction')
+    const selfSub = parts
+      ? componentNote(parts)
+      : restartPlan.selfRestartBatchCompleted
+        ? t('fleet.taskRestartSelfSub')
+        : t('fleet.taskRestartSelfReadySub')
     newTasks.push({
       id,
       tone: 'new',
       hostLabel: t('fleet.thisComputer'),
       hostId: null,
-      title: t('fleet.taskRestartSelfTitle'),
+      title: parts
+        ? t('app.ready', { version: selfNode?.targetVersion ?? '' })
+        : t('fleet.taskRestartSelfTitle'),
       sub: selfSub,
-      cardTitle: t('fleet.cardSingleRestartSelfTitle'),
-      cardSub: selfNode
-        ? t('fleet.cardSingleRestartSelfSub', { versions: nodeVersionsText(selfNode) })
-        : selfSub,
-      cardActionLabel: selfActionLabel,
+      cardTitle: card?.title ?? t('fleet.cardSingleRestartSelfTitle'),
+      cardSub:
+        card?.note ??
+        (selfNode
+          ? t('fleet.cardSingleRestartSelfSub', { versions: nodeVersionsText(selfNode) })
+          : selfSub),
+      cardActionLabel: card?.action ?? selfActionLabel,
       directOnCard: true,
       focusRow: fleetTaskRowId(id),
       actionLabel: selfActionLabel,
@@ -745,7 +755,8 @@ function buildTasks(
     if (!node || !node.id) continue
     const host = hostLabelOf(false, node.name, t)
     const id = `restart-remote:${node.id}`
-    const remoteActionLabel = t('fleet.restartRemoteAction', { host })
+    const parts = node.status?.components
+    const remoteActionLabel = parts ? t('app.apply') : t('fleet.restartRemoteAction', { host })
     const remoteSub =
       selfHoldActive && holdHostsText
         ? t('fleet.taskRestartRemoteBatchSub', { hosts: holdHostsText })
@@ -760,10 +771,10 @@ function buildTasks(
       tone: 'new',
       hostLabel: host,
       hostId: node.id,
-      title: t('fleet.taskRestartRemoteTitle', { host }),
-      sub: remoteSub,
-      cardTitle: t('fleet.cardSingleRestartRemoteTitle', { host }),
-      cardSub: remoteCardSub,
+      title: t(parts ? 'app.applyHost' : 'fleet.taskRestartRemoteTitle', { host }),
+      sub: parts ? componentNote(parts) : remoteSub,
+      cardTitle: t(parts ? 'app.applyHost' : 'fleet.cardSingleRestartRemoteTitle', { host }),
+      cardSub: parts ? componentCard(parts).note : remoteCardSub,
       cardActionLabel: remoteActionLabel,
       directOnCard: true,
       focusRow: fleetTaskRowId(id),

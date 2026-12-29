@@ -525,8 +525,9 @@ export class PortHub {
     ]
   }
 
-  closeAll(): void {
+  closeAll(renewDevices = false): void {
     for (const [portId, channel] of [...this.ports]) {
+      if (renewDevices && this.devices.has(portId)) channel.prepareRenewal?.()
       this.ports.delete(portId)
       this.devices.delete(portId)
       this.windowIds.delete(portId)
@@ -545,6 +546,8 @@ export class PortHub {
     channel: PortChannel<FromPort<HostEvent>>,
     data: unknown,
   ): Promise<void> {
+    // A queued device request must never lose its device restrictions after closeAll.
+    if (this.ports.get(portId) !== channel) return
     const message = data as { type?: unknown; id?: unknown; method?: unknown; params?: unknown }
     if (typeof message !== 'object' || message === null || message.type !== 'request') {
       this.deps.log('warn', `Port ${portId} sent a message that is not a request`)

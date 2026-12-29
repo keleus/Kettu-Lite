@@ -29,10 +29,13 @@ const TYPES: Record<string, string> = {
   '.ttf': 'font/ttf',
 }
 
+type ComponentReader = (name: string) => Promise<Buffer | null | undefined>
+
 /** Answers one request with a file of the built renderer in `root`, and nothing outside it. */
 export async function respondAppFile(
   request: Pick<Request, 'method' | 'url'>,
   root: string,
+  component?: ComponentReader,
 ): Promise<Response> {
   if (request.method !== 'GET') return new Response(null, { status: 405 })
   const url = URL.parse(request.url)
@@ -44,7 +47,9 @@ export async function respondAppFile(
     return new Response(null, { status: 404 })
   }
   try {
-    const data = await readFile(join(root, url.pathname))
+    const asset = await component?.(url.pathname.slice(1))
+    if (asset === null) return new Response(null, { status: 404 })
+    const data = asset ?? (await readFile(join(root, url.pathname)))
     return new Response(data, {
       headers: {
         'Content-Type': TYPES[extname(url.pathname)] ?? 'application/octet-stream',
@@ -81,7 +86,8 @@ export function serveAppPage(
   session: Session,
   root: string,
   isOwnPage: (url: string | undefined) => boolean,
+  component?: ComponentReader,
 ): void {
-  session.protocol.handle(APP_SCHEME, (request) => respondAppFile(request, root))
+  session.protocol.handle(APP_SCHEME, (request) => respondAppFile(request, root, component))
   refuseRequests(session, (details) => isForeignAppRequest(details, isOwnPage))
 }

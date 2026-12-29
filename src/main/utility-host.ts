@@ -1,4 +1,6 @@
 import { BrowserWindow, MessageChannelMain, utilityProcess } from 'electron'
+import type { HostCode } from './components/host-code'
+import componentBootPath from './components/host-entry?modulePath'
 import { compileCacheDir } from './compile-cache'
 import { hostInspectEnv, hostInspector } from './debug-mode'
 import hostBootPath from './host-boot?modulePath'
@@ -40,7 +42,39 @@ export class UtilityHost<ToChild, FromChild extends { type: string }> extends Ut
   ToChild,
   FromChild
 > {
-  constructor(config: UtilityHostConfig<ToChild, FromChild>) {
-    super(config, ELECTRON_RUNTIME)
+  constructor(config: UtilityHostConfig<ToChild, FromChild> & { code?: HostCode }) {
+    const { code } = config
+    super(
+      !code
+        ? config
+        : {
+            ...config,
+            onStartFailed: () => code.startupFailed(),
+            onReady: () => {
+              code.settled()
+              config.onReady?.()
+            },
+            onExit: (clean, reason) => {
+              code.settled()
+              config.onExit?.(clean, reason)
+            },
+          },
+      !code
+        ? ELECTRON_RUNTIME
+        : {
+            ...ELECTRON_RUNTIME,
+            fork(modulePath, args, options) {
+              const selected = code.active
+              if (!selected) return ELECTRON_RUNTIME.fork(modulePath, args, options)
+              code.begin()
+              const { kind, file, size, sha512 } = selected
+              return utilityProcess.fork(
+                componentBootPath,
+                [...args, modulePath, kind, file, String(size), sha512],
+                options,
+              )
+            },
+          },
+    )
   }
 }

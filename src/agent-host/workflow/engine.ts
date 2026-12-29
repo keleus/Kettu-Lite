@@ -8613,6 +8613,11 @@ export class TaskEngine implements TaskSessionHooks {
       })
   }
 
+  hasRunningTask(): boolean {
+    for (const task of this.tasks.values()) if (task.status === 'running') return true
+    return false
+  }
+
   /** The tasks with a step that starts here and has no session to show for it yet. */
   startingTasks(): { id: string; title: string }[] {
     return [...this.tasks.values()]

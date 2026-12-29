@@ -136,6 +136,11 @@ export interface UtilityHostConfig<ToChild, FromChild extends { type: string }> 
   stoppedType: FromChild['type']
   /** Says that the process ends itself and wants another in its place at once, which is no crash. */
   renewingType?: FromChild['type']
+  /** An idle host accepted a request to restart into a new version. */
+  updatingType?: FromChild['type']
+  /** A requested code change was declined because the host still has work. */
+  deferredType?: FromChild['type']
+  onStartFailed?(): void
   /** Says that this start does long work first, so it gets `SLOW_START_MS` to be ready. */
   slowStartType?: FromChild['type']
   /** Says that startup is advancing through steps; extends the ready wait up to `maxStartMs`. */
@@ -222,6 +227,12 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
   private silentSince: number | null = null
   /** The user asked for another process in place of one that does not answer. */
   private replacing = false
+  private change: {
+    previous: UtilityProcess
+    activate(): void
+    finish(applied: boolean, error?: Error): void
+    timer: NodeJS.Timeout
+  } | null = null
 
   constructor(
     private readonly config: UtilityHostConfig<ToChild, FromChild>,
@@ -287,6 +298,36 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
     this.resetClients(false)
     this.spawn()
     return true
+  }
+
+  /** The old host makes the final idle decision. Never force an exit to apply new code. */
+  renewWhenIdle(request: ToChild, activate: () => void): Promise<boolean> {
+    const previous = this.child
+    if (
+      !previous ||
+      !this.answers ||
+      this.renewing ||
+      this.idleStopping ||
+      this.shutDown ||
+      this.change
+    ) {
+      return Promise.resolve(false)
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => finish(false), READY_TIMEOUT_MS)
+      const finish = (applied: boolean, error?: Error): void => {
+        clearTimeout(timer)
+        this.change = null
+        if (error) reject(error)
+        else resolve(applied)
+      }
+      this.change = { previous, activate, finish, timer }
+      try {
+        previous.postMessage(request)
+      } catch {
+        finish(false)
+      }
+    })
   }
 
   /** Hands a fresh port to the page in `webContents`, now or as soon as the process is ready. */
@@ -384,6 +425,7 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
     shutdownMessage: ToChild = this.config.shutdownMessage,
   ): Promise<void> {
     this.shutDown = true
+    this.change?.finish(false)
     this.restartAfterIdleStop = false
     this.clearIdleTimer()
     if (this.restartTimer) clearTimeout(this.restartTimer)
@@ -578,6 +620,7 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
         ...(this.config.execArgv?.length ? { execArgv: this.config.execArgv } : {}),
       })
     } catch (error) {
+      this.startFailed()
       this.record('crash', 'fork failed')
       this.log.error('Could not start', error)
       this.scheduleRestart()
@@ -672,6 +715,7 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
       this.lastStartStep = null
       if (this.status !== 'starting') return
       this.status = 'ready'
+      this.change?.finish(true)
       this.lastActivityAt = this.now()
       this.policy.ready(this.now())
       this.record('ready', child.pid ? `pid ${child.pid}` : undefined)
@@ -710,7 +754,12 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
       this.awaitReady(child, Math.min(readyMs, remaining), remaining <= readyMs)
       return
     }
-    if (typed.type === this.config.renewingType) {
+    if (typed.type === this.config.deferredType) {
+      this.change?.finish(false)
+      return
+    }
+    if (typed.type === this.config.renewingType || typed.type === this.config.updatingType) {
+      if (typed.type !== this.config.updatingType) this.change?.finish(false)
       this.renewing = true
       return
     }
@@ -730,6 +779,11 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
     }
   }
 
+  private startFailed(): void {
+    this.change?.finish(false, new Error('Updated host did not start'))
+    this.config.onStartFailed?.()
+  }
+
   private handleExit(child: UtilityProcess, code: number): void {
     if (child !== this.child) return
     if (this.failedInitChild === child) this.failedInitChild = null
@@ -743,6 +797,8 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
     this.stopWatchingAlive()
     this.runtime.onInspector(this.config.label, null)
     const clean = this.cleanStop
+    if (this.status === 'starting') this.startFailed()
+    if (this.change?.previous === child && (!clean || !this.renewing)) this.change.finish(false)
     const wasIdleStop = this.idleStopping && !this.shutDown
     const shouldRestart = this.restartAfterIdleStop || this.pendingConnects.size > 0
     this.idleStopping = false
@@ -778,6 +834,11 @@ export class UtilityHostCore<ToChild, FromChild extends { type: string }> {
       return
     }
     if (this.renewing && clean) {
+      if (this.change) {
+        // The new process has its own ready watchdog. Keep the old one's deadline until exit.
+        clearTimeout(this.change.timer)
+        this.change.activate()
+      }
       this.record('exit', 'renewing')
       this.log.info('Starting it again, as it asked')
       this.resetClients(false)

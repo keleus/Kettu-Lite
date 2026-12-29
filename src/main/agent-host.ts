@@ -90,6 +90,7 @@ import type {
   SshVaultSnapshot,
 } from '@shared/ssh-vault'
 import { isUpdateResumeSession, type UpdateResumeSession } from '@shared/update-resume'
+import type { HostCode, HostPackage } from './components/host-code'
 import agentHostPath from '../agent-host/index?modulePath'
 // The host's own bundle is built without electron-vite's worker plugin, so main builds this one.
 import clineHostPath from '../agent-host/cline/cline-host?modulePath'
@@ -134,6 +135,8 @@ import {
 const log = createLogger('agent-host')
 
 export interface AgentHostDeps {
+  code?: HostCode
+  appVersion?(): string
   settings(): HostSettings
   /** The only events a page's port takes, as the menu bar panel's; undefined for every event. */
   portEvents?(webContents: WebContents): readonly string[] | undefined
@@ -606,13 +609,14 @@ export class AgentHost {
       label: 'agent-host',
       channel: 'agent-host',
       modulePath: agentHostPath,
+      code: this.deps.code,
       serviceName: 'Kettu Agent Host',
       execArgv: [...AGENT_HOST_EXEC_ARGV],
       env: { UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || '16' },
       initMessage: (failedStarts, replacesSilent) => ({
         type: 'host:init',
         userDataPath: app.getPath('userData'),
-        appVersion: app.getVersion(),
+        appVersion: this.deps.appVersion?.() ?? app.getVersion(),
         platform: process.platform,
         isPackaged: app.isPackaged,
         nodeRuntime: electronNodeRuntime(),
@@ -677,6 +681,8 @@ export class AgentHost {
       stoppedType: 'host:stopped',
       alive: { ask: { type: 'host:alive' }, answer: 'host:alive' },
       renewingType: 'host:renewing',
+      updatingType: 'host:updating',
+      deferredType: 'host:renew-deferred',
       slowStartType: 'host:slow-start',
       progressType: 'host:startup-progress',
       stuckType: 'host:stuck',
@@ -684,6 +690,21 @@ export class AgentHost {
       onReady: () => this.deps.onReady?.(),
       onExit: (clean) => this.exited(clean),
     })
+  }
+
+  private updating: Promise<boolean> | null = null
+
+  async applyComponent(next: HostPackage | null): Promise<boolean> {
+    const { code } = this.deps
+    if (!code || this.updating) return false
+    this.updating = this.host.renewWhenIdle({ type: 'host:renew-if-idle' }, () => {
+      code.active = next
+    })
+    try {
+      return await this.updating
+    } finally {
+      this.updating = null
+    }
   }
 
   get state(): UtilityHostState {
@@ -732,7 +753,8 @@ export class AgentHost {
    * A port for a paired device's session, which the host serves with what devices may do; null
    * while the host is not running.
    */
-  connectDevice(device: PortDevice): MessagePortMain | null {
+  async connectDevice(device: PortDevice): Promise<MessagePortMain | null> {
+    if (this.updating) await this.updating
     if (this.host.state !== 'ready') return null
     const { port1, port2 } = new MessageChannelMain()
     if (this.host.post({ type: 'host:connect', device }, [port1])) return port2

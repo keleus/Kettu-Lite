@@ -23,11 +23,19 @@ The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/re
 
 The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 
-On Apple Silicon Macs, use the DMG for the first installation and for one last manual upgrade from 0.1.113-beta.5.lite or earlier. Drag Kettu Lite into Applications and open it there. Subsequent releases use a signed update manifest and a ZIP. In Settings → About → Automatic updates, choose **Download, install on quit** or **Download, install when I restart**. The new version takes effect on the next launch. A manual Beta check requests a fresh release list.
+On Apple Silicon Macs, use the DMG for the first installation and for one last manual upgrade from 0.1.113-beta.5.lite or earlier. Drag Kettu Lite into Applications and open it there. Existing users need one full app update to enable component updates. A manual Beta check requests a fresh release list.
 
-Each release includes an Apple Silicon DMG and an update ZIP. Pushes to `main` run [Linux checks](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml). Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version. The script adds the Lite marker to the app version, file names and signed manifest. Use the resulting `vX.Y.Z-beta.N.lite` or `vX.Y.Z-lite` tag when publishing.
+Compatible releases use the signed manifest to download just the components that changed. In Settings → Updates, **Download, let me install** waits for you to apply the update. **Download, install on quit** also stages it for the next launch when you quit normally. You can apply a downloaded component update without quitting Kettu.
 
-The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/kettu-lite/signing`) and writes the verified DMG and ZIP, signed update manifest and checksums to `dist/releases/v<version>/`. Keep the same macOS signing certificate across releases. Publish all seven files together on GitHub Releases at the commit in `build-info.json`. Mark beta releases as pre-releases. The app is self-signed without Apple notarization.
+- The desktop interface, including the model picker, refreshes after windows save their drafts and finish editing. Sessions, terminals and device connections stay open.
+- The session service waits for running work and approvals to finish before restarting.
+- Device connections wait for pairing, transfers and port forwarding to finish. Paired devices may briefly reconnect. Local sessions keep running.
+
+Component updates leave the signed app on disk untouched. Settings → About shows the installed version separately when it differs from the running version. Changes to the app shell, native helpers or shared interfaces still require a full update and may trigger a macOS Keychain prompt.
+
+Each release includes an Apple Silicon DMG, an update ZIP and three `.pack` files. Pushes to `main` run [Linux checks](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml). Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version. The script adds the Lite marker to the app version, file names and signed manifest. Use the resulting `vX.Y.Z-beta.N.lite` or `vX.Y.Z-lite` tag when publishing.
+
+The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/kettu-lite/signing`) and writes the verified DMG, ZIP and component packages, signed update manifest and checksums to `dist/releases/v<version>/`. Keep the same macOS signing certificate across releases. Publish all ten files together on GitHub Releases at the commit in `build-info.json`. Mark beta releases as pre-releases. The app is self-signed without Apple notarization.
 
 ## Defaults
 

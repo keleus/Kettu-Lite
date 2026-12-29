@@ -1105,7 +1105,7 @@ export function startRemoteHost(
       host: {
         name: hostName,
         platform,
-        version: appVersion,
+        version: init!.appVersion,
         ...(systemName ? { systemName } : {}),
         ...(clientDeviceId ? { deviceId: clientDeviceId } : {}),
       },
@@ -1428,7 +1428,7 @@ export function startRemoteHost(
         platform,
         relays,
         ...(pin ? { pin } : {}),
-        version: appVersion,
+        version: init!.appVersion,
       }
     }
     const started: Serving = {
@@ -1633,7 +1633,7 @@ export function startRemoteHost(
   async function connectOut(
     device: NonNullable<Init['device']>,
   ): Promise<{ client: HostClient; deviceId: string; report(): void }> {
-    const { userDataPath, appVersion } = init!
+    const { userDataPath } = init!
     await peersReady
     const key = await importKeyPair(Buffer.from(device.privateKey, 'base64'))
     const ownDeviceId = await deviceId(key.publicKey)
@@ -1642,7 +1642,11 @@ export function startRemoteHost(
     const started: HostClient = new HostClient({
       key,
       hosts,
-      client: { kind: device.kind ?? 'desktop', version: appVersion, platform: device.platform },
+      client: {
+        kind: device.kind ?? 'desktop',
+        version: init!.appVersion,
+        platform: device.platform,
+      },
       ...(device.browser !== undefined ? { browser: device.browser } : {}),
       name: () => hostName,
       disconnected: Array.isArray(init!.disconnectedHosts) ? init!.disconnectedHosts : [],
@@ -2766,6 +2770,12 @@ export function startRemoteHost(
           windowEvents.setWindowPace(message.windowId, message.paceMs)
         }
         break
+      case 'remote-host:app-version':
+        // Future handshakes advertise this release without renegotiating existing links.
+        if (init) init.appVersion = message.version
+        if (live) live.server.options.host.version = message.version
+        if (client) client.options.client.version = message.version
+        break
       case 'remote-host:host-name':
         if (typeof message.name === 'string') {
           hostName = message.name
@@ -2982,8 +2992,25 @@ export function startRemoteHost(
           client?.closeForwards(message.hostId, message.sessionId)
         }
         break
+      case 'remote-host:renew-if-idle':
       case 'remote-host:shutdown': {
-        const reason = message.reason === 'remote_off' ? 'remote_off' : 'stopping'
+        if (message.type === 'remote-host:renew-if-idle') {
+          if (
+            activeTransfers.size ||
+            inbox.activeCount ||
+            userForwards.activeCount() ||
+            (live && !live.server.canRenew()) ||
+            (client && !client.canRenew())
+          ) {
+            send({ type: 'remote-host:renew-deferred' })
+            break
+          }
+          send({ type: 'remote-host:renewing' })
+        }
+        const reason =
+          message.type === 'remote-host:shutdown' && message.reason === 'remote_off'
+            ? 'remote_off'
+            : 'stopping'
         if (!running) {
           remoteBridge.dispose()
           void pluginStreamBus.dispose().finally(() => {

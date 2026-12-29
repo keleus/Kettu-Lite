@@ -296,6 +296,8 @@ export interface DebouncedDraftStore<TDraft extends DraftContentSummary> {
   read(sessionId: string): TDraft
   write(sessionId: string, draft: TDraft): void
   flush(sessionId: string): void
+  /** False if an edit still only exists in this window, e.g. after a storage quota error. */
+  flushForReload(): boolean
   clear(sessionId: string): void
   draftIds(): string[]
   draftedSessions(): string[]
@@ -465,6 +467,10 @@ export function createDebouncedDraftStore<TDraft extends DraftContentSummary>(
     read,
     write,
     flush,
+    flushForReload() {
+      for (const id of dirty) flush(id)
+      return dirty.size === 0
+    },
     clear,
     draftIds,
     draftedSessions,

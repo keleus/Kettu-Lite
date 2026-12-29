@@ -52,7 +52,7 @@ export interface QuitDeps {
   /** Tri-state busy terminal query distinguishing confirmed idle from timeouts. */
   queryBusyTerminals?(timeoutMs: number): Promise<BusyQueryResult<BusyTerminal>>
   /** Stops both hosts and flushes every pending write. */
-  shutDown(): Promise<void>
+  shutDown(reason: QuitReason): Promise<void>
   /** Captures running user sessions right before stopping hosts for an immediate update restart. */
   captureUpdateResume?(timeoutMs: number): Promise<void>
   /** Clears any staged update-resume file when an update restart fails, cancels, or is skipped. */
@@ -175,6 +175,15 @@ export class QuitFlow {
       event.preventDefault()
       this.request('quit')
     })
+  }
+
+  get canRefreshWindows(): boolean {
+    return (
+      this.phase === 'idle' &&
+      !this.pendingFlush.size &&
+      !this.unsavedFiles().length &&
+      !this.unsavedGuardCount()
+    )
   }
 
   get quitting(): boolean {
@@ -841,7 +850,7 @@ export class QuitFlow {
     }
     const started = performance.now()
     const [shutDownResult] = await Promise.allSettled([
-      this.deps.shutDown(),
+      this.deps.shutDown(effectiveReason),
       pendingClearUpdateResume,
     ])
     if (shutDownResult.status === 'rejected') throw shutDownResult.reason

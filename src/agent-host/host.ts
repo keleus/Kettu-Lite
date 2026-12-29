@@ -5494,6 +5494,10 @@ export class AgentHost {
     events: readonly string[] | null = null,
     windowId: number | null = null,
   ): string {
+    if (this.stopping) {
+      channel.close()
+      return ''
+    }
     return this.hub.add(channel, device, events, windowId)
   }
 
@@ -8222,7 +8226,32 @@ export class AgentHost {
 
   /** Why no run may start now: a project's folder is being changed. Null when they may. */
   private runsHeld(): string | null {
+    if (this.stopping) return 'The session service is restarting.'
     return this.folderChange.held ? t('project.folderChanging') : null
+  }
+
+  /** Check and stop accepting work on the same event-loop turn, before the first await. */
+  async renewIfIdle(): Promise<void> {
+    const { send, exit } = this.options
+    if (
+      !exit ||
+      this.startupLoading ||
+      this.stopping ||
+      this.folderChange.state().current ||
+      this.hub.activeRequestCount ||
+      this.activeWorkflowPlans.size ||
+      this.tasks.startingTasks().length ||
+      this.tasks.hasRunningTask() ||
+      this.routines.activeRuns().length ||
+      !this.sessions.canRenew()
+    ) {
+      send({ type: 'host:renew-deferred' })
+      return
+    }
+    send({ type: 'host:updating' })
+    this.hub.closeAll(true)
+    await this.shutdown()
+    exit()
   }
 
   busy(requestId: number): void {

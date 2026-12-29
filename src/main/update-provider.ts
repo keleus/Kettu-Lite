@@ -11,6 +11,7 @@ import type {
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider'
 import { STABLE_RELEASE_VERSION, type UpdateChannel } from '@shared/updates'
 import { parse } from 'yaml'
+import type { ComponentUpdates } from './components/updates'
 import { t, tEnglish } from './i18n'
 import type { Logger } from './log'
 import { GitHubRateLimit } from './release-notes-range'
@@ -34,6 +35,7 @@ const MAX_SMALL_FILE = 256 * 1024
 export interface FeedDeps {
   /** The version running, which no source may offer to go back from. */
   current: string
+  components?: Pick<ComponentUpdates, 'version' | 'checked'>
   userAgent: string
   log: Logger
   /** Active release channel (`'stable'` or `'beta'`); defaults to `'stable'` when omitted. */
@@ -174,7 +176,12 @@ export function sourcesProvider(
       const timeoutMs = BUILT_IN_SOURCES.connectTimeoutSeconds * 1000
       try {
         const info = await this.readUpdateFile(name, timeoutMs, deps.channel?.() === 'beta')
-        if (!info)
+        // Electron compares against the installed shell. An applied component release may
+        // already be newer than it, even after a channel change.
+        if (
+          !info ||
+          (deps.components && compareVersions(info.version, deps.components.version) <= 0)
+        )
           return { version: deps.current, files: [], path: '', sha512: '', releaseDate: '' }
         // electron-updater rejects downgrades. Never arm a download for an older manifest.
         if (compareVersions(info.version, deps.current) >= 0) {
@@ -280,6 +287,12 @@ export function sourcesProvider(
       }
       if (!Array.isArray(info.files) || info.files.length === 0 || !info.files.every(isFileInfo)) {
         throw sourceError('updates.noFiles', { name }, true)
+      }
+      if (name === 'latest-mac.yml') {
+        deps.components?.checked(info, {
+          feed: file.toString('base64'),
+          signature: signature.toString('latin1'),
+        })
       }
       return info
     }

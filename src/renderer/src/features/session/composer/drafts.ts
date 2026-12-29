@@ -319,6 +319,14 @@ const store = createDebouncedDraftStore<Draft>({
   },
 })
 
+export function prepareDraftsForUpdate(): boolean {
+  if (!store.flushForReload()) return false
+  for (const id of store.draftIds()) {
+    if (readPendingSend(id)?.unsure) return false
+  }
+  return true
+}
+
 function flushAllDrafts(): void {
   for (const sessionId of store.draftIds()) store.flush(sessionId)
 }

@@ -771,7 +771,7 @@ function FleetReviewPopover({
               }}
               className={CARD_BUTTON}
             >
-              {t('fleet.restartSelfAction')}
+              {t(updateStatus?.components ? 'app.apply' : 'fleet.restartSelfAction')}
             </Button>
           ) : sections.showUpdateAll ? (
             <Button

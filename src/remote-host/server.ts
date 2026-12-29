@@ -9,7 +9,7 @@
 import { isRemovedHostMethod } from '@shared/lite'
 import { addLogSecret, logLevel, writeLog } from '@shared/log/process-log'
 import { randomBytes } from 'node:crypto'
-import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
+import { open, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import type { ArtifactTypeInfo } from '@shared/artifact-types'
@@ -84,7 +84,6 @@ import {
   negotiate,
   parseHello,
   parsePromote,
-  portDeviceFromHello,
   RESPONSE_STREAM_FEATURE,
   RESUME_MS,
   RESUME_VERSION,
@@ -162,7 +161,15 @@ import { DeviceRemoteDesktop, isRemoteDesktopRpcMethod } from './device-remote-d
 import type { DiscoveryRequests, DiscoverySlot } from './discovery'
 import { DeviceTerminal, isTerminalMethod, notAllowed } from './device-terminal'
 import type { DeviceStore, RemovedDevice } from './devices'
-import { bytesSource, chunkStreamSource, Downloads, fileSource } from './downloads'
+import { openDeviceAgentPort } from './device-agent-port'
+import {
+  bytesSource,
+  chunkStreamSource,
+  Downloads,
+  fileSource,
+  mediaRange,
+  openMedia,
+} from './downloads'
 import {
   defaultArchiveFilename,
   resolveHostPath,
@@ -886,6 +893,12 @@ export class RemoteServer {
     return count
   }
 
+  canRenew(): boolean {
+    for (const lane of this.dataLanes) if (lane.activeStreams) return false
+    for (const session of this.sessions) if (!session.canRenew()) return false
+    return true
+  }
+
   connectionEnded(connection: DeviceConnection): void {
     this.connections.delete(connection)
   }
@@ -1378,9 +1391,7 @@ class DeviceConnection {
       kept?.end()
     }
     this.state = 'opening'
-    const port = await this.server.options.openAgentPort(
-      portDeviceFromHello(device, hello.features),
-    )
+    const port = await openDeviceAgentPort(this.server, device, hello.features, version)
     if (this.state !== 'opening') return port?.close()
     if (!port) return this.close('unavailable')
     const session = new DeviceSession(this.server, this.device, version, port)
@@ -1744,6 +1755,18 @@ class DeviceSession {
     })
   }
 
+  canRenew(): boolean {
+    return (
+      !this.pendingRequests.size &&
+      !this.asking.size &&
+      !this.fileReads &&
+      !this.mediaReads &&
+      !this.uploads.active &&
+      !this.downloads.active &&
+      !this.forwards.active
+    )
+  }
+
   /** Whether the session runs on a connection now. */
   get connected(): boolean {
     return this.state === 'open'
@@ -1836,6 +1859,10 @@ class DeviceSession {
     })
     port.onMessage((data) => {
       if (this.answered(data)) return
+      if ((data as { type?: unknown })?.type === 'resync') {
+        this.hostShown = this.hostShownBot = false
+        this.syncHostShown()
+      }
       this.forwards.observe(data)
       this.fromHost(data)
       this.toDevice(data)
@@ -3258,42 +3285,5 @@ function onWire(error: PortError): PortError {
     code: error.code,
     message: error.message,
     ...(error.data === undefined ? {} : { data: error.data }),
-  }
-}
-
-/** The part of a file a `media.read` asks for, or why its numbers are not one. */
-function mediaRange(params: unknown): { offset: number; length: number | null } | string {
-  const { offset, length } = (typeof params === 'object' && params !== null ? params : {}) as {
-    offset?: unknown
-    length?: unknown
-  }
-  const count = (value: unknown) =>
-    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-  if (offset !== undefined && !count(offset)) return 'offset must be a whole number of bytes'
-  if (length !== undefined && !count(length)) return 'length must be a whole number of bytes'
-  return {
-    offset: (offset as number | undefined) ?? 0,
-    length: (length as number | undefined) ?? null,
-  }
-}
-
-/**
- * The file the agent host authorized, open, when it is still a regular file at the same real
- * path; null otherwise, as when it was swapped for a link since.
- */
-async function openMedia(
-  real: string,
-): Promise<{ handle: FileHandle; size: number; mtimeMs: number; ctimeMs: number } | null> {
-  try {
-    if ((await realpath(real)) !== real) return null
-    const handle = await open(real, 'r')
-    const info = await handle.stat().catch(() => null)
-    if (info?.isFile()) {
-      return { handle, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs }
-    }
-    await handle.close()
-    return null
-  } catch {
-    return null
   }
 }

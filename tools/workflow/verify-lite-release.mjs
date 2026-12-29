@@ -59,12 +59,15 @@ const expected = [
   'latest-mac.yml.sig',
   `Kettu-Lite-${build.version}-arm64.dmg`,
   `Kettu-Lite-${build.version}-arm64-mac.zip`,
+  ...['ui', 'agent', 'remote'].map((kind) => `Kettu-Lite-${build.version}-arm64-${kind}.pack`),
 ]
 if (
   files.size !== expected.length ||
   checked.size !== expected.length ||
   expected.some((name) => !checked.has(name))
 ) {
-  throw new Error('Expected the Apple Silicon DMG, update ZIP and signed release metadata')
+  throw new Error(
+    'Expected the Apple Silicon DMG, update ZIP, components and signed release metadata',
+  )
 }
 console.log(`Verified ${checked.size} files for Kettu Lite ${build.version} at ${commit}`)

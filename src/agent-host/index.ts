@@ -25,6 +25,7 @@ function channel(port: MessagePortMain): PortChannel {
       port.start()
     },
     onClose: (listener) => port.on('close', listener),
+    prepareRenewal: () => port.postMessage({ type: 'agent:renewing' }),
     close: () => port.close(),
   }
 }

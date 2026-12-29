@@ -273,6 +273,7 @@ import { TrayHostAgentsFeed } from './tray-host-agents'
 import { openIslandTarget, openTrayTarget, TrayPanel } from './tray-panel'
 import { TRAY_HOST_EVENTS } from '@shared/tray'
 import { Updater } from './updater'
+import { ComponentUpdates } from './components/updates'
 import { clearUpdateResume, saveUpdateResume } from './update-resume'
 import { devUserDataPath } from './user-data'
 import {
@@ -477,8 +478,27 @@ async function start(): Promise<void> {
   allowCallStacks(session.defaultSession, (url) => rendererPage(url) !== null)
   const windowHangs = createWindowHangWatch(app.commandLine.hasSwitch('remote-debugging-port'))
   const [settings, windowState, appState, themeFolder, themeSources, pluginThemes] = await loading
+  const components =
+    isBuiltRenderer &&
+    app.isPackaged &&
+    process.platform === 'darwin' &&
+    process.arch === 'arm64' &&
+    import.meta.env.MAIN_VITE_UPDATE_MODE === 'install'
+      ? await ComponentUpdates.open(
+          __dirname,
+          userDataPath,
+          app.getVersion(),
+          settings.get().updates.channel,
+        )
+      : undefined
+  const runningVersion = (): string => components?.version ?? app.getVersion()
   if (isBuiltRenderer) {
-    serveAppPage(session.defaultSession, rendererRoot, (url) => rendererPage(url) === 'index')
+    serveAppPage(
+      session.defaultSession,
+      rendererRoot,
+      (url) => rendererPage(url) === 'index',
+      components ? (name) => components.windows.read(name) : undefined,
+    )
   }
   const windowPageReady = openWindowOverAppScheme(appState)
   const themeTweaks = await readThemeTweaksFolder(
@@ -1194,6 +1214,8 @@ async function start(): Promise<void> {
     )
   }
   const agentHost = new AgentHost({
+    code: components?.agent,
+    appVersion: () => components?.launchVersion('agent') ?? app.getVersion(),
     settings: () => buildHostSettings(),
     // The menu bar panel's port takes only the events it draws, never sessions or requests.
     portEvents: (webContents) => (trayPanel?.owns(webContents) ? TRAY_HOST_EVENTS : undefined),
@@ -1467,7 +1489,7 @@ async function start(): Promise<void> {
         name: hostName(),
         os: osRelease,
         arch: process.arch,
-        version: app.getVersion(),
+        version: runningVersion(),
         ...(deviceId ? { device_id: deviceId } : {}),
       })
     },
@@ -1634,7 +1656,7 @@ async function start(): Promise<void> {
       ...(remoteHost.hostId ? { hostId: remoteHost.hostId } : {}),
       ...(remoteHost.deviceId ? { deviceId: remoteHost.deviceId } : {}),
       platform: process.platform,
-      version: app.getVersion(),
+      version: runningVersion(),
       model: computerModel,
     },
     hosts: remoteHost.hosts,
@@ -1916,8 +1938,11 @@ async function start(): Promise<void> {
     },
   })
   const remoteHost: RemoteHost = new RemoteHost({
+    code: components?.remote,
     userDataPath,
-    appVersion: app.getVersion(),
+    get appVersion() {
+      return components?.launchVersion('remote') ?? app.getVersion()
+    },
     identity: () => loadIdentity(userDataPath, identityCipher),
     newIdentity: () => newIdentity(userDataPath, identityCipher),
     relayKey: () => loadRelayKey(userDataPath, identityCipher),
@@ -2344,7 +2369,16 @@ async function start(): Promise<void> {
     (url) => drawsThemes(rendererPage(url)),
   )
   let quit: QuitFlow | null = null
+  if (components) {
+    components.services = {
+      canRefresh: () => !!quit?.canRefreshWindows && !remoteHost.pairingActive,
+      agent: (code) => agentHost.applyComponent(code),
+      remote: (code) => remoteHost.applyComponent(code),
+    }
+  }
+  let announcedVersion = runningVersion()
   const updater = new Updater({
+    components,
     appState,
     settings: () => settings.get(),
     requestRestart: (confirmed, resumeAfterUpdate = true, options) =>
@@ -2375,6 +2409,11 @@ async function start(): Promise<void> {
       manualRequest: (options) => net.request(options),
     }),
     changed: (status) => {
+      if (announcedVersion !== status.current) {
+        announcedVersion = status.current
+        remoteHost.setAppVersion(status.current)
+        broadcast('hosts:changed', hostsStatus())
+      }
       hostAdmin?.updatesChanged(status)
       island.updatesChanged()
       announceUpdate(status)
@@ -2389,9 +2428,15 @@ async function start(): Promise<void> {
     const { version, ready } = update
     const words = {
       title: islandT(ready ? 'pop.appReady' : 'pop.appAvailable', { version }),
-      body: islandT(ready ? 'pop.appReadyBody' : 'pop.appAvailableBody'),
+      body: islandT(
+        status.components
+          ? 'notice.appApplyNote'
+          : ready
+            ? 'pop.appReadyBody'
+            : 'pop.appAvailableBody',
+      ),
     }
-    if (island.updatePopped(ready, words)) {
+    if (island.updatePopped(ready && !status.components, words)) {
       if (settings.get().notifications.updates) playScenarioSound('turnEnded', settings.get())
       return
     }
@@ -2416,7 +2461,7 @@ async function start(): Promise<void> {
       })
     },
     clearUpdateResume: () => clearUpdateResume(userDataPath),
-    shutDown: async () => {
+    shutDown: async (reason) => {
       notificationSoundPlayer.dispose()
       clockJump?.stop()
       // While the hosts still run, and never when the system is what waits.
@@ -2439,7 +2484,7 @@ async function start(): Promise<void> {
           { name: 'settings', flush: () => settings.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'window-state', flush: () => windowState.flush(EXIT_FLUSH_OPTIONS) },
           { name: 'app-state', flush: () => appState.flush(EXIT_FLUSH_OPTIONS) },
-          { name: 'updater', flush: () => updater.flush() },
+          { name: 'updater', flush: () => updater.flush(reason === 'quit') },
           { name: 'market-keys', flush: () => marketKeys.flush() },
           { name: 'ssh-audit', flush: () => sshAudit.flush() },
           { name: 'site-icons', flush: () => siteIcons.flush(EXIT_FLUSH_OPTIONS) },
@@ -2534,7 +2579,7 @@ async function start(): Promise<void> {
       onRecorded: (span) => sendCommand({ kind: 'report-problem', span }),
       submit: (upload) => account.submitReport(upload),
       about: async () => {
-        const info = await appInfo()
+        const info = await appInfo(runningVersion())
         return { version: info.version, system: info.system }
       },
     },
@@ -2600,7 +2645,7 @@ async function start(): Promise<void> {
             : 'package_manager'
           : undefined
       return {
-        ...(await appInfo()),
+        ...(await appInfo(runningVersion())),
         sharing: false,
         updates: canUpdate,
         ...(updatesUnavailableReason ? { updatesUnavailableReason } : {}),
@@ -2924,6 +2969,7 @@ async function start(): Promise<void> {
     },
     computerModel: readComputerModel,
     updater,
+    componentWindows: components?.windows,
     quit: quitFlow,
     reports,
     storage: storageCleanup,
@@ -3155,6 +3201,7 @@ async function start(): Promise<void> {
   watchPresence((present) => remoteHost.setPresent(present))
   await windowPageReady
   const window = createMainWindow(start)
+  components?.watchFirstWindow(window)
   let shortcutSyncScheduled = false
   let hiddenShortcutSyncTimer: ReturnType<typeof setTimeout> | null = null
   const scheduleShortcutSync = (): void => {

@@ -85,6 +85,7 @@ import type { RelayGroup, RelayRoutingMode } from '@shared/remote/relay'
 import { parseRelayRegionStatuses, parseRelayStatuses } from '@shared/remote/relay-host'
 import { sortOfficialRelayNodes } from '@shared/remote/relay-regions'
 import type { DirectSettings, RemoteInboxSettings } from '@shared/settings'
+import type { HostCode, HostPackage } from './components/host-code'
 import remoteHostPath from '../remote-host/index?modulePath'
 import { locale as currentLocale, t } from './i18n'
 import { createLogger } from './log'
@@ -116,6 +117,7 @@ const PLUGIN_REMOTE_TIMEOUT_MS = 30_000
 const PLUGIN_REMOTE_INBOX_SEND_TIMEOUT_MS = 120_000
 
 export interface RemoteHostDeps {
+  code?: HostCode
   userDataPath: string
   appVersion: string
   /** The identity, made on first use; it rejects when the system cannot decrypt the key. */
@@ -217,7 +219,7 @@ export interface RemoteHostDeps {
     payload: unknown
   }): void
   /** A port to the agent host for a device's session, or null while it is not running. */
-  openPort(device: PortDevice): MessagePortMain | null
+  openPort(device: PortDevice): Promise<MessagePortMain | null>
   /**
    * A port to the terminal host for a device's terminals, or null while devices may not use it or
    * it cannot run.
@@ -410,6 +412,34 @@ export class RemoteHost {
   /** 当前所有活跃的受控回环端口转发隧道列表（包含主机入站与插件出站隧道）。 */
   get activeUserForwards(): ActiveUserForwardTunnel[] {
     return this.host ? this.activeTunnels.map((item) => ({ ...item })) : []
+  }
+
+  get pairingActive(): boolean {
+    return (
+      this.askers.size > 0 ||
+      this.pairingHosts ||
+      this.discoveryRequest !== null ||
+      this.inboxAsks.length > 0
+    )
+  }
+
+  async applyComponent(next: HostPackage | null): Promise<boolean> {
+    const { code } = this.deps
+    if (
+      !code ||
+      this.quitting ||
+      this.pairingActive ||
+      this.requests.size ||
+      this.activeTunnels.length
+    )
+      return false
+    if (!this.host) {
+      code.active = next
+      return true
+    }
+    return this.host.renewWhenIdle({ type: 'remote-host:renew-if-idle' }, () => {
+      code.active = next
+    })
   }
 
   get state(): RemoteHostState {
@@ -1284,6 +1314,10 @@ export class RemoteHost {
     this.host?.post({ type: 'remote-host:host-name', name })
   }
 
+  setAppVersion(version: string): void {
+    this.host?.post({ type: 'remote-host:app-version', version })
+  }
+
   /**
    * Opens a pairing code, voiding any other; `listener` hears its progress until it is added or
    * void. The code's id, or null while the host does not serve devices.
@@ -1722,6 +1756,7 @@ export class RemoteHost {
     const host = new UtilityHost<MainToRemoteHost, RemoteHostToMain>({
       label: 'remote-host',
       modulePath: remoteHostPath,
+      code: this.deps.code,
       serviceName: 'Kettu Remote Host',
       initMessage: () => this.initMessage(),
       startMessages: () => {
@@ -1738,6 +1773,8 @@ export class RemoteHost {
       },
       shutdownMessage: { type: 'remote-host:shutdown', reason: 'stopping' },
       readyType: 'remote-host:ready',
+      updatingType: 'remote-host:renewing',
+      deferredType: 'remote-host:renew-deferred',
       stoppedType: 'remote-host:stopped',
       onReady: () => {
         if (this.host === host) this.syncEventWindows(host)
@@ -2128,9 +2165,13 @@ export class RemoteHost {
           log.warn('Ignored a port request that names no device')
           return
         }
-        const port = this.deps.openPort(device)
         const answer: MainToRemoteHost = { type: 'remote-host:port', requestId: message.requestId }
-        if (!host.post(answer, port ? [port] : [])) port?.close()
+        void this.deps
+          .openPort(device)
+          .catch(() => null)
+          .then((port) => {
+            if (host !== this.host || !host.post(answer, port ? [port] : [])) port?.close()
+          })
         break
       }
       case 'remote-host:open-terminal-port': {

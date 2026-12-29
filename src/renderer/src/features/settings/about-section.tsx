@@ -56,6 +56,7 @@ import {
   Skel,
 } from './controls'
 import { BlockLine, FlashMark, PageHeader, RowText } from './rows'
+import { componentNote } from '@renderer/features/updates/app-updates'
 import { useApply } from './use-apply'
 import { useCloudOffHere } from './use-cloud-off-here'
 import { useGitHubOnly } from './use-github-only'
@@ -71,8 +72,10 @@ const WECHAT_URL_ZH = 'https://www.kettu.sh/zh-CN/community/'
  * system, which a bug report asks for, and the way to the repository.
  */
 export function AboutHero({ info }: { info: AppInfo | null }) {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'updates'])
   const hostName = useWebHostStore((s) => s.host?.name ?? '')
+  const current = useUpdatesStore((s) => s.status?.current)
+  const shell = useUpdatesStore((s) => s.status?.shellVersion)
   return (
     <>
       <PageHeader id="settings-about" title={t('sections.about')}>
@@ -104,10 +107,18 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
                       version: info.version,
                       system: info.system,
                     })
-                : t('about.version.line', { version: info.version, system: info.system })}
+                : t('about.version.line', {
+                    version: current ?? info.version,
+                    system: info.system,
+                  })}
             </small>
           ) : (
             <Skel width={176} className="mt-1" />
+          )}
+          {!isWeb && shell && current && shell !== current && (
+            <small data-selectable="" className="k-num">
+              {t('updates:app.shell', { version: shell })}
+            </small>
           )}
         </span>
         <span data-setting-row="github" className="k-row">
@@ -268,17 +279,19 @@ export function UpdateRow({
         ? status.skippedInstallsOnQuit
           ? t('about.updates.skippedInstalls')
           : t('about.updates.skippedNote')
-        : hostConfirming
-          ? t('about.updates.awaitingHostConfirmation')
-          : restarting
-            ? t('about.updates.restarting')
-            : confirming
-              ? t('about.updates.awaitingConfirmation')
-              : waiting === null
-                ? t('about.updates.readyDetail')
-                : waiting > 0
-                  ? t('about.updates.readyWaiting', { count: waiting })
-                  : t('about.updates.readyWaitingSoon')
+        : status.components
+          ? componentNote(status.components, waiting !== null)
+          : hostConfirming
+            ? t('about.updates.awaitingHostConfirmation')
+            : restarting
+              ? t('about.updates.restarting')
+              : confirming
+                ? t('about.updates.awaitingConfirmation')
+                : waiting === null
+                  ? t('about.updates.readyDetail')
+                  : waiting > 0
+                    ? t('about.updates.readyWaiting', { count: waiting })
+                    : t('about.updates.readyWaitingSoon')
       action = (
         <>
           {check}
@@ -293,7 +306,9 @@ export function UpdateRow({
             disabled={hostConfirming || restarting}
             onClick={restartToUpdate}
           >
-            {t('about.updates.restart')}
+            {status.components
+              ? t(waiting === null ? 'updates:app.apply' : 'updates:app.manage')
+              : t('about.updates.restart')}
           </SetButton>
         </>
       )
@@ -301,6 +316,7 @@ export function UpdateRow({
     }
     case 'available':
       title = t('about.updates.available', { version: state.version })
+      if (status.components) detail = componentNote(status.components)
       if (state.mode === 'install' && status.readOnly)
         detail = status.offSystemVolume
           ? t('about.updates.movesFirstDisk')
@@ -473,8 +489,9 @@ export function ReleaseChannelRow() {
 type AutomaticChoice = SettingsFile['updates']['automatic']
 
 export function AutomaticUpdates() {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'updates'])
   const mode = useUpdatesStore((s) => s.status?.mode ?? 'install')
+  const components = useUpdatesStore((s) => !!s.status?.shellVersion)
   const stored = useSettingsStore((s) => s.settings.updates.automatic)
   // Link mode cannot install, so a stored choice to download counts as notify there.
   const value: AutomaticChoice =
@@ -488,7 +505,10 @@ export function AutomaticUpdates() {
         ]
       : [
           { value: 'download', label: t('about.automatic.download') },
-          { value: 'restart', label: t('about.automatic.restart') },
+          {
+            value: 'restart',
+            label: t(components ? 'updates:app.manualInstall' : 'about.automatic.restart'),
+          },
           { value: 'notify', label: t('about.automatic.notify') },
           { value: 'off', label: t('about.automatic.off') },
         ]

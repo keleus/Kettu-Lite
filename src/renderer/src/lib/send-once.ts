@@ -46,6 +46,10 @@ const MAX_KEPT = 200
 /** The sends without an answer, by what was sent and where from. */
 const kept = new Map<string, PendingSend>()
 
+export function hasUnconfirmedSends(): boolean {
+  return kept.size > 0
+}
+
 /**
  * Sends a message from a place that keeps no draft on disk. `sent` holds everything that decides
  * what runs. `onArrived` is called when the send failed for want of an answer and the host said

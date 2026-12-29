@@ -9,6 +9,7 @@ import {
   InformationCircleIcon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
+import { componentNote } from '@renderer/features/updates/app-updates'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -151,7 +152,9 @@ function nodeSubtext(
 ): string {
   switch (node.phase) {
     case 'available':
-      return t('fleet.nodeAvailable')
+      return node.status?.components
+        ? componentNote(node.status.components)
+        : t('fleet.nodeAvailable')
     case 'checking':
       return t('fleet.nodeChecking')
     case 'downloading':
@@ -160,8 +163,11 @@ function nodeSubtext(
         percent: node.progress ?? 0,
       })
     case 'ready':
+      if (node.status?.components) return componentNote(node.status.components)
       return t('fleet.nodeReady', { version: node.targetVersion ?? '' })
     case 'ready_self_hold':
+      if (node.status?.components)
+        return componentNote(node.status.components, summary.shouldHoldSelfRestart)
       if (!summary.shouldHoldSelfRestart) {
         return t('fleet.nodeReady', { version: node.targetVersion ?? '' })
       }
@@ -1140,7 +1146,11 @@ export function UpdatesOverview() {
                           }
                         >
                           {node.status?.state.kind === 'ready'
-                            ? t('updates:app.restart')
+                            ? t(
+                                node.status?.components
+                                  ? 'updates:app.apply'
+                                  : 'updates:app.restart',
+                              )
                             : node.channel === 'manual-link'
                               ? t('updates:app.download')
                               : t('updates:version.updateAnyway')}
@@ -1167,7 +1177,7 @@ export function UpdatesOverview() {
                               : void restartFleetNodeNow(node.id!)
                           }
                         >
-                          {t('updates:app.restart')}
+                          {t(node.status?.components ? 'updates:app.apply' : 'updates:app.restart')}
                         </SetButton>
                       )}
                       {node.phase === 'ready_self_hold' && !fleet.summary.shouldHoldSelfRestart && (
@@ -1177,7 +1187,7 @@ export function UpdatesOverview() {
                           disabled={busy}
                           onClick={restartLocalToFinish}
                         >
-                          {t('updates:app.restart')}
+                          {t(node.status?.components ? 'updates:app.apply' : 'updates:app.restart')}
                         </SetButton>
                       )}
                       {node.phase === 'downloading' && (
@@ -1201,7 +1211,7 @@ export function UpdatesOverview() {
                           >
                             {t('common:actions.cancel')}
                           </SetButton>
-                          {node.id && (
+                          {node.id && !node.status?.components && (
                             <SetButton
                               variant="secondary"
                               size="sm"

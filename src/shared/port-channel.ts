@@ -7,6 +7,8 @@ export interface PortChannel<Out = unknown> {
   /** Messages that arrive before a listener is set wait for it. */
   onMessage(listener: (data: unknown) => void): void
   onClose(listener: () => void): void
+  /** Marks a planned handoff on a paired device port before closing it. */
+  prepareRenewal?(): void
   close(): void
 }
 

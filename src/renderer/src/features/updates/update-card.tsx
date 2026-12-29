@@ -492,7 +492,7 @@ function AppCard({
           text.title
         )
       }
-      note={<span title={text.note}>{text.note}</span>}
+      note={<span title={text.rowNote}>{text.note}</span>}
       action={<AppAction notice={notice} />}
       below={
         (updated > 0 || canSkip) && (

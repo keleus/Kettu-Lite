@@ -1152,6 +1152,7 @@ export interface IpcEventContract extends screens.ScreenWindowEvents, unread.Unr
   'settings:changed': SettingsFile
   'themes:changed': ThemesState
   'power:changed': PowerState
+  'update:prepare-window': number
   'update:changed': UpdateStatus
   'update:beta-changed': BetaVerificationSnapshot
   'app:confirm-quit': QuitRequest
@@ -1262,6 +1263,7 @@ export interface IpcSendContract
   ]
   /** The window's port to the sessions on other hosts, as `host-sessions:port`. */
   'host-sessions:connect': []
+  'update:window-prepared': [id: number, ready: boolean]
   'perf:interactive': []
   'diagnostics:actions': [actions: ActionReport[]]
   /** The page has no `onConfirmQuit` listener, so main asks with a native dialog instead. */
@@ -1396,6 +1398,7 @@ export interface KettuApi
     onBeforeQuitFlush?(listener: () => Promise<void> | void): () => void
     /** Tells main whether this window has pending work to flush before stopping hosts on exit. */
     setPendingFlush?(pending: boolean): void
+    onPrepareWindowUpdate?(listener: () => Promise<boolean>): () => void
     setUnsaved(files: UnsavedFile[]): void
     setUnsavedGuards(names: string[]): void
     setPageVisibility?(hidden: boolean): void
