@@ -145,7 +145,7 @@ final class Island: ObservableObject {
         if let next = input["displayId"] as? Int { windowDisplay = next }
         switch type {
         case "hello":
-            send(["type": "ready", "protocol": 4, "version": "1.0.0", "features": ["liteApprovals"]])
+            send(["type": "ready", "protocol": 4, "version": "1.0.0", "features": ["liteApprovals", "display"]])
         case "view", "change":
             guard let next = input["seq"] as? Int else { return }
             if type == "change" && seq + 1 != next { send(["type": "resync"]); return }

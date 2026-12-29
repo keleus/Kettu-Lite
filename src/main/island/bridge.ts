@@ -36,6 +36,7 @@ import {
   type IslandHostMethod,
 } from './host-feed'
 import {
+  DISPLAY_FEATURE,
   ISLAND_PROTOCOL,
   islandLine,
   LineReader,
@@ -283,8 +284,12 @@ export class IslandBridge {
   private colorMode: ColorMode
   private reduceMotion: ReduceMotion
   private helloAppearance: { colorMode: ColorMode; reduceMotion: ReduceMotion } | null = null
+  private helloStyle: IslandStyle | null = null
+  private helloDisplay: IslandDisplay | null = null
   private style: IslandStyle
   private display: IslandDisplay
+  private supportsDisplay = false
+  private lastWindowDisplayId: number | null = null
   private limitView: LimitView
   private quitting = false
   private snapshotWritten = false
@@ -369,7 +374,7 @@ export class IslandBridge {
     const display = this.deps.display?.() ?? DEFAULT_ISLAND_DISPLAY
     if (!sameIslandDisplay(display, this.display)) {
       this.display = display
-      if (this.phase === 'running') this.send({ type: 'display', display })
+      if (this.phase === 'running' && this.supportsDisplay) this.send({ type: 'display', display })
     }
     if (locale !== this.locale) {
       this.locale = locale
@@ -398,8 +403,9 @@ export class IslandBridge {
 
   /** Notifies the helper when Kettu's focused main window moves onto another display. */
   windowDisplayChanged(displayId: number): void {
-    if (this.phase !== 'running') return
     if (!Number.isSafeInteger(displayId) || displayId <= 0) return
+    this.lastWindowDisplayId = displayId
+    if (this.phase !== 'running' || !this.supportsDisplay) return
     this.send({ type: 'windowDisplay', displayId })
   }
 
@@ -701,6 +707,8 @@ export class IslandBridge {
       helper.kill()
     }, READY_WAIT_MS)
     this.helloAppearance = { colorMode: this.colorMode, reduceMotion: this.reduceMotion }
+    this.helloStyle = this.style
+    this.helloDisplay = this.display
     this.send({
       type: 'hello',
       protocol: ISLAND_PROTOCOL,
@@ -869,6 +877,7 @@ export class IslandBridge {
       this.deps.log.info(`The island ${message.version} is ready`)
       this.lite = message.features?.includes('liteApprovals') ?? false
       this.wholeText = message.features?.includes(WHOLE_TEXT_FEATURE) ?? false
+      this.supportsDisplay = message.features?.includes(DISPLAY_FEATURE) ?? false
       this.setPhase('running')
       if (
         this.helloAppearance &&
@@ -881,7 +890,22 @@ export class IslandBridge {
           reduceMotion: this.reduceMotion,
         })
       }
+      if (this.helloStyle !== null && this.helloStyle !== this.style) {
+        this.send({ type: 'style', style: this.style })
+      }
+      if (
+        this.supportsDisplay &&
+        this.helloDisplay !== null &&
+        !sameIslandDisplay(this.helloDisplay, this.display)
+      ) {
+        this.send({ type: 'display', display: this.display })
+      }
+      if (this.supportsDisplay && this.lastWindowDisplayId !== null) {
+        this.send({ type: 'windowDisplay', displayId: this.lastWindowDisplayId })
+      }
       this.helloAppearance = null
+      this.helloStyle = null
+      this.helloDisplay = null
       this.ensureHostsConnected()
       this.sendView()
       this.publishSnapshot()
@@ -1164,9 +1188,12 @@ export class IslandBridge {
     this.wholeText = false
     this.lite = false
     this.intents.clear()
+    this.supportsDisplay = false
     this.expanded = false
     this.dirtyWhileCollapsed = false
     this.helloAppearance = null
+    this.helloStyle = null
+    this.helloDisplay = null
     this.clearStuckSyncTimer()
   }
 
