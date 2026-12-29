@@ -5,7 +5,12 @@
 
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
-import { compareReleaseVersions, RELEASES_URL, type UpdateChannel } from '@shared/updates'
+import {
+  compareReleaseVersions,
+  RELEASES_URL,
+  STABLE_RELEASE_VERSION,
+  type UpdateChannel,
+} from '@shared/updates'
 import { latestPrerelease, type PrereleaseCache } from '../main/update-prerelease'
 import { isPrivateReleaseUrl, signedRelease, type SignedRelease } from './signed-release'
 
@@ -93,7 +98,8 @@ export function installedVersions(bundleDir: string): string | null {
 
 /** The version of the release page an address names, as GitHub's latest release redirects. */
 export function releaseVersion(location: string): string | null {
-  return /\/tag\/v(\d+\.\d+\.\d+)\/?$/.exec(location)?.[1] ?? null
+  const version = /\/tag\/v([^/]+)\/?$/.exec(location)?.[1]
+  return version && STABLE_RELEASE_VERSION.test(version) ? version : null
 }
 
 export function isNewer(a: string, b: string): boolean {

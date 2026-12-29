@@ -771,6 +771,9 @@ const RELEASE_VERSION_MAX_LENGTH = 64
 const RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 const SEMVER_PARSE_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i
 
+// The edition suffix sorts after beta.N.lite, but belongs to the stable channel.
+export const STABLE_RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-lite)?$/
+
 export interface ParsedReleaseVersion {
   major: number
   minor: number
@@ -810,10 +813,13 @@ export function compareReleaseVersions(a: string, b: string): number {
   return 0
 }
 
-/** 判断版本号是否包含 prerelease 标识（如 `0.2.0-beta.1`）。 */
+function isPrerelease(parsed: ParsedReleaseVersion): boolean {
+  return parsed.pre.length > 0 && !(parsed.pre.length === 1 && parsed.pre[0] === 'lite')
+}
+
 export function isPrereleaseVersion(version: string): boolean {
   const parsed = parseReleaseVersion(version)
-  return parsed !== null && parsed.pre.length > 0
+  return parsed !== null && isPrerelease(parsed)
 }
 
 /**
@@ -824,7 +830,7 @@ export function isAdjacentPatchUpgrade(fromVersion: string, toVersion: string): 
   const from = parseReleaseVersion(fromVersion)
   const to = parseReleaseVersion(toVersion)
   if (!from || !to) return false
-  if (from.pre.length > 0 || to.pre.length > 0) return false
+  if (isPrerelease(from) || isPrerelease(to)) return false
   return from.major === to.major && from.minor === to.minor && to.patch === from.patch + 1
 }
 

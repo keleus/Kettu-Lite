@@ -23,7 +23,7 @@ The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/re
 
 The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 
-The release target is a macOS Apple Silicon DMG. Pushes to `main` run [Linux checks](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml). Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version.
+The release target is a macOS Apple Silicon DMG. Pushes to `main` run [Linux checks](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml). Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version. The script adds the Lite marker to the app version, file names and signed manifest. Use the resulting `vX.Y.Z-beta.N.lite` or `vX.Y.Z-lite` tag when publishing.
 
 The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/kettu-lite/signing`) and writes the verified DMG, signed update manifest and checksums to `dist/releases/v<version>/`. Publish all files together on GitHub Releases at the commit in `build-info.json`. Mark beta releases as pre-releases. The app is self-signed without Apple notarization.
 

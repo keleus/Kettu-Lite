@@ -9,7 +9,7 @@ import type {
   UpdateInfo,
 } from 'electron-updater'
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider'
-import type { UpdateChannel } from '@shared/updates'
+import { STABLE_RELEASE_VERSION, type UpdateChannel } from '@shared/updates'
 import { parse } from 'yaml'
 import { t, tEnglish } from './i18n'
 import type { Logger } from './log'
@@ -30,7 +30,6 @@ import {
 
 // An update file is a few kilobytes.
 const MAX_SMALL_FILE = 256 * 1024
-const RELEASE_VERSION = /^\d+\.\d+\.\d+$/
 
 export interface FeedDeps {
   /** The version running, which no source may offer to go back from. */
@@ -118,7 +117,7 @@ function readUpdateInfo(file: Buffer, name: string, expectedPrerelease?: string)
   const version = (info as Partial<UpdateInfo> | null)?.version
   if (
     typeof version !== 'string' ||
-    (version !== expectedPrerelease && !RELEASE_VERSION.test(version))
+    (version !== expectedPrerelease && !STABLE_RELEASE_VERSION.test(version))
   ) {
     throw sourceError('updates.noVersion', { name }, true)
   }

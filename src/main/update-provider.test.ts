@@ -273,6 +273,20 @@ describe('signed Lite feed', () => {
     await expect(check('0.1.20', files)).rejects.toThrow()
   })
 
+  it('accepts signed Lite updates on their own channel and preserves the full version', async () => {
+    const beta = '0.1.113-beta.5.lite'
+    const stable = '0.1.113-lite'
+    const files = served({ [GITHUB]: beta })
+    const next = await check('0.1.113-beta.4', files, {
+      channel: 'beta',
+      fetch: async () => Response.json([{ ...PRE, tag_name: 'v' + beta }]),
+    })
+    expect(next.downloads).toEqual([`${GITHUB}/download/v${beta}/Kettu-${beta}.zip`])
+    await expect(check('0.1.113-beta.4', files)).rejects.toThrow()
+    const final = await check(beta, served({ [GITHUB]: stable }))
+    expect(final.downloads).toEqual([`${GITHUB}/download/v${stable}/Kettu-${stable}.zip`])
+  })
+
   it('keeps a signed prerelease out of stable even if returned by latest', async () => {
     await expect(check('0.1.20', served({ [GITHUB]: PRE_VERSION }))).rejects.toThrow()
   })

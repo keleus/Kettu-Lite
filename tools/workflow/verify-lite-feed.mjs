@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { liteVersion } from './lite-version.mjs'
 import { parse } from 'yaml'
 
 const version = process.argv[2]
@@ -10,7 +11,7 @@ const version = process.argv[2]
 const feed = parse(readFileSync('release/latest-mac.yml', 'utf8'))
 if (
   !version ||
-  !/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(version) ||
+  liteVersion(version) !== version ||
   feed.version !== version ||
   !Array.isArray(feed.files) ||
   feed.files.length !== 1

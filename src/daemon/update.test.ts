@@ -132,6 +132,13 @@ describe('kettu update', () => {
     expect(t.installs).toEqual([])
   })
 
+  it('pins the signed install to the exact Lite stable tag', async () => {
+    const latest = '0.2.0-lite'
+    const t = run({ [RELEASES]: { latest, files: signed(release.privateKey, latest) } }, [RELEASES])
+    await expect(t.done).resolves.toBe(0)
+    expect(t.installs[0]?.args).toEqual(['--version', latest])
+  })
+
   it('runs the install script with the checksums it verified, pinned to the version', async () => {
     const t = run({ [DOWNLOADS]: place(signed()) }, [DOWNLOADS, RELEASES])
     await expect(t.done).resolves.toBe(0)

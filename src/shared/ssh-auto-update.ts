@@ -157,7 +157,11 @@ export function isValidDesktopReleaseVersion(version: string | null | undefined)
   const parsed = parseSemver(version)
   if (!parsed) return false
   if (parsed.major === 0 && parsed.minor === 0 && parsed.patch === 0) return false
-  return parsed.prerelease === null || /^beta\.[1-9]\d*$/.test(parsed.prerelease)
+  return (
+    parsed.prerelease === null ||
+    parsed.prerelease === 'lite' ||
+    /^beta\.[1-9]\d*(?:\.lite)?$/.test(parsed.prerelease)
+  )
 }
 
 /**

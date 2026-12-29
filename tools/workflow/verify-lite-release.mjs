@@ -3,6 +3,7 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { liteVersion } from './lite-version.mjs'
 import { readCurrentReleasePublicKey } from './build-native-plugins-manifest.mjs'
 
 const [commit, version] = process.argv.slice(2)
@@ -46,7 +47,7 @@ if (
   build.version !== version ||
   build.sha !== commit ||
   typeof build.version !== 'string' ||
-  !/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(build.version)
+  liteVersion(build.version) !== build.version
 ) {
   throw new Error('The signed files do not belong to this build')
 }

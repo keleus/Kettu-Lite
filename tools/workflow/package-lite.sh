@@ -3,11 +3,7 @@
 set -euo pipefail
 version=${1:?Usage: package-lite.sh VERSION NOTES.md}
 notes=${2:?Expected a release notes file}
-part='(0|[1-9][0-9]{0,4})'
-[[ "$version" =~ ^$part\.$part\.$part(-beta\.(0|[1-9][0-9]{0,8}))?$ ]] || {
-  echo 'Expected X.Y.Z or X.Y.Z-beta.N' >&2
-  exit 1
-}
+version=$(node "$(dirname "$0")/lite-version.mjs" "$version")
 root=$(git rev-parse --show-toplevel)
 commit=$(git rev-parse HEAD)
 signing=${KETTU_SIGNING_DIR:-"$HOME/.config/kettu-lite/signing"}
