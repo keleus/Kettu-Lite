@@ -253,6 +253,7 @@ try {
   await check('first screen')
   await walkOnboarding()
   await walkPages()
+  await walkMarketplace()
   await walkBotSettings()
   await walkProjectSettings()
   await walkSessionImport()
@@ -341,6 +342,38 @@ async function walkPages() {
       }
     })
   }
+}
+
+async function walkMarketplace() {
+  await step('marketplace: open', async () => {
+    if (sidebar === 'activity') {
+      await page.locator('button[data-page="marketplace"]').click()
+    } else {
+      // The classic pass runs in English, so the page is found by its name.
+      await page.locator(CLASSIC_PAGES).filter({ hasText: 'Marketplace' }).first().click()
+    }
+    await page.locator('[data-market-tab]').first().waitFor()
+  })
+  const tabs = await page
+    .locator('[data-market-tab]')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-market-tab') ?? ''))
+  const cards = page.locator('[data-kettu-slot="marketplace-card"]')
+  for (const id of tabs) {
+    await step(`marketplace: ${id}`, () => page.locator(`[data-market-tab="${id}"]`).click())
+    if (id === 'all' || id === 'installed' || id === 'published') continue
+    // The catalog needs the network, so a kind may show nothing to open.
+    if ((await cards.count()) === 0) continue
+    await step(`marketplace: ${id}, first item`, () =>
+      cards.first().click({ position: { x: 24, y: 24 } }),
+    )
+  }
+  await step('marketplace: installed', () => page.locator('[data-market-tab="installed"]').click())
+  const filters = page.locator('.mkt-filters .mkt-chips > button')
+  for (let index = 0; index < (await filters.count()); index += 1) {
+    await step(`marketplace: installed filter ${index + 1}`, () => filters.nth(index).click())
+  }
+  await step('marketplace: add', () => page.locator('.mkt-add').click())
+  await step('marketplace: add closed', () => page.keyboard.press('Escape'))
 }
 
 /** A Bot's skills and MCP page and its add dialog, which only a Bot has. */
@@ -467,8 +500,9 @@ async function walkSettings() {
     })
     if (id === 'mcp-skills') {
       await step('settings: reload local MCP', async () => {
-        await page.locator('[data-profile-reload]').click()
-        await page.locator('#k-builtin-group-delegation').waitFor()
+        const dialog = page.locator('[role="dialog"]:has([data-settings-section="mcp-skills"])')
+        await dialog.locator('[data-profile-reload]').click()
+        await dialog.locator('[data-builtin-group="delegation"]').waitFor()
       })
     }
     if (id === 'remote') await walkTopology()

@@ -231,7 +231,7 @@
 /* On a surface Kettu draws in an overlay: as wide as its content needs and never wider than the
    surface, so the overlay sized to the pill never squeezes it. */
 .ctl-overlay-field .ctl-dock {
-  max-width: calc(var(--surface-width) - 32px);
+  max-width: calc(var(--surface-width, 100%) - 32px);
 }
 
 /* ---------- The bubble at a held-back click ---------- */

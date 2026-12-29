@@ -33,7 +33,8 @@ The script reads the signing files from `KETTU_SIGNING_DIR` (default `~/.config/
 
 - New profiles start with session lookup, delegation, progress, on-demand visuals and essential protocol tools. Session management, decisions and inbox actions start off. Each group has its own tool switches and can have a separate guide. Use Settings → MCP & skills to adjust the switches or restore **Lite defaults**. Existing explicit choices are preserved.
 - No default instructions prescribe reply formatting, reviews, recurring plan updates or suggested next messages. Reply cards are on request. Markdown, charts and file previews still work. Turn off GenUI to omit its tools and guide. Trust boundaries for session data, roles and credentials still apply.
-- The desktop and host disable the integrated browser, artifacts, publishing and built-in memory. Web links open in the system browser. Historical data and protocol IDs remain intact. Legacy links cannot reopen these features. Workflows that require an artifact deliverable should use ordinary files and text reports.
+- The desktop and host disable the integrated browser, artifacts, artifact publishing and built-in memory. Web links open in the system browser. Historical data and protocol IDs remain intact. Legacy links cannot reopen these features. Workflows that require an artifact deliverable should use ordinary files and text reports.
+- Use Marketplace in the sidebar to browse, search, install and publish extensions. Lite keeps Marketplace management tools and the `kettu-marketplace` skill out of agent sessions.
 - Add skills and MCP servers through Settings → MCP & skills or an agent's native configuration. Enable an external memory skill or service for the agents that need it.
 
 ## One MCP gateway
@@ -70,7 +71,7 @@ Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Bo
 
 ## Workflows and extensions
 
-### Workflows
+### Workflows & Marketplace
 
 <table>
   <tr>
@@ -82,6 +83,15 @@ Place the [mcp.json example](./examples/lite/mcp.json) in the same directory. Bo
       <br><br>
       <b>Visual Workflows, Routines &amp; Usage</b><br>
       Orchestrate multi-agent flowcharts with human review gates, schedule recurring <b>Routines</b>, and track live plan rate-limit rings on <b>Usage</b>.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./assets/marketplace-dark.webp">
+        <img src="./assets/marketplace-light.webp" width="100%" alt="Kettu Marketplace showing official plugins, skills, MCP servers, and workflows">
+      </picture>
+      <br><br>
+      <b>Universal Marketplace &amp; Bots</b><br>
+      Install sandboxed plugins (Linear, Feishu/Lark, Sentry, GitHub), skills, workflows, one-click OAuth MCP servers, and chat-channel <b>Bots</b> once — shared across all your agents.
     </td>
   </tr>
 </table>
@@ -139,6 +149,8 @@ Missing an agent you use? [Request it in an issue](https://github.com/KettuAI/Ke
 | [**KettuAI/android**](https://github.com/KettuAI/android)     | Native Kotlin & Jetpack Compose app for Android (Android 8.0+)                   |
 | [**KettuAI/harmonyos**](https://github.com/KettuAI/harmonyos) | Community-driven native ArkTS & ArkUI app for HarmonyOS NEXT (API 23+)           |
 | [**KettuAI/relay**](https://github.com/KettuAI/relay)         | Lightweight Go self-hosted relay server (`kettu-relay`) for E2E encrypted remote |
+| [**KettuAI/plugins**](https://github.com/KettuAI/plugins)     | Official sandboxed plugins for the Kettu Marketplace (`@kettu-labs`)             |
+| [**KettuAI/workflows**](https://github.com/KettuAI/workflows) | Official multi-agent workflow definitions for the Kettu Marketplace              |
 | [**KettuAI/themes**](https://github.com/KettuAI/themes)       | Community and official color themes catalog                                      |
 
 ## Contributors

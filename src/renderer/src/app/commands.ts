@@ -11,6 +11,7 @@ import { hasUsableBotSession } from '@renderer/features/bots/bot-tasks'
 import { openBotChat, openSessionHome } from '@renderer/features/bots/open-bot-chat'
 import { runGitMenuAction } from '@renderer/features/git/git-menu'
 import { askRemoveDevice } from '@renderer/features/settings/device-remove'
+import { openMarketplaceLink } from '@renderer/features/marketplace/open-link'
 import { openInboxRequest } from '@renderer/features/inbox/inbox-store'
 import { pickSide } from '@renderer/features/side-window/side-actions'
 import { toggleActiveSidePanel } from '@renderer/features/shell/open-surfaces'
@@ -35,7 +36,6 @@ import { useProjectsStore } from '@renderer/stores/projects'
 import { queuePendingProviderImport } from '@renderer/stores/providers'
 import { showQuitHint } from '@renderer/stores/quit-hint'
 import { openReport } from '@renderer/stores/report'
-import { takeScreenBack } from '@renderer/stores/screen-windows'
 import { revealMessage } from '@renderer/stores/reveal'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
@@ -43,6 +43,7 @@ import { checkForUpdates } from '@renderer/stores/updates'
 import { showZoomHint } from '@renderer/stores/zoom-hint'
 import {
   openBot,
+  openMarketplace,
   openNewSession,
   openProviderSettings,
   openRoutines,
@@ -354,11 +355,11 @@ export function useAppCommands(): void {
           break
         case 'open-marketplace':
           coordinator.cancel()
-          openSettings('mcp-skills')
+          openMarketplace()
           break
         case 'open-marketplace-listing':
           coordinator.cancel()
-          openSettings('mcp-skills')
+          openMarketplaceLink(command.address)
           break
         case 'open-updates':
           coordinator.cancel()
@@ -366,10 +367,6 @@ export function useAppCommands(): void {
           break
         case 'open-task':
           coordinator.submit(command)
-          break
-        case 'show-screen':
-          coordinator.cancel()
-          takeScreenBack(command.handover)
           break
         // The menu and native swipe/app-command events share these commands; keep Settings openable.
         case 'go-back':

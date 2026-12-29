@@ -33,7 +33,8 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 
 - 新配置启用会话查询、任务委派、进度计划和按需可视化，保留必要的协议工具。会话管理、决策、收件箱操作默认关闭。可按组调整工具，也可单独关闭关联技能。到「设置 → MCP 与技能」调整开关或选择「Lite 默认」恢复。已有明确设置会保留。
 - 默认不追加汇报格式、自动审查、定期更新计划或下一条消息建议。卡片按需展示，Markdown、图表及普通文件预览仍可用。关闭 GenUI 可停用相关工具与技能。会话来源、角色及凭据的安全边界仍然有效。
-- 桌面和主机停用内置浏览器、产物、发布和内置记忆。网页链接交给系统浏览器。历史数据与协议标识保留，旧记录中的相关入口不会打开原有功能。依赖产物作为输出的旧工作流需要改用普通文件和文本报告。
+- 桌面和主机停用内置浏览器、产物、产物发布和内置记忆。网页链接交给系统浏览器。历史数据与协议标识保留，旧记录中的相关入口不会打开原有功能。依赖产物作为输出的旧工作流需要改用普通文件和文本报告。
+- 在侧边栏的「市场」中浏览、搜索、安装和发布扩展。Lite 不向智能体会话提供市场管理工具和 `kettu-marketplace` 技能。
 - 可在「设置 → MCP 与技能」添加自己的技能和 MCP 服务，或直接使用 Agent 的原生配置。需要跨会话记忆时，给对应 Agent 启用外部记忆技能或服务。
 
 ## 统一 MCP 网关
@@ -70,7 +71,7 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 
 ## 工作流与扩展
 
-### 工作流
+### 工作流与市场
 
 <table>
   <tr>
@@ -82,6 +83,15 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
       <br><br>
       <b>可视化工作流、定时任务与用量</b><br>
       用流程图编排异构 Agent 流水线并设人工把关节点；用 <b>Routines</b> 定时巡检，在 <b>Usage</b> 实时查看各账号套餐额度圆环与费用。
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./assets/marketplace-dark.webp">
+        <img src="./assets/marketplace-light.webp" width="100%" alt="Kettu Marketplace 插件市场：展示官方插件、Skills、MCP 服务器与工作流">
+      </picture>
+      <br><br>
+      <b>跨 Agent 插件市场与 Bots</b><br>
+      一次安装沙箱插件（Linear、飞书 / Lark、Sentry、GitHub）、Skills、工作流、一键 OAuth MCP 与聊天频道 <b>Bots</b>，全部 Agent 通用共享。
     </td>
   </tr>
 </table>
@@ -139,6 +149,8 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 | [**KettuAI/android**](https://github.com/KettuAI/android)     | 原生 Kotlin & Jetpack Compose Android 应用（Android 8.0+）           |
 | [**KettuAI/harmonyos**](https://github.com/KettuAI/harmonyos) | 社区共建原生 ArkTS & ArkUI 应用（HarmonyOS NEXT，API 23+）           |
 | [**KettuAI/relay**](https://github.com/KettuAI/relay)         | 轻量级 Go 自建中继服务（`kettu-relay`），用于端到端加密远程连接      |
+| [**KettuAI/plugins**](https://github.com/KettuAI/plugins)     | 发布于 Kettu Marketplace（`@kettu-labs`）的官方沙箱插件源码          |
+| [**KettuAI/workflows**](https://github.com/KettuAI/workflows) | 发布于 Kettu Marketplace 的官方多 Agent 工作流模板                   |
 | [**KettuAI/themes**](https://github.com/KettuAI/themes)       | 官方与社区配色主题库                                                 |
 
 ## 贡献者

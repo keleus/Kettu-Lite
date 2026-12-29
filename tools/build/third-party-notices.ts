@@ -169,36 +169,6 @@ export function readNotice(dir: string): Notice {
   return { name, version, license, files, lines: [] }
 }
 
-/**
- * Cua Driver's program, which tools/install/cua-driver.mjs puts in resources/cua-driver with its
- * license and notices; null for a build without it.
- */
-function cuaDriverNotice(root: string): Notice | null {
-  const dir = path.join(root, 'resources', 'cua-driver')
-  const stamp = path.join(dir, 'version')
-  if (!existsSync(stamp)) return null
-  const files = ['LICENSE.md', 'THIRD_PARTY_NOTICES.md'].map((name) => ({
-    name,
-    text: readFileSync(path.join(dir, name), 'utf8').trim(),
-  }))
-  const version = readFileSync(stamp, 'utf8').split(' ')[0]!.trim()
-  return { name: 'cua-driver', version, license: 'MIT', files, lines: [] }
-}
-
-/**
- * The packages in Remote Desktop's program, which tools/install/remote-desktop.mjs puts in
- * resources/remote-desktop with their licenses; null for a build without it.
- */
-function remoteDesktopNotice(root: string): Notice | null {
-  const dir = path.join(root, 'resources', 'remote-desktop')
-  const stamp = path.join(dir, 'version')
-  if (!existsSync(stamp)) return null
-  const name = 'THIRD_PARTY_NOTICES.txt'
-  const files = [{ name, text: readFileSync(path.join(dir, name), 'utf8').trim() }]
-  const version = readFileSync(stamp, 'utf8').split(' ')[0]!.trim()
-  return { name: 'kettu-remote-desktop', version, license: 'AGPL-3.0-only', files, lines: [] }
-}
-
 /** The licenses of the adapted SVG marks shipped by the renderer. */
 export function agentMarkNotice(root: string): Notice {
   const file = 'src/renderer/src/components/agents/marks/LICENSES.txt'
@@ -238,9 +208,6 @@ export function collectNotices(root: string, bundled: Iterable<string>): Notice[
     }
     return notice
   })
-  for (const program of [cuaDriverNotice(root), remoteDesktopNotice(root)]) {
-    if (program) notices.push(program)
-  }
   const electron = locate(root, 'electron')
   if (!electron) throw new Error('electron is not installed')
   const notice = readNotice(electron)

@@ -9,12 +9,7 @@ import type { Plugin } from 'vite'
 const CORE_ICONS_IMPORT_RE =
   /import\s*\{([^}]*)\}\s*from\s*['"]@hugeicons\/core-free-icons['"]\s*;?/g
 
-const LIGHTWEIGHT_SUBDIRS = [
-  'features/control-overlay/',
-  'features/computer-overlay/',
-  'features/tray/',
-  'components/control/',
-]
+const LIGHTWEIGHT_SUBDIRS = ['features/tray/', 'components/control/']
 
 function normalizeFile(filePath: string): string {
   return filePath.split('?')[0]!.replaceAll('\\', '/')
@@ -83,7 +78,7 @@ export function themeIcons(rootDir: string): Plugin {
       if (!importer) return null
       const normalized = normalizeFile(importer)
       if (normalized === wrapperPath || !normalized.startsWith(rendererPrefix)) return null
-      // Standalone overlay and tray windows do not expose theme icon asset IPC; use raw icons.
+      // The tray has no theme icon asset IPC.
       if (isLightweight(normalized)) return null
       return wrapperPath
     },

@@ -57,7 +57,6 @@ import {
   subscribeWindowBlurred,
 } from '@renderer/lib/page-visibility'
 import { setWindowFullScreen } from '@renderer/lib/window-fullscreen'
-import { initScreenWindows } from '@renderer/stores/screen-windows'
 import { receiveMigrationProgress } from '@renderer/stores/migration'
 import { initAccount, useAccountStore } from '@renderer/stores/account'
 import { loadBrandAssets } from '@renderer/components/providers/brand-icons'
@@ -687,7 +686,11 @@ let marketplaceWarmupInterval: ReturnType<typeof setInterval> | null = null
 function runMarketplaceWarmup(): void {
   const market = useMarketplaceStore.getState()
   const settings = useSettingsStore.getState().settings
-  const tasks: Promise<unknown>[] = [market.loadPlugins(), useWorkflowsStore.getState().load(null)]
+  const tasks: Promise<unknown>[] = [
+    market.loadPlugins(),
+    market.loadCommunityInstalled(false),
+    useWorkflowsStore.getState().load(null),
+  ]
   if (settings.marketplace.skills.length > 0) {
     tasks.push(market.checkSkillUpdates())
   }
@@ -1168,7 +1171,6 @@ export function bootstrap(): Promise<unknown> {
   // What the desktop app's main does for its windows; the web client has none of it.
   if (!isWeb) {
     window.kettu.app.onFullScreen?.(setWindowFullScreen)
-    initScreenWindows()
     initDebug().catch((error: unknown) => console.error('Could not read debug mode', error))
     initFleetUpdates()
   }
