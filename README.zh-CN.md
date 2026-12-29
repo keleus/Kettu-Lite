@@ -23,9 +23,11 @@ pnpm dev
 
 Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEASES_URL` 指定私有 HTTP 或 HTTPS 镜像，下载时只允许同源跳转。Lite 会忽略继承的 GitHub 和 Kettu 下载服务地址。离线安装可用 `install.sh --local-archive`，同时提供已验签的 `KETTU_CHECKSUMS`。
 
-目前只打包 macOS Apple Silicon（ARM64）的 DMG。向 `main` 推送代码会运行 [Linux 检查](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml)。打包和签名在安装了 Xcode 26 或更高版本及 Rust 的 Apple Silicon Mac 上本地完成。在干净的 `main` 工作区执行 `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` 生成内测包，正式版使用 `X.Y.Z`。脚本会在应用版本号、文件名和签名清单中自动加入 Lite 标识。发布时请使用生成的 `vX.Y.Z-beta.N.lite` 或 `vX.Y.Z-lite` 标签。
+在 Apple Silicon Mac 上首次安装，或从 0.1.113-beta.5.lite 及更早版本升级时，请打开 DMG，将 Kettu Lite 拖入「应用程序」并从那里启动。之后的更新会使用签名清单和 ZIP 包。可在「设置 → 关于 → 自动更新」选择「自动下载，退出时安装」或「自动下载，重启时安装」。新版本在下次启动时生效。手动检查内测版更新时，应用会重新请求版本列表。
 
-脚本从 `KETTU_SIGNING_DIR`（默认 `~/.config/kettu-lite/signing`）读取签名文件，将已校验的 DMG、签名更新清单及校验文件写入 `dist/releases/v<版本号>/`。在 GitHub Releases 上选择 `build-info.json` 中记录的提交，一起发布该目录中的所有文件。内测版需标记为 Pre-release。应用使用自签证书，未经 Apple 公证。
+每次发布同时提供适用于 Apple Silicon 的 DMG 和更新用的 ZIP。向 `main` 推送代码会运行 [Linux 检查](https://github.com/keleus/Kettu-Lite/actions/workflows/ci.yml)。打包和签名在安装了 Xcode 26 或更高版本及 Rust 的 Apple Silicon Mac 上本地完成。在干净的 `main` 工作区执行 `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` 生成内测包，正式版使用 `X.Y.Z`。脚本会在应用版本号、文件名和签名清单中自动加入 Lite 标识。发布时请使用生成的 `vX.Y.Z-beta.N.lite` 或 `vX.Y.Z-lite` 标签。
+
+脚本从 `KETTU_SIGNING_DIR`（默认 `~/.config/kettu-lite/signing`）读取签名文件，将已校验的 DMG 和 ZIP、签名更新清单及校验文件写入 `dist/releases/v<版本号>/`。各版本须使用同一张 macOS 签名证书。在 GitHub Releases 上选择 `build-info.json` 中记录的提交，一起发布该目录中的七个文件。内测版需标记为 Pre-release。应用使用自签证书，未经 Apple 公证。
 
 ## 默认行为
 

@@ -79,14 +79,13 @@ mac:
     NSLocalNetworkUsageDescription: Kettu and commands that an agent or the terminal runs want to connect to devices or services on your local network.
     # Persists the selected custom Dock icon after Kettu quits without modifying the signed bundle.
     NSDockTilePlugIn: KettuDockTile.docktileplugin
-  # Without a Developer ID the update links to the release, so the dmg is all a release needs.
-  # electron-builder.mac-signed.yml adds the zip that Squirrel.Mac installs from.
+  # The signed Lite workflow adds a ZIP for Squirrel.Mac alongside the drag-install DMG.
+  artifactName: Kettu-Lite-${version}-${arch}-mac.${ext}
   target:
     - dmg
   entitlementsInherit: build/entitlements.mac.plist
-  # Local builds use ad-hoc signing. Lite CI supplies a fixed certificate via
-  # mac-sign-app.mjs and verifies the identity before publishing. Only a
-  # Developer ID build can use hardened runtime and Squirrel.Mac.
+  # Local builds use ad-hoc signing. Signed Lite builds pin the same certificate
+  # across versions so Squirrel.Mac can verify the replacement bundle.
   identity: '-'
   hardenedRuntime: false
   notarize: false

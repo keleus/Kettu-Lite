@@ -38,6 +38,7 @@ export interface FeedDeps {
   log: Logger
   /** Active release channel (`'stable'` or `'beta'`); defaults to `'stable'` when omitted. */
   channel?(): UpdateChannel
+  manual?(): boolean
   now?(): number
   githubRateLimit?: GitHubRateLimit
   /** Proxy-aware fetch for GitHub prerelease discovery. */
@@ -226,15 +227,19 @@ export function sourcesProvider(
       if (beta) {
         const limited = limit.active()
         if (limited) throw rateLimited(limited)
-        const prerelease = await latestPrerelease(async (url, init) => {
-          const response = await this.fetchMetadata(url, init, timeoutMs)
-          if (response.status === 403 || response.status === 429) {
-            void response.body?.cancel()
-            limit.note(response)
-            throw rateLimited(response.status)
-          }
-          return response
-        }, betaCache)
+        const prerelease = await latestPrerelease(
+          async (url, init) => {
+            const response = await this.fetchMetadata(url, init, timeoutMs)
+            if (response.status === 403 || response.status === 429) {
+              void response.body?.cancel()
+              limit.note(response)
+              throw rateLimited(response.status)
+            }
+            return response
+          },
+          betaCache,
+          deps.manual?.() ? (deps.now ?? Date.now)() : undefined,
+        )
         if (!prerelease) return null
         version = prerelease
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)

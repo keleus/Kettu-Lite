@@ -30,18 +30,25 @@ function highestPrerelease(items: unknown[]): string | null {
 export async function latestPrerelease(
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
   cache?: PrereleaseCache,
+  refreshAt?: number,
 ): Promise<string | null> {
   for (let page = 1; page <= 5; page++) {
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
     }
-    if (page === 1 && cache?.etag) headers['If-None-Match'] = cache.etag
-    const response = await fetcher(page === 1 ? LIST_URL : `${LIST_URL}&page=${page}`, {
+    // An explicit desktop check must not reuse the last list through Chromium or a proxy.
+    let url = page === 1 ? LIST_URL : `${LIST_URL}&page=${page}`
+    if (refreshAt !== undefined) {
+      url += `&noCache=${refreshAt.toString(32)}`
+      headers['Cache-Control'] = 'no-cache'
+    } else if (page === 1 && cache?.etag) headers['If-None-Match'] = cache.etag
+    const response = await fetcher(url, {
+      cache: 'no-store',
       redirect: 'error',
       headers,
     })
-    if (response.status === 304 && page === 1 && cache?.etag) {
+    if (response.status === 304 && refreshAt === undefined && page === 1 && cache?.etag) {
       void response.body?.cancel()
       return cache.version
     }

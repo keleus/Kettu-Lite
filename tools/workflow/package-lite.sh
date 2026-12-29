@@ -23,7 +23,7 @@ cp "$notes" "$work/notes.md"
 cd "$work"
 pnpm install --frozen-lockfile --prefer-offline
 npm pkg set "version=$version"
-MAIN_VITE_UPDATE_MODE=link NODE_OPTIONS=--max-old-space-size=8192 pnpm build:only
+MAIN_VITE_UPDATE_MODE=install NODE_OPTIONS=--max-old-space-size=8192 pnpm build:only
 # The helper installer validates the cached server against its pinned SHA-256.
 if [[ -f "$root/out/helpers/scrcpy-server" ]]; then
   cp "$root/out/helpers/scrcpy-server" out/helpers/
@@ -33,9 +33,9 @@ test -x out/helpers/kettu-lite-island
 test -x out/helpers/kettu-mcp-bridge
 KETTU_MAC_CERT_P12=$(base64 < "$signing/macos.p12") \
   KETTU_MAC_CERT_PASSWORD=$(cat "$signing/macos.p12.password") \
-  bash tools/workflow/sign-lite-mac.sh app --arm64
+  bash tools/workflow/sign-lite-mac.sh app dmg zip --arm64
 mkdir release
-mv "dist/Kettu-Lite-$version-arm64.dmg" release/
+mv "dist/Kettu-Lite-$version-arm64.dmg" "dist/Kettu-Lite-$version-arm64-mac.zip" release/
 node --input-type=module - "$version" "$commit" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parse, stringify } from 'yaml'

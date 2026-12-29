@@ -470,6 +470,26 @@ describe('switching the update channel (#10805)', () => {
     })
   })
 
+  it('keeps a restart-only beta out of Squirrel.Mac so switching channels can discard it', async () => {
+    const { updater, switchTo } = start('beta', 'restart', 'darwin')
+    await check(updater)
+    let handedOff = false
+    auto.once('update-downloaded', () => {
+      handedOff = auto.autoInstallOnAppQuit
+    })
+    ;(await feedAt(0)).answer(BETA)
+    await waitUntil(() => {
+      expect(updater.getStatus().state).toMatchObject({ kind: 'ready', version: BETA })
+    })
+    expect(handedOff).toBe(false)
+    switchTo('stable')
+    ;(await feedAt(1)).answer(null)
+    await waitUntil(() => {
+      expect(updater.getStatus().state.kind).toBe('idle')
+    })
+    expect(updater.getStatus().discardedInstallsOnQuit).toBeUndefined()
+  })
+
   it('on macOS, keeps reporting a prepared beta that Squirrel.Mac will still install on quit (#11128)', async () => {
     const { updater, switchTo } = start('beta', 'download', 'darwin')
     await check(updater)

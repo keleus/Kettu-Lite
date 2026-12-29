@@ -75,6 +75,7 @@ function addSignedVersion(files: Map<string, Buffer>, base: string, version: str
 }
 
 interface CheckOptions {
+  manual?: () => boolean
   channel?: UpdateChannel
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   failUrls?: RegExp[]
@@ -120,6 +121,7 @@ function createProviderHarness(
       userAgent: 'Kettu/test',
       log: quiet,
       channel: () => options.channel ?? 'stable',
+      manual: options.manual,
       now: () => 1_700_000_000_000,
       fetch: options.fetch,
       checked: (r) => {
@@ -338,6 +340,29 @@ describe('signed Lite feed', () => {
         ]),
     })
     expect(result.version).toBe('0.2.1')
+  })
+
+  it('refreshes the beta list on a manual check and still requires a signed manifest', async () => {
+    const files = served({ [GITHUB]: PRE_VERSION })
+    const newer = '0.2.3-beta.13.lite'
+    addSignedVersion(files, GITHUB, newer)
+    let manual = false
+    const harness = createProviderHarness(PRE_VERSION, files, {
+      channel: 'beta',
+      manual: () => manual,
+      fetch: async (url, init) => {
+        if (!manual) return Response.json([PRE], { headers: { etag: 'W/"old"' } })
+        expect(url).toBe(`${PRERELEASES}&noCache=${(1_700_000_000_000).toString(32)}`)
+        expect(new Headers(init.headers).has('if-none-match')).toBe(false)
+        expect(init.cache).toBe('no-store')
+        return Response.json([{ ...PRE, tag_name: 'v' + newer }])
+      },
+    })
+    expect((await harness.runCheck()).version).toBe(PRE_VERSION)
+    manual = true
+    expect((await harness.runCheck()).version).toBe(newer)
+    files.delete(`${GITHUB}/download/v${newer}/${NAME}.sig`)
+    await expect(harness.runCheck()).rejects.toThrow()
   })
 
   it('checks published prereleases with an ETag, then verifies the pinned manifest on every check', async () => {

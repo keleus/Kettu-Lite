@@ -1,5 +1,5 @@
 // @ts-check
-// Authorize exactly one Apple Silicon disk image in the signed feed.
+// Authorize only the manual installer and the automatic update for Apple Silicon.
 import { createHash } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,15 +14,18 @@ if (
   liteVersion(version) !== version ||
   feed.version !== version ||
   !Array.isArray(feed.files) ||
-  feed.files.length !== 1
+  feed.files.length !== 2
 ) {
   throw new Error('Unexpected version or file count for latest-mac.yml')
 }
-const [{ url, size, sha512 }] = feed.files
-if (url !== `Kettu-Lite-${version}-arm64.dmg`) throw new Error(`Unexpected disk image: ${url}`)
-const file = join('release', url)
-if (!size || statSync(file).size !== size) throw new Error(`Size mismatch for ${file}`)
-const hash = createHash('sha512')
-for await (const chunk of createReadStream(file)) hash.update(chunk)
-if (hash.digest('base64') !== sha512) throw new Error(`Checksum mismatch for ${file}`)
-console.log(`Verified ${url}`)
+for (const name of [`Kettu-Lite-${version}-arm64.dmg`, `Kettu-Lite-${version}-arm64-mac.zip`]) {
+  const entry = feed.files.find(({ url }) => url === name)
+  if (!entry) throw new Error(`Missing update file: ${name}`)
+  const file = join('release', name)
+  if (!entry.size || statSync(file).size !== entry.size)
+    throw new Error(`Size mismatch for ${file}`)
+  const hash = createHash('sha512')
+  for await (const chunk of createReadStream(file)) hash.update(chunk)
+  if (hash.digest('base64') !== entry.sha512) throw new Error(`Checksum mismatch for ${file}`)
+  console.log(`Verified ${name}`)
+}

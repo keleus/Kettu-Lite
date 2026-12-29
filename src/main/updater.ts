@@ -2719,22 +2719,23 @@ export class Updater {
     )
   }
 
-  /**
-   * electron-updater adds its quit handler when a download finishes, and only while
-   * autoInstallOnAppQuit is on, so it stays on during downloads and follows the choice once ready;
-   * outside downloading/ready states it stays off so a discarded package can never install on quit.
-   */
+  // Once handed to Squirrel.Mac, an update installs on any quit. For restart-only downloads
+  // leave the ZIP with electron-updater until quitAndInstall initiates the native handoff.
+  // Other platforms need the quit handler registered at download time even for a later restart.
   private applyInstallOnQuit(updater: AppUpdater, settings: SettingsFile): void {
     const { state } = this.status
     const { kind } = state
+    const onQuit = installOnQuit({ choice: settings.updates.automatic, startedBy: this.startedBy })
+    const mac = this.platform === 'darwin'
     updater.autoInstallOnAppQuit =
       this.mode === 'install' &&
       !this.readOnly &&
       !this.shuttingDown &&
-      (kind === 'downloading' ||
+      ((kind === 'downloading' && (!mac || onQuit)) ||
         (kind === 'ready' &&
+          onQuit &&
           !this.isSkipped(state.version) &&
-          installOnQuit({ choice: settings.updates.automatic, startedBy: this.startedBy })))
+          (!mac || this.squirrel.version === state.version)))
   }
 
   /**
@@ -2827,6 +2828,7 @@ export class Updater {
             userAgent: updaterUserAgent(current, process.platform, process.arch),
             log,
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
+            manual: () => this.manual,
             now: this.now,
             githubRateLimit: this.githubRateLimit,
             fetch:
@@ -2851,8 +2853,9 @@ export class Updater {
         autoUpdater.disableWebInstaller = true
         this.loadedUpdater = autoUpdater
         this.applyInstallOnQuit(autoUpdater, settings)
-        // Releases carry no NSIS blockmap, so the Windows installer always downloads whole.
-        autoUpdater.disableDifferentialDownload = this.platform === 'win32'
+        // Lite ships whole installers without differential blockmaps.
+        autoUpdater.disableDifferentialDownload =
+          this.platform === 'win32' || this.platform === 'darwin'
         autoUpdater.on('checking-for-update', () => {
           if (this.staleCheck()) return
           this.dispatch({ type: 'checking', manual: this.manual })
