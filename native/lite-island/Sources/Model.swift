@@ -54,7 +54,6 @@ struct Pop: Equatable {
 enum Fact: Equatable {
   /// How many sessions of its group.
   case count(Int)
-  case plan(done: Int, step: Int, total: Int)
   /// The minutes stuck, or the day a used-up limit resets.
   case word(String)
 }
@@ -388,11 +387,9 @@ final class IslandModel: ObservableObject {
       let lead = moving[0]
       let signal: Signal =
         lead.status == "starting" ? .running(.think) : .running(TurnDots.Pattern(phase: lead.phase))
-      let fact: Fact? =
-        lead.plan.map { .plan(done: $0.done, step: $0.step, total: $0.total) } ?? counted(moving.count)
       return Collapsed(
-        agents: agents(moving), signal: signal, fact: fact, unreadCount: unreadCount,
-        title: title(lead))
+        agents: agents(moving), signal: signal, fact: .count(moving.count),
+        unreadCount: unreadCount, title: title(lead))
     }
     if !unread.isEmpty {
       return Collapsed(

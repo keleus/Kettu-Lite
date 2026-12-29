@@ -331,7 +331,7 @@ struct LeadMarks: View {
   }
 }
 
-/// The fact beside the signal: a count, the plan or a word.
+/// The fact beside the signal: a count or a word.
 struct FactView: View {
   let fact: Fact
 
@@ -339,13 +339,6 @@ struct FactView: View {
     switch fact {
     case .count(let count):
       CountBadge(count: count)
-    case .plan(let done, let step, let total):
-      HStack(spacing: 3.5) {
-        PlanRing(done: done, total: total, size: 11.5)
-        Text("\(step)/\(total)")
-      }
-      .font(Fonts.ui(11.5, .semibold))
-      .foregroundColor(Theme.text)
     case .word(let text):
       Text(text).font(Fonts.ui(12, .semibold)).foregroundColor(Theme.text)
     }
