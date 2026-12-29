@@ -7,6 +7,9 @@
     "partial": "Preview truncated. Open Kettu Lite for the full request.",
     "pendingIntent": "Summarizing intent…",
     "label": "Dynamic Island",
+    "sessions": "{{count}} sessions",
+    "session": "1 session",
+    "bot": "Bot",
     "status": {
       "running": "Running",
       "waiting": "Needs you",
@@ -51,6 +54,7 @@
       "readOn": "Read to the end to allow"
     },
     "summary": {
+      "waitingOne": "1 needs you",
       "waiting": "{{count}} need you",
       "running": "{{count}} running",
       "failed": "{{count}} failed",

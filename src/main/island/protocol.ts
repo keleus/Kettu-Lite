@@ -48,6 +48,7 @@ export interface IslandRow {
   parent: { kind: 'session' | 'task'; title: string | null } | null
   title: string
   project: string
+  bot?: boolean
   agent: { id: string; name: string; harness: string; color: string | null }
   model: string | null
   group: IslandGroup

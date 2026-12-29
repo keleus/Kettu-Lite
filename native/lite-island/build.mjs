@@ -8,6 +8,10 @@ if (process.platform === 'darwin') {
   const out = fileURLToPath(new URL('../../out/helpers/', import.meta.url))
   await mkdir(out, { recursive: true })
   const source = fileURLToPath(new URL('main.swift', import.meta.url))
+  const assets = fileURLToPath(
+    new URL('../../tools/build/export-island-assets.mjs', import.meta.url),
+  )
+  await promisify(execFile)(process.execPath, [assets, out + 'island-assets'])
   const target = process.arch === 'arm64' ? 'arm64' : 'x86_64'
   await promisify(execFile)('xcrun', [
     'swiftc',

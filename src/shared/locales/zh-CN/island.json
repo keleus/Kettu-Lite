@@ -7,6 +7,9 @@
     "partial": "仅显示部分内容，可在 Kettu Lite 查看完整请求。",
     "pendingIntent": "正在总结执行意图…",
     "label": "灵动岛",
+    "session": "1 个会话",
+    "sessions": "{{count}} 个会话",
+    "bot": "Bot",
     "status": {
       "running": "正在运行",
       "waiting": "等你处理",
@@ -49,6 +52,7 @@
       "readOn": "看完全部内容后才能允许"
     },
     "summary": {
+      "waitingOne": "1 个等你",
       "waiting": "{{count}} 个等你",
       "running": "{{count}} 个在跑",
       "failed": "{{count}} 个失败",

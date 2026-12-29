@@ -787,6 +787,7 @@ function buildRow(
       liveBotName(state, summary, hostsById),
     ),
     project: summary.scratch ? '' : basename(summary.projectPath),
+    ...(summary.origin === 'bot_main' || summary.origin === 'bot_work' ? { bot: true } : {}),
     agent: {
       id: summary.agentId,
       name: agentName,
@@ -1045,6 +1046,7 @@ function sameRow(a: IslandRow, b: IslandRow): boolean {
     a.sessionId !== b.sessionId ||
     a.title !== b.title ||
     a.project !== b.project ||
+    a.bot !== b.bot ||
     a.model !== b.model ||
     a.group !== b.group ||
     a.status !== b.status ||
