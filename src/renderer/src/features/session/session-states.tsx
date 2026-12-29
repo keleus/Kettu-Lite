@@ -14,13 +14,9 @@ import type { AgentStatus, Project } from '@shared/agent-host'
 import type { ReportOrigin } from '@shared/report'
 import type { AgentId, UserContent } from '@shared/thread'
 import { unarchiveProject, unarchiveSession } from '@renderer/app/actions'
+import { ChatComposer } from '@renderer/components/affect/chat-composer'
 import { Button } from '@renderer/components/ui/button'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from '@renderer/components/ui/input-group'
+import { InputGroup, InputGroupAddon, InputGroupButton } from '@renderer/components/ui/input-group'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { openInstall, type MissingCopy } from '@renderer/features/settings/harness-install'
@@ -34,6 +30,8 @@ import type { OtherHost } from '@renderer/stores/hosts'
 import { openReport } from '@renderer/stores/report'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { contentAttachments } from './composer/attachments'
+import { COMPOSER_EDITOR_SIZE } from './composer/box-height'
+import { SendButton } from './composer/send-button'
 import { SentAttachments, UserContentView } from './entries/user-content'
 import { StatusGlint, TurnDots } from './turn-dots'
 import { TurnClock } from './turn-status'
@@ -258,6 +256,8 @@ export function FirstMessage({
               <UserContentView content={rest} />
             </div>
           )}
+          {/* Reserve the thread's timestamp and copy row before its actions are available. */}
+          <span className="ks-user__meta h-7 pointer-coarse:h-9" aria-hidden />
         </div>
         <div className="flex flex-col gap-1">
           <div role="status" className="ks-status" data-after-sent="">
@@ -292,7 +292,7 @@ export function FirstMessage({
 
 /**
  * Disabled composer frame shown below a pending first message while the session starts,
- * keeping the exact column width and scrollbar gutter of the live session composer.
+ * using the live composer's field, toolbar and tray sizes so the card stays in place.
  */
 export function StartingComposer({
   ref,
@@ -314,6 +314,7 @@ export function StartingComposer({
   const placeholder = error
     ? t('pending.notRunning', { agent: name })
     : startLine(t, state, sdk, agentId, hostId)
+  const label = t('newSession.messageAgent', { agent: name })
   return (
     <div
       ref={ref}
@@ -325,27 +326,27 @@ export function StartingComposer({
           data-thread-column=""
           className="ks-composer-column mx-auto flex min-h-0 w-full max-w-(--thread-column) flex-col"
         >
-          <InputGroup variant="composer" data-disabled>
-            <InputGroupTextarea
-              rows={1}
-              disabled
-              aria-label={t('newSession.messageAgent', { agent: name })}
-              placeholder={placeholder}
-              className="min-h-(--composer-min) py-[15px] pl-4 text-prose leading-[1.55] md:text-prose"
+          <div className="kettu-composer">
+            <ChatComposer
+              labels={{ composer: label }}
+              field={
+                <textarea
+                  className="ui-ccc__message"
+                  style={COMPOSER_EDITOR_SIZE}
+                  rows={1}
+                  disabled
+                  aria-label={label}
+                  placeholder={placeholder}
+                />
+              }
+              addSections={[]}
+              approvalModes={[]}
+              models={[]}
+              voice={false}
+              send={<SendButton disabled busy={!error} label={t('newSession.send')} />}
+              foot={<div className="ui-as-composer__tray kettu-tray" />}
             />
-            {!error && (
-              <InputGroupAddon
-                align="inline-end"
-                className="self-end pr-2.5 pb-2.5 pl-1.5"
-                aria-hidden
-              >
-                <span className="grid size-7 place-items-center rounded-full bg-subtle">
-                  <TurnDots phase="working" className={cn(state === 'installing' && 'text-info')} />
-                </span>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-          <div className="h-9" />
+          </div>
         </div>
       </div>
     </div>

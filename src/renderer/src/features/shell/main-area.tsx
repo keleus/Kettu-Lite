@@ -14,6 +14,7 @@ import { cn } from '@renderer/lib/utils'
 import { newBotDraftKey } from '@renderer/stores/form-drafts'
 import { loadProjectRepositories, showProjects, useGitStore } from '@renderer/stores/git'
 import { allowsTerminal, useHostsStore } from '@renderer/stores/hosts'
+import { usePendingSession } from '@renderer/stores/pending-sessions'
 import {
   findProjectForRepoPath,
   isPathWithinRepo,
@@ -99,21 +100,26 @@ export function MainArea() {
       settingsOpen: s.settings.open,
     })),
   )
-  const deferred = useDeferredValue(live)
+  // NewContent reads pending sessions immediately. When a pane loses its pending session,
+  // its layout and board must switch with it or the empty draft paints again for a frame.
+  const pending = usePendingSession((s) => s.byPane)
+  const snapshot = useMemo(() => ({ live, pending }), [live, pending])
+  const deferred = useDeferredValue(snapshot)
+  const shown = pending === deferred.pending ? deferred.live : live
   return (
     <ErrorBoundary
       label="main-area"
-      resetKey={mainResetKey(deferred.main)}
+      resetKey={mainResetKey(shown.main)}
       onRecover={() => openNewSession(null, null)}
       className={cn('h-full', SHEET)}
     >
       <MainAreaContent
-        main={deferred.main}
-        layout={deferred.layout}
-        selected={deferred.projectPath}
-        visiblePanes={deferred.visiblePanes}
-        retainedSidePanel={deferred.retainedSidePanel}
-        settingsOpen={deferred.settingsOpen}
+        main={shown.main}
+        layout={shown.layout}
+        selected={shown.projectPath}
+        visiblePanes={shown.visiblePanes}
+        retainedSidePanel={shown.retainedSidePanel}
+        settingsOpen={shown.settingsOpen}
       />
     </ErrorBoundary>
   )
