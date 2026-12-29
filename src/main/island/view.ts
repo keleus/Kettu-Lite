@@ -13,7 +13,6 @@ import {
   type SessionSummary,
 } from '@shared/agent-host'
 import { commandOf, filesOf, howShown } from '@shared/asked-text'
-import { botSessionTitle } from '@shared/bots'
 import type { BrowserOriginDecision } from '@shared/browser'
 import type { ComputerAppDecision } from '@shared/computer-use'
 import {
@@ -44,6 +43,7 @@ import type { StepState } from '@shared/workflow'
 import { KETTU_SERVER, mcpCallOf } from '@shared/mcp-call'
 import type { UpdateStatus } from '@shared/updates'
 import { islandT, kettuToolT } from '../i18n'
+import { botIsRunning, isBotSession } from './bot-activity'
 import { fitsCard } from './card-text'
 import { buildNotices, type NoticeAction } from './notices'
 import { limitLabel, limitPhrase } from './windows'
@@ -84,8 +84,6 @@ export interface HostState {
   requests: ReadonlyMap<string, { requests: PendingRequest[]; askedAt: Record<string, number> }>
   /** Each task, by id, for its steps' rows and for what it waits for. */
   tasks: ReadonlyMap<string, IslandTaskState>
-  /** 该宿主上每个 Bot 的最新名称（按 botId 索引），用于实时渲染 Bot 会话标题。 */
-  botNames: ReadonlyMap<string, string>
 }
 
 /** What the island keeps of a task. */
@@ -696,30 +694,11 @@ function modelName(options: AgentOptions | undefined, model: string | null): str
   return option.choices?.find((c) => c.value === model)?.name ?? model
 }
 
-/**
- * 按 `(hostId, botId)` 解析会话对应的实时 Bot 名称：
- * - `homeHostId` 为 null/undefined 时，Bot 位于当前会话所在宿主 `state`，只查该宿主的 `botNames`，
- *   避免多主机同 `botId` 互串；
- * - `homeHostId` 为非空宿主 ID 时（跨机派发工作会话），按目标宿主 ID 查 `hostsById` 中对应宿主的 `botNames`；
- * - 查不到或 Bot 已删除时返回 undefined，由 `botSessionTitle` 优雅回退至快照名 `summary.bot.botName`。
- */
-function liveBotName(
-  state: HostState,
-  summary: SessionSummary,
-  hostsById: ReadonlyMap<string, HostState>,
-): string | undefined {
-  const bot = summary.bot
-  if (!bot) return undefined
-  const ownerHost = bot.homeHostId ? hostsById.get(bot.homeHostId) : state
-  return ownerHost?.botNames.get(bot.botId)
-}
-
 function buildRow(
   { state, summary }: Listed,
   group: IslandGroup,
   now: number,
   requests: { requests: PendingRequest[]; askedAt: Record<string, number> } | undefined,
-  hostsById: ReadonlyMap<string, HostState>,
   runningSubagentCount: number,
 ): IslandRow {
   const agent = state.agents.get(summary.agentId)
@@ -790,15 +769,7 @@ function buildRow(
     : summary.parentId
       ? {
           kind: 'session' as const,
-          title: parentSession
-            ? parentSession.bot
-              ? botSessionTitle(
-                  parentSession.bot,
-                  parentSession.title ?? '',
-                  liveBotName(state, parentSession, hostsById),
-                )
-              : (parentSession.title ?? null)
-            : null,
+          title: parentSession && !isBotSession(parentSession) ? parentSession.title : null,
         }
       : null
   const turnRuns = status === 'running'
@@ -813,13 +784,8 @@ function buildRow(
     sessionId: summary.id,
     host: state.host,
     parent,
-    title: botSessionTitle(
-      summary.bot,
-      summary.title ?? '',
-      liveBotName(state, summary, hostsById),
-    ),
+    title: summary.title ?? '',
     project: summary.scratch ? '' : basename(summary.projectPath),
-    ...(summary.origin === 'bot_main' || summary.origin === 'bot_work' ? { bot: true } : {}),
     agent: {
       id: summary.agentId,
       name: agentName,
@@ -865,6 +831,7 @@ function buildSummary(
   rows: readonly IslandRow[],
   requests: readonly IslandRequest[],
   all: readonly SessionSummary[],
+  botRunning: boolean,
   now: number,
 ): IslandSummary {
   const count = (status: IslandStatus) => rows.filter((row) => row.status === status).length
@@ -872,6 +839,7 @@ function buildSummary(
   midnight.setHours(0, 0, 0, 0)
   return {
     running: count('running'),
+    botRunning,
     waiting: count('waiting') + count('sign_in') + requests.filter((r) => r.task).length,
     failed: count('failed'),
     today: all.filter((s) => listed(s) && s.parentId === null && s.updatedAt >= +midnight).length,
@@ -920,16 +888,21 @@ export function buildView(
   lite = false,
 ): BuiltView {
   const owners = new Map<SessionSummary, HostState>()
-  const hostsById = new Map<string, HostState>()
+  let botRunning = false
   const subagentCountsByHost = new Map<HostState, Map<string, number>>()
   for (const state of hosts) {
-    if (state.host) hostsById.set(state.host.id, state)
     // Hidden for an offline host, as the sidebar's badge is: what it last said is stale.
-    subagentCountsByHost.set(
-      state,
-      state.host?.offline ? new Map() : runningSubagentCounts(state.sessions.values()),
-    )
-    for (const summary of state.sessions.values()) owners.set(summary, state)
+    const counts = state.host?.offline
+      ? new Map<string, number>()
+      : runningSubagentCounts(state.sessions.values())
+    subagentCountsByHost.set(state, counts)
+    for (const summary of state.sessions.values()) {
+      if (isBotSession(summary)) {
+        botRunning ||= !state.host?.offline && botIsRunning(summary, counts)
+      } else {
+        owners.set(summary, state)
+      }
+    }
   }
   const subagentCountOf = (summary: SessionSummary): number => {
     const state = owners.get(summary)
@@ -977,7 +950,6 @@ export function buildView(
       listedIn.get(summary) ?? 'idle',
       now,
       waiting,
-      hostsById,
       subagentCountOf(summary),
     )
     if (lite && listedIn.get(summary) === 'finished') row.status = 'unread'
@@ -1044,7 +1016,7 @@ export function buildView(
       rows,
       requests,
       notices: notices.notices,
-      summary: buildSummary(rows, requests, all, now),
+      summary: buildSummary(rows, requests, all, botRunning, now),
     },
     rows: rowMap,
     requests: sent,
@@ -1079,7 +1051,6 @@ function sameRow(a: IslandRow, b: IslandRow): boolean {
     a.sessionId !== b.sessionId ||
     a.title !== b.title ||
     a.project !== b.project ||
-    a.bot !== b.bot ||
     a.model !== b.model ||
     a.group !== b.group ||
     a.status !== b.status ||
@@ -1221,6 +1192,7 @@ function sameSummary(a: IslandSummary, b: IslandSummary): boolean {
   return (
     a === b ||
     (a.running === b.running &&
+      a.botRunning === b.botRunning &&
       a.waiting === b.waiting &&
       a.failed === b.failed &&
       a.today === b.today)

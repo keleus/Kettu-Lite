@@ -28,6 +28,7 @@ import {
 } from '@shared/session-groups'
 import type { ToolKind } from '@shared/thread'
 import { modelWaitKind, type TurnPhase } from '@shared/turn-phase'
+import { botIsRunning, isBotSession } from './bot-activity'
 import type { IslandPhase } from './protocol'
 import type { IslandTaskState } from './view'
 
@@ -64,6 +65,7 @@ export type IslandSnapshotWaitingKind =
   | 'other'
 
 export interface IslandSnapshotSummary {
+  botRunning?: boolean
   running: number
   waiting: number
   unread: number
@@ -401,6 +403,7 @@ function finiteTimestamp(value: number | null | undefined): number | null {
 
 /** Builds a strictly sanitized, read-only multi-host snapshot from the current main-process feeds. */
 export function buildIslandSnapshot(input: BuildIslandSnapshotInput): IslandSnapshot {
+  let botRunning = false
   const hosts: IslandSnapshotHost[] = []
   const candidates: {
     session: IslandSnapshotSession
@@ -430,6 +433,10 @@ export function buildIslandSnapshot(input: BuildIslandSnapshotInput): IslandSnap
     const subagentCounts = runningSubagentCounts(host.sessions.values())
 
     for (const summary of host.sessions.values()) {
+      if (isBotSession(summary)) {
+        botRunning ||= botIsRunning(summary, subagentCounts)
+        continue
+      }
       if (!listed(summary)) continue
       const isWaiting = needsYou(summary)
       const isSignIn = !isWaiting && summary.status === 'auth_required'
@@ -543,6 +550,7 @@ export function buildIslandSnapshot(input: BuildIslandSnapshotInput): IslandSnap
   })
 
   const summary: IslandSnapshotSummary = {
+    ...(botRunning ? { botRunning } : {}),
     running: hosts.reduce((total, h) => total + h.running, 0),
     waiting: hosts.reduce((total, h) => total + h.waiting, 0),
     unread: hosts.reduce((total, h) => total + h.unread, 0),

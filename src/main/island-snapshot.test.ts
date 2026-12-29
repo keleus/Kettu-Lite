@@ -1490,8 +1490,6 @@ describe('IslandBridge snapshot integration across platforms', () => {
       'agent.options',
       'task.changed',
       'task.removed',
-      'bot.changed',
-      'bot.removed',
       'plugins.changed',
       'plugins.items',
     ])

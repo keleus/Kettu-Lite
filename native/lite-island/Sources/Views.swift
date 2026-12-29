@@ -370,6 +370,7 @@ struct UnreadCountBadge: View {
 /// The signal and its fact, as the right of the collapsed island.
 struct TrailingStatus: View {
   let collapsed: Collapsed?
+  let hasNotch: Bool
   let reduceMotion: Bool
 
   var body: some View {
@@ -380,6 +381,9 @@ struct TrailingStatus: View {
         } else {
           if let signal = collapsed.signal {
             SignalView(signal: signal, size: 11.5, reduceMotion: reduceMotion)
+          }
+          if hasNotch, collapsed.botOnly, let title = collapsed.title {
+            FactView(fact: .word(title)).lineLimit(1)
           }
           if let fact = collapsed.fact { FactView(fact: fact).monospacedDigit().lineLimit(1) }
           if collapsed.unreadCount > 0 {
@@ -416,7 +420,7 @@ struct CollapsedContent: View {
         }
       }
       .frame(width: model.middleWidth)
-      TrailingStatus(collapsed: c, reduceMotion: model.reduceMotion)
+      TrailingStatus(collapsed: c, hasNotch: g.hasNotch, reduceMotion: model.reduceMotion)
         .fixedSize()
         .measured("right", model)
         .padding(.trailing, g.isFloating ? 10 : 8.5)
@@ -776,7 +780,7 @@ struct PanelBody: View {
           .padding(.horizontal, Metrics.bodyInset)
           .padding(.vertical, 2)
       } else {
-        if model.rows.isEmpty {
+        if model.rows.isEmpty && !model.botRunning {
           EmptyPanel(model: model)
         } else {
           let oneLine = model.rows.count > Metrics.twoLineRows
@@ -788,6 +792,19 @@ struct PanelBody: View {
           }
           let more = model.rows.count - model.listRows.count
           if more > 0 { MoreRow(model: model, count: more) }
+        }
+        if model.botRunning {
+          HStack(spacing: 9) {
+            BotShape()
+              .stroke(Theme.quote, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+              .frame(width: 15, height: 15)
+            Text(model.text("botRunning"))
+              .font(Fonts.ui(13, .medium))
+              .foregroundColor(Theme.text)
+              .lineLimit(1)
+          }
+          .padding(.horizontal, Metrics.bodyInset)
+          .frame(height: 30)
         }
         if !model.notices.isEmpty {
           VStack(spacing: 2) {
@@ -1002,19 +1019,6 @@ struct SessionRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .layoutPriority(1)
-          if row.bot == true {
-            Text(model.text("bot"))
-              .font(Fonts.ui(10.5, .semibold))
-              .foregroundColor(Theme.merged)
-              .lineLimit(1)
-              .padding(.horizontal, 5)
-              .padding(.vertical, 1.5)
-              .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                  .fill(Theme.merged.opacity(0.14)))
-              .fixedSize()
-              .layoutPriority(2)
-          }
           if !row.project.isEmpty {
             // Higher priority than the title keeps project pills readable instead of crushing them
             // into meaningless prefixes, without claiming extra empty width on short names.

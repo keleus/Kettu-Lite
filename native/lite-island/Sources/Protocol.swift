@@ -64,7 +64,6 @@ struct IslandRow: Codable, Equatable {
   let parent: IslandParent?
   let title: String
   let project: String
-  let bot: Bool?
   let agent: IslandAgent
   let model: String?
   let group: String
@@ -140,6 +139,7 @@ struct IslandNotice: Codable, Equatable {
 }
 
 struct IslandSummary: Codable, Equatable {
+  let botRunning: Bool?
   let running: Int
   let waiting: Int
   let failed: Int

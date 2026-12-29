@@ -14,9 +14,9 @@ import type {
 } from '@shared/agent-host'
 import { pendingRequests, type PendingRequest } from '@shared/pending-requests'
 import { PLACED_EVENTS, PLACED_METHODS } from '@shared/plugin-placed'
-import { userWaitingCount } from '@shared/session-groups'
 import type { AgentId } from '@shared/thread'
 import type { TaskSummary } from '@shared/workflow'
+import { isBotSession } from './bot-activity'
 import type { IslandTaskState } from './view'
 
 /** The agent host's methods the island may use, on every host it shows. */
@@ -29,8 +29,6 @@ export const ISLAND_HOST_METHODS = [
   'sessions.approvalIntent',
   // For the titles of the tasks whose steps' rows name them, and the tasks that wait.
   'tasks.list',
-  // 读取各宿主 Bot 最新名称，确保 Bot 重命名后已有会话标题实时同步。
-  'bots.list',
   'permissions.respond',
   'browser.answerOrigin',
   'computer.answerApp',
@@ -49,8 +47,6 @@ export const ISLAND_HOST_EVENTS = [
   'agent.options',
   'task.changed',
   'task.removed',
-  'bot.changed',
-  'bot.removed',
   ...PLACED_EVENTS,
 ] as const satisfies readonly HostEvent['type'][]
 
@@ -141,28 +137,6 @@ function sameTaskState(a: IslandTaskState | undefined, b: IslandTaskState): bool
   return true
 }
 
-/** 从单个 Bot 对象中安全提取 `[botId, name]`，不合法时返回 null。 */
-function botNameEntry(value: unknown): [string, string] | null {
-  if (typeof value !== 'object' || value === null) return null
-  const bot = value as { id?: unknown; name?: unknown }
-  if (typeof bot.id !== 'string' || !bot.id || typeof bot.name !== 'string') return null
-  const name = bot.name.trim()
-  return name ? [bot.id, name] : null
-}
-
-/** 从 `bots.list` 响应中提取全部有效 Bot 名称映射，兼容老版本宿主。 */
-function botNameEntries(value: unknown): [string, string][] {
-  if (typeof value !== 'object' || value === null) return []
-  const bots = (value as { bots?: unknown }).bots
-  if (!Array.isArray(bots)) return []
-  const out: [string, string][] = []
-  for (const bot of bots) {
-    const entry = botNameEntry(bot)
-    if (entry) out.push(entry)
-  }
-  return out
-}
-
 /** Whether a summary has what the view reads of it, as one from another host may not. */
 function readable(value: unknown): value is SessionSummary {
   if (typeof value !== 'object' || value === null) return false
@@ -185,8 +159,6 @@ export class HostFeed {
   readonly options = new Map<AgentId, AgentOptions>()
   /** Each task, by id, for the rows of its steps and for what it waits for. */
   readonly tasks = new Map<string, IslandTaskState>()
-  /** 该宿主上每个 Bot 的最新名称（按 botId 索引），用于实时覆盖会话快照中的旧名称。 */
-  readonly botNames = new Map<string, string>()
   readonly requests = new Map<
     string,
     { requests: PendingRequest[]; askedAt: Record<string, number> }
@@ -212,14 +184,12 @@ export class HostFeed {
     this.loading = { generation, events: buffered }
     const { request } = this.deps
     try {
-      const [sessions, agents, options, tasks, botList] = await Promise.all([
+      const [sessions, agents, options, tasks] = await Promise.all([
         request('sessions.list', { excludeArchived: true }),
         request('agents.list', undefined),
         request('agents.options', undefined),
         // A host from before tasks has none to name.
         request('tasks.list', undefined).catch(() => []),
-        // 兼容尚未支持 bots.list 的旧版本宿主。
-        request('bots.list', undefined).catch(() => null),
       ])
       if (generation !== this.generation) return
       if (this.loading?.generation === generation) this.loading = null
@@ -233,7 +203,6 @@ export class HostFeed {
         const state = taskState(task)
         if (state && typeof task.id === 'string') this.tasks.set(task.id, state)
       }
-      for (const [id, name] of botNameEntries(botList)) this.botNames.set(id, name)
       for (const event of buffered) this.applyEvent(event, false)
       for (const summary of this.sessions.values()) {
         if (generation !== this.generation) return
@@ -260,7 +229,6 @@ export class HostFeed {
     this.agents.clear()
     this.options.clear()
     this.tasks.clear()
-    this.botNames.clear()
     this.requests.clear()
     this.readAt.clear()
     this.reading.clear()
@@ -312,18 +280,6 @@ export class HostFeed {
       }
       case 'task.removed':
         return this.tasks.delete(event.taskId)
-      case 'bot.changed': {
-        const entry = botNameEntry((event as { bot?: unknown }).bot)
-        if (!entry) return false
-        const [id, name] = entry
-        if (this.botNames.get(id) === name) return false
-        this.botNames.set(id, name)
-        return true
-      }
-      case 'bot.removed': {
-        const id = (event as { botId?: unknown }).botId
-        return typeof id === 'string' && this.botNames.delete(id)
-      }
       default:
         return false
     }
@@ -337,8 +293,7 @@ export class HostFeed {
   }
 
   private follow(summary: SessionSummary): void {
-    // bot_work 工具权限统一在 bot_main 上报呈现；此处仅拉取无法上报的直审非工具等待项（站点/应用/控制等）。
-    const count = userWaitingCount(summary)
+    const count = isBotSession(summary) ? 0 : summary.permissionCount
     if (count === 0) {
       this.readAt.delete(summary.id)
       this.reading.delete(summary.id)
@@ -364,10 +319,8 @@ export class HostFeed {
         return
       }
       this.readAt.set(sessionId, count)
-      const visibleEntries =
-        summary.origin === 'bot_work' ? entries.filter((entry) => entry.kind !== 'tool') : entries
       this.requests.set(sessionId, {
-        requests: pendingRequests(visibleEntries),
+        requests: pendingRequests(entries),
         askedAt: askedAt ?? {},
       })
       this.deps.changed()

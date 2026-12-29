@@ -67,6 +67,7 @@ struct Collapsed: Equatable {
   let fact: Fact?
   let unreadCount: Int
   let title: String?
+  var botOnly = false
 }
 
 /// What came of an answer the user gave on the island, shown in place of its card for a moment.
@@ -229,6 +230,8 @@ final class IslandModel: ObservableObject {
   /// The task requests, which wait for the user like a session's.
   var taskRequests: Int { requests.filter { $0.task != nil }.count }
 
+  var botRunning: Bool { store.summary.botRunning == true }
+
   var summaryText: String {
     let s = store.summary
     var parts: [String] = []
@@ -237,6 +240,7 @@ final class IslandModel: ObservableObject {
     if s.failed > 0 { parts.append(text("summary.failed", ["count": "\(s.failed)"])) }
     let done = rows.filter { $0.status == "unread" }.count
     if done > 0 { parts.append(text("summary.done", ["count": "\(done)"])) }
+    if botRunning { parts.append(text("botRunning")) }
     if parts.isEmpty, let today = s.today, today > 0 {
       parts.append(text("today", ["count": "\(today)"]))
     }
@@ -402,6 +406,11 @@ final class IslandModel: ObservableObject {
       return Collapsed(
         agents: agents(limited), signal: .limited, fact: reset.map { .word(model.resetDay($0)) },
         unreadCount: unreadCount, title: title(limited.first))
+    }
+    if model.botRunning {
+      return Collapsed(
+        agents: [], signal: .running(.chase), fact: nil, unreadCount: 0,
+        title: model.text("botRunning"), botOnly: true)
     }
     return nil
   }

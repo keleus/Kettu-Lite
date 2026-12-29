@@ -9,7 +9,7 @@
     "label": "灵动岛",
     "session": "1 个会话",
     "sessions": "{{count}} 个会话",
-    "bot": "Bot",
+    "botRunning": "Bot 正在运行",
     "status": {
       "running": "正在运行",
       "waiting": "等你处理",

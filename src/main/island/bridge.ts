@@ -27,6 +27,7 @@ import type { PlacedEntry } from '@shared/plugin-placed'
 import type { PluginSlotKey } from '@shared/plugin-slot-key'
 import type { UpdateStatus } from '@shared/updates'
 import { islandT, t } from '../i18n'
+import { isBotSession } from './bot-activity'
 import {
   errorLog,
   errorText,
@@ -190,7 +191,7 @@ const EMPTY_VIEW: IslandView = {
   rows: [],
   requests: [],
   notices: [],
-  summary: { running: 0, waiting: 0, failed: 0, today: 0 },
+  summary: { botRunning: false, running: 0, waiting: 0, failed: 0, today: 0 },
 }
 
 const EMPTY_BUILT: BuiltView = {
@@ -479,6 +480,10 @@ export class IslandBridge {
     if (!this.deps.allowed(message.kind)) return false
     const front = 'front' in message ? message.front : undefined
     if (this.deps.windowFocused() && front?.any) return true
+    if ('sessionId' in message && message.sessionId) {
+      const session = this.hosts.get(hostKey)?.feed.sessions.get(message.sessionId)
+      if (session && isBotSession(session)) return false
+    }
     // Flush deferred collapsed diffs or queued 50ms batches before emitting a pop so the helper's
     // grown banner and request auto-expand see the exact latest row metadata and pending requests.
     if (this.dirtyWhileCollapsed || this.flushTimer !== null) {
@@ -1306,7 +1311,6 @@ export class IslandBridge {
       options: feed.options,
       requests: feed.requests,
       tasks: feed.tasks,
-      botNames: feed.botNames,
     }))
   }
 

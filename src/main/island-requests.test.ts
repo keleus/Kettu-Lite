@@ -73,7 +73,6 @@ function build(request: PendingRequest, wholeText = false, lite = false) {
     options: new Map(),
     requests: new Map([[session.id, { requests: [request], askedAt: { e1: NOW } }]]),
     tasks: new Map(),
-    botNames: new Map(),
   }
   const { view, requests } = buildView([host], NOW, null, 'used', [], wholeText, lite)
   const card = view.requests[0]!
@@ -128,7 +127,6 @@ async function running(
   const request = async (method: string, params: unknown) => {
     if (method === 'sessions.approvalIntent') return summarize()
     if (method === 'sessions.list') return [session]
-    if (method === 'bots.list') return { bots: [] }
     if (method === 'sessions.requests') return { entries: [entry], askedAt: { e1: NOW } }
     if (method === 'permissions.respond') responded(params)
     return []

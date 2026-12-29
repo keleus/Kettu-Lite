@@ -14,7 +14,7 @@ final class Store {
   private(set) var requestOrder: [String] = []
   private(set) var notices: [IslandNotice] = []
   private(set) var summary = IslandSummary(
-    running: 0, waiting: 0, failed: 0, today: 0)
+    botRunning: false, running: 0, waiting: 0, failed: 0, today: 0)
 
   enum Outcome {
     case applied

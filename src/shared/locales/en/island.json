@@ -9,7 +9,7 @@
     "label": "Dynamic Island",
     "sessions": "{{count}} sessions",
     "session": "1 session",
-    "bot": "Bot",
+    "botRunning": "Bot is running",
     "status": {
       "running": "Running",
       "waiting": "Needs you",
