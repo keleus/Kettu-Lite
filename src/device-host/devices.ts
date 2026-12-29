@@ -1510,13 +1510,15 @@ export class DeviceManager {
       if (process.arch !== 'arm64') {
         throw new DeviceError('unavailable', t('devices.needsAppleSilicon'))
       }
-      return new IosSimulatorDriver(found.target, env, log)
+      return new IosSimulatorDriver(found.target, env, log, { dataDir: this.deps.dataDir })
     }
     if (found.platform === 'ios') {
       return new IosDeviceDriver(found.target, found.osVersion, this.deps.resourcesPath, env, log)
     }
     if (!tools.adb) throw new DeviceError('unavailable', t('devices.noAdb'))
-    return new AndroidDriver(found.target, tools.adb, this.deps.resourcesPath, env, log)
+    return new AndroidDriver(found.target, tools.adb, this.deps.resourcesPath, env, log, {
+      dataDir: this.deps.dataDir,
+    })
   }
 
   private liveGeneration(id: DeviceId): number {

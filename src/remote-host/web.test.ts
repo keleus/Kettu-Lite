@@ -215,6 +215,40 @@ describe('the direct port web client SPA routes with cache-busting query params'
     }
   })
 
+  it('serves only shared assets selected by the desktop package', async () => {
+    const root = path.join(dir, 'web')
+    const renderer = path.join(dir, 'renderer')
+    mkdirSync(root)
+    mkdirSync(path.join(renderer, 'assets'), { recursive: true })
+    writeFileSync(path.join(root, 'index.html'), 'web')
+    writeFileSync(path.join(renderer, 'index.html'), 'desktop')
+    writeFileSync(path.join(renderer, 'assets', 'shared.js'), 'shared')
+    writeFileSync(path.join(renderer, 'assets', 'desktop.js'), 'private')
+    writeFileSync(
+      path.join(root, 'shared-assets.json'),
+      JSON.stringify(['/assets/shared.js', '/index.html', '/assets/../index.html']),
+    )
+    const client = new WebServer({
+      root,
+      server: { accept: () => {}, refusedOne: () => {}, frameFile: async () => null },
+      limits: new HandshakeLimits(),
+      log: () => {},
+    })
+    const server = createServer((socket) => client.take(socket))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    const url = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
+    try {
+      expect(await (await fetch(url + '/assets/shared.js')).text()).toBe('shared')
+      expect((await fetch(url + '/assets/desktop.js')).status).toBe(404)
+      expect((await fetch(url + '/shared-assets.json')).status).toBe(404)
+      expect(await (await fetch(url + '/index.html')).text()).toBe('web')
+    } finally {
+      client.endAll()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
   it('serves /assets/pdfjs/ and unhashed assets with no-cache, ETag/Last-Modified, and 304 while keeping hashed assets immutable (#11755)', async () => {
     const webRoot = mkdtempSync(path.join(os.tmpdir(), 'kettu-web-pdfjs-'))
     mkdirSync(path.join(webRoot, 'assets', 'pdfjs', 'cmaps'), { recursive: true })

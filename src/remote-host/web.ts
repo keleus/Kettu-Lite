@@ -446,7 +446,6 @@ export class WebServer {
   /** The type viewers' files, read once, as the web client's are. */
   private loadViewers(): Promise<Map<string, WebFile> | null> {
     const { root, log } = this.options
-    // out/viewers lies beside out/web, in the app, the daemon's build and its package alike.
     const viewers = this.options.viewers ?? (root ? path.join(root, '..', 'viewers') : null)
     this.viewerFiles ??= viewers
       ? readRoot(viewers).catch((error: NodeJS.ErrnoException) => {
@@ -462,7 +461,7 @@ export class WebServer {
   private load(): Promise<Map<string, WebFile> | null> {
     const { root, log } = this.options
     this.files ??= root
-      ? readRoot(root).catch((error: NodeJS.ErrnoException) => {
+      ? readWebRoot(root).catch((error: NodeJS.ErrnoException) => {
           if (error.code !== 'ENOENT') log('warn', `Cannot read the web client: ${error.message}`)
           return null
         })
@@ -565,6 +564,22 @@ function pathOf(url: string | undefined): string | null {
  */
 function isPageRoute(pathname: string): boolean {
   return !pathname.startsWith('/api/') && path.posix.extname(pathname).length <= 1
+}
+
+async function readWebRoot(root: string): Promise<Map<string, WebFile>> {
+  const files = await readRoot(root)
+  const manifest = files.get('/shared-assets.json')
+  if (!manifest) return files
+  files.delete('/shared-assets.json')
+  // Match only files enumerated under renderer/assets. Neither a URL nor a manifest entry
+  // can name a filesystem path, and desktop-only scripts stay off the direct port.
+  const shared = new Set<string>(JSON.parse(await readFile(manifest.file, 'utf8')))
+  const assets = await readRoot(path.join(root, '..', 'renderer', 'assets'))
+  for (const [name, file] of assets) {
+    const url = '/assets' + name
+    if (shared.has(url) && !files.has(url)) files.set(url, file)
+  }
+  return files
 }
 
 /** The files under `root` by their URL path, without symbolic links. */

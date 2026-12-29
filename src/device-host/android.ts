@@ -13,6 +13,7 @@ import { parseAdbDevices, run } from './discovery'
 
 export { prepareAdbServer } from './adb-server'
 import { DriverError, type DeviceDriver, type DriverEvents } from './driver'
+import { ensureScrcpyServer } from './on-demand'
 import { freePort, helperPath } from './runtime'
 import {
   ANDROID_KEYCODE,
@@ -85,6 +86,7 @@ type VideoWaitOutcome =
   | { kind: 'protocol'; error: DriverError }
 
 export interface AndroidDriverDeps {
+  dataDir?: string | null
   helperPath?: typeof helperPath
   prepareAdbServer?: typeof prepareAdbServer
   run?: typeof run
@@ -106,6 +108,7 @@ export class AndroidDriver implements DeviceDriver {
   private size: { width: number; height: number } | null = null
   private codec: string | null = null
   private stopped = false
+  private readonly stopController = new AbortController()
   private clipboardSequence = 1
 
   constructor(
@@ -119,14 +122,20 @@ export class AndroidDriver implements DeviceDriver {
 
   async start(events: DriverEvents): Promise<void> {
     this.events = events
-    const findHelper = this.deps.helperPath ?? helperPath
     const prepare = this.deps.prepareAdbServer ?? prepareAdbServer
     const runCmd = this.deps.run ?? run
     const nextPort = this.deps.freePort ?? freePort
     const spawnProcess = this.deps.spawn ?? spawn
     const dial = this.deps.connectOnce ?? connectOnce
 
-    const jar = await findHelper('scrcpy-server', this.resourcesPath)
+    const jar = this.deps.helperPath
+      ? await this.deps.helperPath('scrcpy-server', this.resourcesPath)
+      : await ensureScrcpyServer(
+          this.resourcesPath,
+          this.deps.dataDir,
+          this.log,
+          this.stopController.signal,
+        )
     if (!jar) {
       throw new DriverError('helper_missing', t('devices.notInstalled', { name: 'scrcpy-server' }))
     }
@@ -201,6 +210,7 @@ export class AndroidDriver implements DeviceDriver {
 
   async stop(): Promise<void> {
     this.stopped = true
+    this.stopController.abort()
     this.teardown()
     await this.removeForward()
   }

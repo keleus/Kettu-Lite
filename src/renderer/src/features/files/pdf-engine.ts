@@ -9,7 +9,15 @@ import { readMedia, readRange } from '@renderer/lib/media-bytes'
 import type { DocumentFailure } from './document-failure'
 
 /** Where the build puts the files PDF.js reads at run time, which it builds its requests from. */
-const DATA_URL = () => new URL(`${import.meta.env.BASE_URL}assets/pdfjs/`, document.baseURI).href
+const DATA_URL = () =>
+  new URL(
+    import.meta.env.BASE_URL === './' &&
+      typeof location !== 'undefined' &&
+      location.protocol !== 'file:'
+      ? '/assets/pdfjs/'
+      : `${import.meta.env.BASE_URL}assets/pdfjs/`,
+    document.baseURI,
+  ).href
 
 export type PdfFailure = DocumentFailure
 

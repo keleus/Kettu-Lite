@@ -16,15 +16,31 @@ export function unpacked(file: string): string {
   return file.replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2')
 }
 
+const PACKAGED_ASAR_RE = /^(.*[/\\]app\.asar(?:\.unpacked)?)(?:[/\\]|$)/
+
+/** Like `packageRoot`, returning null instead of throwing when the package is not bundled. */
+export function tryPackageRoot(name: string): string | null {
+  const packagedMatch = PACKAGED_ASAR_RE.exec(__dirname)
+  if (packagedMatch) {
+    // In packaged builds only trust the app bundle's own node_modules, never parent directories.
+    const appRoot = packagedMatch[1]!
+    const root = unpacked(path.join(appRoot, 'node_modules', name))
+    return existsSync(path.join(root, 'package.json')) ? root : null
+  }
+  for (const dir of require.resolve.paths(name) ?? []) {
+    const root = path.join(dir, name)
+    if (existsSync(path.join(root, 'package.json'))) return unpacked(root)
+  }
+  return null
+}
+
 /**
  * The root folder of an installed npm package, found where Node.js would look for it, since a
  * package's `exports` may give `require` nothing to resolve.
  */
 export function packageRoot(name: string): string {
-  for (const dir of require.resolve.paths(name) ?? []) {
-    const root = path.join(dir, name)
-    if (existsSync(path.join(root, 'package.json'))) return unpacked(root)
-  }
+  const root = tryPackageRoot(name)
+  if (root) return root
   throw new Error(t('devices.notInstalled', { name }))
 }
 

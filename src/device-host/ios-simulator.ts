@@ -2,7 +2,6 @@
 // token of its own: its `stream.avcc` carries the frames, its helper socket the input.
 
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
-import path from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Env } from '../agent-host/find-command'
 import { t } from '@shared/hosts-text'
@@ -17,7 +16,8 @@ import { asciiKey, DriverError, hidUsage, type DeviceDriver, type DriverEvents }
 import { run } from './discovery'
 import { framePlan, type FramePlan } from './frame'
 import { FRAME_TAG, FrameReader, FramingError, frameJson, taggedJson } from './framing'
-import { freePort, nodeCommand, packageRoot } from './runtime'
+import { ensureServeSimScript } from './on-demand'
+import { freePort, nodeCommand } from './runtime'
 import { stopOrphanedServeSims } from './serve-sim-orphans'
 
 const START_TIMEOUT_MS = 60_000
@@ -48,7 +48,8 @@ interface Started {
 }
 
 export interface IosSimulatorDriverDeps {
-  serveSimScript?: () => string
+  dataDir?: string | null
+  serveSimScript?: () => string | Promise<string>
   stopOrphanedServeSims?: typeof stopOrphanedServeSims
   freePort?: typeof freePort
   nodeCommand?: typeof nodeCommand
@@ -60,10 +61,6 @@ export interface IosSimulatorDriverDeps {
   screenshotTimeoutMs?: number
   frameTimeoutMs?: number
   maxScreenshotBytes?: number
-}
-
-function serveSimScript(): string {
-  return path.join(packageRoot('@expo/serve-sim'), 'dist', 'serve-sim.js')
 }
 
 function codecOf(description: Uint8Array): string {
@@ -102,7 +99,14 @@ export class IosSimulatorDriver implements DeviceDriver {
 
   async start(events: DriverEvents): Promise<void> {
     this.events = events
-    const script = (this.deps.serveSimScript ?? serveSimScript)()
+    const script = this.deps.serveSimScript
+      ? await this.deps.serveSimScript()
+      : await ensureServeSimScript(
+          this.deps.dataDir,
+          this.env,
+          this.log,
+          this.stopController.signal,
+        )
     await (this.deps.stopOrphanedServeSims ?? stopOrphanedServeSims)(
       script,
       this.udid,

@@ -13,6 +13,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { cn } from 'cn/vite'
 import { pageRuntime } from './tools/build/page-runtime'
 import { pluginFrame, sandboxShim } from './tools/build/sandbox-shim'
+import { shikiSubset } from './tools/build/shiki-subset'
 import { webSandbox } from './tools/build/web-sandbox'
 import { integrity } from './tools/build/integrity'
 import { pdfjsData } from './tools/build/pdfjs-data'
@@ -99,9 +100,10 @@ export default defineConfig(({ mode }) => {
     },
     // The renderer's build writes the same tables; both read the renderer's sources.
     plugins: [
+      shikiSubset(),
       devSourceLinks(),
       themeIcons(source('.')),
-      iconSet(source('.')),
+      iconSet(source('.'), { templatesOnly: true }),
       react(),
       tailwindcss(),
       cn({ full: true, out: 'src/lib/cn-tables.ts', cwd: source('src/renderer') }),

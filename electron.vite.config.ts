@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
@@ -5,15 +6,20 @@ import tailwindcss from '@tailwindcss/vite'
 import { cn } from 'cn/vite'
 import { asciiSources } from './tools/build/ascii-source'
 import { csstreeInlineData } from './tools/build/csstree-inline-data'
+import { desktopWebManifest } from './tools/build/desktop-web-manifest'
 import { noCircularChunks } from './tools/build/no-circular-chunks'
+import { omitArtifactOffice } from './tools/build/omit-artifact-office'
 import { pageRuntime } from './tools/build/page-runtime'
 import { pdfjsData } from './tools/build/pdfjs-data'
-import { pluginFrame } from './tools/build/sandbox-shim'
+import { pluginFrame, sandboxShim } from './tools/build/sandbox-shim'
+import { shikiSubset } from './tools/build/shiki-subset'
 import { ssh2PureJs } from './tools/build/ssh2-pure-js'
 import { startupGroup } from './tools/build/startup-groups'
 import { iconSet } from './tools/build/icon-set'
 import { themeIcons } from './tools/build/theme-icons'
 import { thirdPartyNotices } from './tools/build/third-party-notices'
+
+const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }
 
 const sharedAlias = { '@shared': resolve('src/shared') }
 const notices = thirdPartyNotices(resolve('.'))
@@ -22,7 +28,7 @@ const runtime = (): ReturnType<typeof pageRuntime> =>
 
 const normalizeId = (id: string): string => id.split('?')[0]!.replaceAll('\\', '/')
 
-// Icons shared with the standalone overlay and tray entries stay outside the main window's
+// Icons shared with the standalone tray entry stay outside the main window's
 // vendor-icons chunk so lightweight windows never preload the full app icon set. They include those
 // a plugin may name for its tile.
 const LIGHTWEIGHT_ENTRY_ICONS = new Set([
@@ -105,14 +111,22 @@ const PURE_MODULES = [{ test: /[\\/]src[\\/]shared[\\/]theme-components[\\/]/, s
 const PAGES = {
   index: resolve('src/renderer/index.html'),
   tray: resolve('src/renderer/tray.html'),
-  overlay: resolve('src/renderer/overlay.html'),
+  web: resolve('src/renderer/web/index.html'),
 }
 
 export default defineConfig({
   main: {
     resolve: { alias: sharedAlias },
-    plugins: [ssh2PureJs(), csstreeInlineData(), notices(), runtime(), asciiSources()],
+    plugins: [
+      omitArtifactOffice(),
+      ssh2PureJs(),
+      csstreeInlineData(),
+      notices(),
+      runtime(),
+      asciiSources(),
+    ],
     build: {
+      minify: true,
       rolldownOptions: {
         input: {
           index: resolve('src/main/boot.ts'),
@@ -122,6 +136,7 @@ export default defineConfig({
           'agents-cli': resolve('src/daemon/agents-cli-main.ts'),
         },
         output: {
+          keepNames: true,
           // Explicit .cjs keeps unpacked CommonJS chunks (notably the session router) immune to an
           // ancestor package.json with "type": "module" outside app.asar.
           chunkFileNames: 'chunks/[name]-[hash].cjs',
@@ -134,17 +149,25 @@ export default defineConfig({
     plugins: [notices()],
     // Each page's preload is one file, since a sandboxed preload can require no chunk of its own.
     build: {
+      minify: true,
       isolatedEntries: true,
       rolldownOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
           tray: resolve('src/preload/tray.ts'),
-          overlay: resolve('src/preload/overlay.ts'),
         },
       },
     },
   },
   renderer: {
+    define: {
+      __KETTU_VERSION__: JSON.stringify(version),
+      __KETTU_HOSTED__: 'false',
+      __KETTU_RELAY_BUILD__: 'false',
+      __KETTU_ACCOUNT_URL__: '""',
+      __KETTU_RELAY_URL__: '""',
+      __KETTU_REGION_KEYS__: '""',
+    },
     resolve: {
       alias: [
         { find: '@shared', replacement: resolve('src/shared') },
@@ -155,19 +178,24 @@ export default defineConfig({
     },
     // Full tables depend only on the theme, so tests can use the committed file as is.
     plugins: [
+      shikiSubset(),
       themeIcons(resolve('.')),
-      iconSet(resolve('.')),
+      iconSet(resolve('.'), { templatesOnly: true }),
       react(),
       tailwindcss(),
       cn({ full: true, out: 'src/lib/cn-tables.ts' }),
       notices(),
       runtime(),
+      sandboxShim(resolve('src/renderer/src/web/sandbox-shim.ts')),
       pluginFrame(resolve('src/renderer/src/lib/plugin-frame/runtime.ts')),
       pdfjsData(),
+      desktopWebManifest(),
       noCircularChunks(),
       asciiSources(),
     ],
     build: {
+      // Keep shared renderer/web chunks compatible with remote Safari and Firefox browsers.
+      target: 'baseline-widely-available',
       minify: true,
       modulePreload: {
         resolveDependencies(_filename, deps, { hostId, hostType }) {
@@ -216,7 +244,7 @@ export default defineConfig({
               },
               {
                 name: 'control-shared',
-                test: /[\\/]src[\\/](?:renderer[\\/]src[\\/](?:components[\\/](?:control[\\/](?:surface-light|control-pointer|motion|overlay-runtime)\.tsx?|affect[\\/]agent-cursors\.tsx))|shared[\\/](?:control|computer-use)\.ts)$/,
+                test: /[\\/]src[\\/](?:renderer[\\/]src[\\/](?:components[\\/](?:control[\\/](?:surface-light|control-pointer|motion)\.tsx?|affect[\\/]agent-cursors\.tsx))|shared[\\/](?:control|computer-use)\.ts)$/,
                 priority: 38,
               },
               {

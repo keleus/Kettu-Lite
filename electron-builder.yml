@@ -14,9 +14,6 @@ extraResources:
   # The tray's images, read from the file system by src/main/tray.ts.
   - from: resources/tray
     to: tray
-  # Selectable app icons, read from the file system by src/main/app-icon.ts.
-  - from: resources/app-icons
-    to: app-icons
   # The device host's helpers and the notch island's, which tools/install/device-helpers.mjs puts
   # in out/helpers. The protocol bridge is downloaded when a provider needs it, never shipped.
   - from: out/helpers
@@ -26,14 +23,13 @@ extraResources:
       - '!kettu-island*'
       - '!kettu-protocol-bridge*'
       - '!kettu-browser-host*'
+      # Installed on demand into userData on first Android device use.
+      - '!scrcpy-server'
 # The terminal host loads pty.node and starts spawn-helper from the real file system.
 # The session router runs on the user's Node.js, which cannot read inside app.asar.
 asarUnpack:
   - node_modules/node-pty/**
-  # The device host runs these as programs, and serve-sim loads native code and dylibs.
-  - node_modules/@expo/serve-sim/**
-  # serve-sim's runtime dependency, which it cannot import from inside app.asar.
-  - node_modules/ws/**
+  # Keep patched agent-device bundled so Android/iOS automation works offline and with Kettu patches.
   - node_modules/agent-device/**
   # The remote host's WebRTC loads its prebuilt addon from the real file system.
   - node_modules/@node-datachannel/**
@@ -43,10 +39,23 @@ asarUnpack:
 npmRebuild: false
 # Gives the programs beside the app on Windows a name, a publisher, a version and an icon.
 afterPack: ./tools/workflow/win-program-info.mjs
+# Share identical assets with the renderer without changing the standalone web build.
+beforePack: ./tools/build/desktop-web.mjs
 # Without this, --inspect and SIGUSR1 would open a Node.js inspector in main that nothing shows;
 # debug mode (--debug) opens its inspectors from code instead, which the fuse leaves working.
 electronFuses:
   enableNodeCliInspectArguments: false
+# Keep only English and Chinese Electron/Chromium locale bundles across all platforms.
+electronLanguages:
+  - en
+  - en-US
+  - en_GB
+  - en-GB
+  - zh_CN
+  - zh-CN
+  - zh_TW
+  - zh-TW
+compression: maximum
 # Both signed feeds use latest*.yml. Only the source chosen by the app differs.
 detectUpdateChannel: false
 publish:
@@ -101,6 +110,10 @@ mac:
   # Chromium's licenses, which the Windows and Linux builds ship beside the app from Electron's own
   # files but the macOS app bundle leaves out.
   extraResources:
+    - from: resources/app-icons
+      to: app-icons
+      filter:
+        - '*.png'
     - from: node_modules/electron/dist/LICENSES.chromium.html
       to: LICENSES.chromium.html
     # Loaded by main and the agent host from the real file system (src/main/process-control.ts), and
@@ -119,7 +132,11 @@ mac:
   # a platform's files as a set of its own and gives a set without an inclusion **/*, so an
   # exclusion there copied the whole project folder into app.asar.
   files:
-    - out/**/*
+    - out/{main,preload,renderer}/**/*
+    - '!out/renderer/web{,/**/*}'
+    - '!out/renderer/web-assets.json'
+    - from: out/desktop-web
+      to: out/web
     - package.json
     # node-pty ships its sources and every platform's binaries; only the loader and the
     # binaries for the target platform are needed at runtime.
@@ -130,16 +147,19 @@ mac:
     # node-datachannel ships its C++ sources and build files; only its loader runs.
     - '!node_modules/node-datachannel/{src,CMakeLists.txt,*.md,*.config.*,tsconfig.json}{,/**/*}'
     - '!node_modules/node-datachannel/**/*.map'
-    - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
-    # Helpers are shipped outside app.asar via extraResources.
-    - '!out/helpers{,/**/*}'
-    - '!out/dock-tile{,/**/*}'
-    - '!out/process-control{,/**/*}'
+    - '!node_modules/node-addon-api{,/**/*}'
+    - '!node_modules/**/*.{d.ts,map}'
+    # Optional simulator tooling installs on demand into userData on first simulator use.
+    - '!node_modules/@expo/serve-sim{,/**/*}'
+    - '!node_modules/inspect-webkit{,/**/*}'
+    - '!node_modules/multitars{,/**/*}'
+    - '!node_modules/sonner{,/**/*}'
+    - '!node_modules/ws{,/**/*}'
+    - '!node_modules/agent-device/{smithery.yaml,server.json}'
     - '!node_modules/node-pty/prebuilds/win32-*{,/**/*}'
 dmg:
   artifactName: Kettu-Lite-${version}-${arch}.${ext}
+  format: ULFO
   # The volume and its window carry the name alone; the file name has the version and architecture.
   title: ${productName}
   # electron-builder sizes the window from the background and ignores dmg.window, so the background
@@ -157,8 +177,16 @@ dmg:
 
 win:
   target: nsis
+  extraResources:
+    # Windows needs .ico for windows/shortcuts and .png for app-icon tray mode and fallback.
+    - from: resources/app-icons
+      to: app-icons
   files:
-    - out/**/*
+    - out/{main,preload,renderer}/**/*
+    - '!out/renderer/web{,/**/*}'
+    - '!out/renderer/web-assets.json'
+    - from: out/desktop-web
+      to: out/web
     - package.json
     - '!node_modules/node-pty/{binding.gyp,deps,scripts,src,third_party,typings}{,/**/*}'
     - '!node_modules/node-pty/build/{Makefile,*.mk,config.gypi,gyp-mac-tool,node_gyp_bins}{,/**/*}'
@@ -167,12 +195,15 @@ win:
     # node-datachannel ships its C++ sources and build files; only its loader runs.
     - '!node_modules/node-datachannel/{src,CMakeLists.txt,*.md,*.config.*,tsconfig.json}{,/**/*}'
     - '!node_modules/node-datachannel/**/*.map'
-    - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
-    # Helpers are shipped outside app.asar via extraResources.
-    - '!out/helpers{,/**/*}'
-    - '!out/dock-tile{,/**/*}'
+    - '!node_modules/node-addon-api{,/**/*}'
+    - '!node_modules/**/*.{d.ts,map}'
+    # Optional simulator tooling installs on demand into userData on first simulator use.
+    - '!node_modules/@expo/serve-sim{,/**/*}'
+    - '!node_modules/inspect-webkit{,/**/*}'
+    - '!node_modules/multitars{,/**/*}'
+    - '!node_modules/sonner{,/**/*}'
+    - '!node_modules/ws{,/**/*}'
+    - '!node_modules/agent-device/{smithery.yaml,server.json}'
     - '!node_modules/node-pty/prebuilds/darwin-*{,/**/*}'
 nsis:
   artifactName: Kettu-Lite-${version}-${arch}-setup.${ext}
@@ -188,6 +219,11 @@ linux:
   executableName: kettu
   target: AppImage
   category: Development
+  extraResources:
+    - from: resources/app-icons
+      to: app-icons
+      filter:
+        - '*.png'
   # Standard Freedesktop hicolor icon sizes (16..512 px); a lone 1024 px PNG is ignored by desktop
   # loaders whose hicolor index.theme stops at 512x512.
   icon: build/icons
@@ -196,7 +232,11 @@ linux:
     entry:
       StartupWMClass: kettu
   files:
-    - out/**/*
+    - out/{main,preload,renderer}/**/*
+    - '!out/renderer/web{,/**/*}'
+    - '!out/renderer/web-assets.json'
+    - from: out/desktop-web
+      to: out/web
     - package.json
     - '!node_modules/node-pty/{binding.gyp,deps,scripts,src,third_party,typings}{,/**/*}'
     - '!node_modules/node-pty/build/{Makefile,*.mk,config.gypi,gyp-mac-tool,node_gyp_bins}{,/**/*}'
@@ -205,12 +245,15 @@ linux:
     # node-datachannel ships its C++ sources and build files; only its loader runs.
     - '!node_modules/node-datachannel/{src,CMakeLists.txt,*.md,*.config.*,tsconfig.json}{,/**/*}'
     - '!node_modules/node-datachannel/**/*.map'
-    - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
-    # Helpers are shipped outside app.asar via extraResources.
-    - '!out/helpers{,/**/*}'
-    - '!out/dock-tile{,/**/*}'
+    - '!node_modules/node-addon-api{,/**/*}'
+    - '!node_modules/**/*.{d.ts,map}'
+    # Optional simulator tooling installs on demand into userData on first simulator use.
+    - '!node_modules/@expo/serve-sim{,/**/*}'
+    - '!node_modules/inspect-webkit{,/**/*}'
+    - '!node_modules/multitars{,/**/*}'
+    - '!node_modules/sonner{,/**/*}'
+    - '!node_modules/ws{,/**/*}'
+    - '!node_modules/agent-device/{smithery.yaml,server.json}'
     - '!node_modules/node-pty/prebuilds{,/**/*}'
 appImage:
   # No version in the name: an update replaces the file a launcher already points at.

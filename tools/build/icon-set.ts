@@ -1,7 +1,10 @@
-// Every Hugeicons icon by its export name, as one module of its own: read only by a theme whose
-// templates ask for an icon the app does not use itself.
+// Hugeicons by export name for theme templates. In full builds every free icon is available;
+// in `templatesOnly` mode (Kettu Lite) only icons referenced by built-in theme templates and
+// fixtures are emitted so templates like `Archive01` stay intact without shipping ~3.5 MB of
+// unused icons.
 
-import { resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
 
@@ -29,8 +32,54 @@ function compact([tag, { ...attributes }]: Shape): string | Shape {
   return plain ? d : [tag, attributes]
 }
 
+const K_ICON_NAME_RE = /<k-icon\b[^>]*\bname="([^"]+)"/g
+const QUOTED_IDENT_RE = /'([A-Z][A-Za-z0-9]+)'/g
+const PLAIN_IDENT_RE = /^[A-Z][A-Za-z0-9]+$/
+
+function collectTemplateIcons(rootDir: string): Set<string> {
+  const names = new Set<string>()
+  const scanDir = (dir: string): void => {
+    if (!existsSync(dir)) return
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        scanDir(full)
+        continue
+      }
+      if (!entry.name.endsWith('.html')) continue
+      const html = readFileSync(full, 'utf8')
+      for (const [, raw] of html.matchAll(K_ICON_NAME_RE)) {
+        if (!raw) continue
+        if (PLAIN_IDENT_RE.test(raw)) {
+          names.add(raw)
+          names.add(`${raw}Icon`)
+          continue
+        }
+        for (const [, quoted] of raw.matchAll(QUOTED_IDENT_RE)) {
+          if (quoted) {
+            names.add(quoted)
+            names.add(`${quoted}Icon`)
+          }
+        }
+      }
+    }
+  }
+  scanDir(resolve(rootDir, 'src/shared/theme-components'))
+  scanDir(resolve(rootDir, 'src/shared/theme-fixtures'))
+  return names
+}
+
+export interface IconSetOptions {
+  /** Leaves the set empty, for tests, which need no icon to be right. */
+  stub?: boolean
+  /** Emits only icons referenced by built-in theme templates and fixtures. */
+  templatesOnly?: boolean
+}
+
 /** `stub` leaves the set empty, for tests, which need no icon to be right. */
-export function iconSet(rootDir: string, stub = false): Plugin {
+export function iconSet(rootDir: string, options: boolean | IconSetOptions = false): Plugin {
+  const stub = typeof options === 'boolean' ? options : options.stub === true
+  const templatesOnly = typeof options === 'boolean' ? false : options.templatesOnly === true
   return {
     name: 'kettu:icon-set',
     resolveId(id) {
@@ -39,6 +88,7 @@ export function iconSet(rootDir: string, stub = false): Plugin {
     async load(id) {
       if (id !== RESOLVED) return null
       if (stub) return 'export default {}'
+      const allowed = templatesOnly ? collectTemplateIcons(rootDir) : null
       const entry = resolve(
         rootDir,
         'node_modules/@hugeicons/core-free-icons/dist/esm/index.min.js',
@@ -50,6 +100,7 @@ export function iconSet(rootDir: string, stub = false): Plugin {
       const names: Record<string, number> = {}
       for (const [name, icon] of Object.entries(all)) {
         if (!Array.isArray(icon)) continue
+        if (allowed && !allowed.has(name)) continue
         const text = JSON.stringify(icon)
         let place = places.get(text)
         if (place === undefined) {
