@@ -33,6 +33,7 @@ import {
   JsonFileWriter,
   quarantineFile,
   readJsonFile,
+  stripUtf8Bom,
   writeFileAtomic,
   type JsonFileFlushOptions,
 } from './json-file'
@@ -137,7 +138,7 @@ async function readSettingsDiskState(filePath: string): Promise<SettingsDiskRead
     hash: hashSettingsText(text),
   }
   try {
-    return { kind: 'ok', value: JSON.parse(text) as unknown, fingerprint }
+    return { kind: 'ok', value: JSON.parse(stripUtf8Bom(text)) as unknown, fingerprint }
   } catch (error) {
     return {
       kind: 'unreadable',
