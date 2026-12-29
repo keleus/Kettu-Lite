@@ -699,6 +699,20 @@
   font-weight: 450;
   line-height: calc(18px * var(--ui-scale));
 }
+:is(.kettu-settings, .kettu-sd) .k-island-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--spacing-scale));
+  min-width: 0;
+}
+:is(.kettu-settings, .kettu-sd) .k-island-row__note {
+  font-size: var(--text-small);
+  line-height: calc(16px * var(--ui-scale));
+  color: var(--text-secondary);
+}
+:is(.kettu-settings, .kettu-sd) .k-island-select {
+  max-width: calc(220px * var(--ui-scale));
+}
 :is(.kettu-settings, .kettu-sd) .k-sound-row__ctrl {
   display: inline-flex;
   flex: none;

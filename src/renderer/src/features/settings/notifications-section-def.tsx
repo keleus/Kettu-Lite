@@ -154,8 +154,9 @@ export function useNotificationsSection(): SectionDef {
       id: 'island',
       setting: 'notifications.island',
       group: how,
+      layout: 'block',
       description: islandDescription,
-      render: () => <IslandManageRow />,
+      render: (text) => <IslandManageRow text={text} />,
     })
   }
   const badge = isMac ? t('notifications.badge.nameDock') : t('notifications.badge.nameTaskbar')
