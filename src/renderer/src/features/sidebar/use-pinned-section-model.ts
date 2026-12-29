@@ -227,6 +227,7 @@ export function usePinnedSectionModel({
             p.pinnedAt == null &&
             (!statusMatches || statusMatches.projectPaths.has(p.path)),
         )
+        if (statusMatches && !members.length) continue
         const existing = groupMap.get(mergeKey)
         if (existing) {
           existing.parts.push({ hostId, group })

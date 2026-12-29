@@ -92,6 +92,7 @@ export function useHeadingSortScope({
     const online = hosts.filter((hostId) => !away.has(hostId))
     const drafted = new Set(draftedKey.split('\0'))
     return {
+      hosts,
       projects: projects.filter(
         (project) =>
           online.includes(hostOfPath(project.path)) &&

@@ -1,64 +1,185 @@
-import {
-  keepInSight as keepNodeInSight,
-  limitSidebarRows,
-  resolveSidebarGroupRows,
-  rowInSight as sidebarRowInSight,
-} from '@shared/sidebar-drafts'
-import { SIDEBAR_MIN_HIDDEN_ROWS, SIDEBAR_ROWS_SHOWN } from '@shared/sidebar-reveal'
-import type { SessionNode, SidebarRow } from '@renderer/stores/sessions'
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { sessionBackgroundWorkState, type SessionSummary } from '@shared/agent-host'
+import { isQuotaLimitLastTurn } from '@shared/at-limit'
+import { isProjectPinned } from '@shared/session-pin'
+import { limitSidebarRows, rowInSight } from '@shared/sidebar-drafts'
+import { SIDEBAR_ROWS_SHOWN } from '@shared/sidebar-reveal'
+import { sessionNodeStatusFlags, sidebarRowStatusFlags } from '@shared/sidebar-view'
+import { allTaskStepSessionIds } from '@shared/workflow-step-rows'
+import { clockTime, useClock } from '@renderer/lib/use-now'
+import { rowUpdatedAt, type SessionNode, type SidebarRow } from '@renderer/stores/sessions'
+import type { SessionState, StatusGroup } from '@renderer/stores/sidebar-display'
+import { showAllRows, useViewStore } from '@renderer/stores/view'
+import { setAllGroupsCollapsed } from './sidebar-group-actions'
 
-/** How many of a project's sessions show before "Show N more". */
-export const ROWS_SHOWN = SIDEBAR_ROWS_SHOWN
+const DAY = 86_400_000
 
-/** Minimum hidden rows required before showing a collapse toggle. */
-export const MIN_HIDDEN_ROWS = SIDEBAR_MIN_HIDDEN_ROWS
-
-/**
- * A group's rows: the first few, and past them any that must stay in sight, such as one waiting
- * for an answer, holding an unsent draft, or the one in front; every row once the group shows them
- * all or fewer than MIN_HIDDEN_ROWS would be hidden.
- */
-export function limitRows<T>(
-  tree: readonly T[],
-  all: boolean,
-  keep: (row: T) => boolean,
-): { rows: T[]; hidden: number } {
-  return limitSidebarRows(tree, all, keep, ROWS_SHOWN, MIN_HIDDEN_ROWS)
+function background(summary: SessionSummary, states: Set<SessionState>) {
+  if (summary.archivedAt != null) return
+  const work = sessionBackgroundWorkState(summary)
+  if (work === 'running' || summary.workPending) states.add('running')
+  if (work === 'scheduled') states.add('scheduled')
+  const turn = summary.lastTurn
+  if (
+    (summary.status === 'ready' || summary.status === 'closed') &&
+    isQuotaLimitLastTurn(turn) &&
+    typeof turn.continuesAt === 'number' &&
+    Number.isFinite(turn.continuesAt)
+  )
+    states.add('quota')
 }
 
-/** Resolves visible rows and toggle visibility for a sidebar project group. */
-export function resolveGroupRows(
+function nodeBackground(node: SessionNode, states: Set<SessionState>) {
+  background(node.summary, states)
+  for (const agent of node.subagents) background(agent, states)
+  for (const side of node.sides ?? []) background(side, states)
+  for (const child of node.children) nodeBackground(child, states)
+}
+
+function rowStates(row: SidebarRow): Set<SessionState> {
+  const states = new Set<SessionState>()
+  const flags = sidebarRowStatusFlags(row)
+  if (flags.waiting) states.add('waiting')
+  if (flags.running || flags.starting) states.add('running')
+  if (flags.unread) states.add('unread')
+  if (row.kind === 'session') nodeBackground(row.node, states)
+  else if (row.kind === 'task') {
+    if (row.task.status === 'running' && !flags.waiting) states.add('running')
+    if (row.origin) nodeBackground(row.origin, states)
+  } else {
+    for (const node of row.nodes) {
+      if (sessionNodeStatusFlags(node).unread) states.add('unread')
+      nodeBackground(node, states)
+    }
+  }
+  return states
+}
+
+/** A row with several signals belongs to its first matching group. Idle is the fallback only. */
+export function rowGroup(row: SidebarRow, groups: readonly StatusGroup[]): StatusGroup {
+  const states = rowStates(row)
+  if (!states.size) states.add('other')
+  return groups.find((group) => group.states.some((state) => states.has(state)))!
+}
+
+export function containsSession(row: SidebarRow, id: string): boolean {
+  const matches = (node: SessionNode) =>
+    node.summary.id === id || node.children.some((child) => child.summary.id === id)
+  if (row.kind === 'session') return matches(row.node)
+  if (row.kind === 'bot-work') return row.nodes.some(matches)
+  return (
+    row.id === id ||
+    !!(row.origin && matches(row.origin)) ||
+    allTaskStepSessionIds(row.task).includes(id)
+  )
+}
+
+export function statusSectionKey(scope: string, status: StatusGroup): string {
+  return `status:${status.id}:${scope}`
+}
+
+/** Only the rendered groups know which status contains a task, child, or folded Bot row. */
+export function useRevealSection(key: string, rows: readonly SidebarRow[], enabled = true) {
+  const reveal = useViewStore((s) => (enabled ? s.sidebarReveal : null))
+  const request = useMemo(
+    () => (reveal && rows.some((row) => containsSession(row, reveal.id)) ? reveal : null),
+    [reveal, rows],
+  )
+  useLayoutEffect(() => {
+    if (request) setAllGroupsCollapsed([key], false)
+  }, [request, key])
+}
+
+export function useRowLimit(
+  scope: string,
   rows: readonly SidebarRow[],
-  options: {
-    allShown: boolean
-    shownId: string | null
-    draftedIds?: ReadonlySet<string>
-  },
-): { rows: SidebarRow[]; hidden: number; collapsible: boolean } {
-  return resolveSidebarGroupRows(rows, {
-    ...options,
-    rowsShown: ROWS_SHOWN,
-    minHidden: MIN_HIDDEN_ROWS,
+  drafted: ReadonlySet<string>,
+  open: boolean,
+  bypass: boolean,
+) {
+  const days = useViewStore((s) => s.sidebarFoldDays)
+  const all = useViewStore((s) => !!s.allRowsShown[scope])
+  // A custom group label never changes which sessions are protected from folding.
+  const candidates = useMemo(() => {
+    if (bypass) return []
+    return rows.filter(
+      (row) =>
+        !(row.kind === 'task' && isProjectPinned(row.task)) &&
+        !rowInSight(row, null, drafted) &&
+        !rowStates(row).size,
+    )
+  }, [rows, drafted, bypass])
+  const recentCount = useClock((now) => {
+    if (!days) return 0
+    const cutoff = now - days * DAY
+    let count = 0
+    for (const row of candidates) if (rowUpdatedAt(row) > cutoff) count++
+    return count
   })
-}
-
-/**
- * Whether a row stays in sight past the first few: pinned in project, waiting, running, in front,
- * or holding an unsent composer draft (itself or in a sub-session).
- */
-export function keepInSight(
-  node: SessionNode,
-  shownId: string | null,
-  draftedIds?: ReadonlySet<string>,
-): boolean {
-  return keepNodeInSight(node, shownId, draftedIds)
-}
-
-/** Whether a session's or a task's row stays in sight: it waits, runs, has a draft, or is in front. */
-export function rowInSight(
-  row: SidebarRow,
-  shownId: string | null,
-  draftedIds?: ReadonlySet<string>,
-): boolean {
-  return sidebarRowInSight(row, shownId, draftedIds)
+  const folded = useMemo(() => {
+    if (!candidates.length) return []
+    const eligible = new Set(candidates)
+    const limited = limitSidebarRows(rows, false, (row) => !eligible.has(row))
+    const first = limited.hidden ? new Set(limited.rows) : null
+    const cutoff = days && recentCount < candidates.length ? clockTime() - days * DAY : null
+    return candidates.filter(
+      (row) => (first && !first.has(row)) || (cutoff !== null && rowUpdatedAt(row) <= cutoff),
+    )
+  }, [rows, candidates, days, recentCount])
+  const shownId = useViewStore((s) => {
+    const id =
+      s.main.kind === 'session' ? s.main.sessionId : s.main.kind === 'task' ? s.main.taskId : null
+    return open && id && folded.some((row) => containsSession(row, id)) ? id : null
+  })
+  const reveal = useViewStore((s) =>
+    shownId && s.sidebarReveal?.id === shownId ? s.sidebarReveal : null,
+  )
+  const [page, setPage] = useState({ days, count: 0, hiddenId: null as string | null, reveal })
+  if (page.days !== days || ((bypass || !open) && (page.count || page.hiddenId))) {
+    setPage({ days, count: 0, hiddenId: null, reveal })
+  } else if (page.hiddenId && (page.hiddenId !== shownId || (reveal && page.reveal !== reveal))) {
+    setPage({ ...page, hiddenId: null })
+  }
+  const count = all ? folded.length : page.count
+  const front = useMemo(
+    () =>
+      shownId && page.hiddenId !== shownId
+        ? folded.findIndex((row) => containsSession(row, shownId))
+        : -1,
+    [folded, shownId, page.hiddenId],
+  )
+  const { visible, pastLimit, hidden } = useMemo(() => {
+    if (count >= folded.length) return { visible: rows, pastLimit: undefined, hidden: 0 }
+    // Both arrays follow the chosen sort. Skip old rows without disturbing protected rows
+    // interleaved with them, or allocating a second collection for the entire history.
+    const visible: SidebarRow[] = []
+    const pastLimit = new Set<SidebarRow>()
+    let index = 0
+    let hidden = 0
+    for (const row of rows) {
+      if (row === folded[index]) {
+        const at = index++
+        if (at >= count && at !== front) {
+          hidden++
+          continue
+        }
+      }
+      visible.push(row)
+      if (hidden) pastLimit.add(row)
+    }
+    return { visible, pastLimit, hidden }
+  }, [rows, folded, count, front])
+  const next =
+    count + SIDEBAR_ROWS_SHOWN + (front >= count && front < count + SIDEBAR_ROWS_SHOWN ? 1 : 0)
+  return {
+    visible,
+    pastLimit,
+    hidden,
+    expanded: count > 0 && folded.length > 0,
+    more: () => setPage({ ...page, count: next }),
+    collapse: () => {
+      if (all) showAllRows(scope, false)
+      setPage({ days, count: 0, hiddenId: shownId, reveal })
+    },
+  }
 }

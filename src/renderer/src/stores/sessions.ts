@@ -3349,7 +3349,7 @@ const newestOf = (nodes: readonly SessionNode[], at: (node: SessionNode) => numb
   nodes.reduce((latest, node) => Math.max(latest, at(node)), 0)
 
 /** A Bot's row sorts by the newest of its sessions, whatever the sort. */
-function rowUpdatedAt(row: SidebarRow): number {
+export function rowUpdatedAt(row: SidebarRow): number {
   if (row.kind === 'session') return row.node.latestAt
   if (row.kind === 'bot-work') return newestOf(row.nodes, (node) => node.latestAt)
   return Math.max(row.task.updatedAt, row.origin?.latestAt ?? 0)

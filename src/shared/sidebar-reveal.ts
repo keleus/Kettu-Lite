@@ -120,6 +120,7 @@ export interface SidebarRevealInput {
   away?: readonly string[]
   /** Active sidebar status filters (multi-select OR); sessions not matching report `'status-filtered'`. */
   sessionStatusFilters?: readonly SidebarStatusFilter[]
+  matchesProject?: (project: Project) => boolean
   /** Bot IDs whose project work sessions default to visible in the project sidebar (`showWorkInProjects === true`). */
   shownBotIds?: ReadonlySet<string>
   rowsShown?: number
@@ -790,6 +791,14 @@ function matchesRevealStatusFilters(
   resolved: Exclude<ResolvedRevealContext, SidebarRevealUnavailable>,
   input: SidebarRevealInput,
 ): boolean {
+  if (
+    input.matchesProject &&
+    'project' in resolved &&
+    resolved.project &&
+    !(resolved.kind === 'task-step' && isGloballyPinned(resolved.task)) &&
+    !input.matchesProject(resolved.project)
+  )
+    return false
   const filters = input.sessionStatusFilters
   if (!filters || filters.length === 0) return true
   const away = resolved.hostId !== null && Boolean(input.away?.includes(resolved.hostId))

@@ -3,7 +3,6 @@ import { PartBoundary } from '@renderer/components/part-boundary'
 import { useState, type ReactNode } from 'react'
 import {
   Add01Icon,
-  Cancel01Icon,
   FolderAddIcon,
   Gps01Icon,
   InboxDownloadIcon,
@@ -11,7 +10,6 @@ import {
   MoreHorizontalIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { formatSidebarFilterBarText } from '@shared/sidebar-view'
 import { newSession, openProjectDialog } from '@renderer/app/actions'
 import {
   DropdownMenu,
@@ -28,12 +26,19 @@ import { cn } from '@renderer/lib/utils'
 import { hostPlatform } from '@renderer/lib/platform'
 import { isAway, useOtherHosts } from '@renderer/stores/hosts'
 import { openSessionImportDialog } from '@renderer/stores/session-import'
-import { clearSessionStatusFilters, useViewStore } from '@renderer/stores/view'
+import { useViewStore } from '@renderer/stores/view'
 import { HostStateText } from './host-groups'
 import { useHostLabel } from './host-label'
 import { locateCurrentSession, useActiveSessionLocateState } from './reveal-session'
+import { hostGroup } from '@renderer/stores/sessions'
+import { statusSectionKey } from './row-limit'
 import { setAllGroupsCollapsed } from './sidebar-group-actions'
-import { HeadingShowOnlySubMenu, HeadingSortSubMenu, type SortScope } from './sidebar-menu-parts'
+import {
+  HeadingDisplayMenus,
+  HeadingShowOnlySubMenu,
+  HeadingSortSubMenu,
+  type SortScope,
+} from './sidebar-menu-parts'
 
 const HostFolderDialog = lazySoon(() =>
   import('@renderer/features/session/new-session/host-folder-dialog').then((module) => ({
@@ -77,21 +82,30 @@ export function HeadingViewMenuItems({
   separateCollapse?: boolean
 }) {
   const { t } = useTranslation('sidebar')
+  const statusFirst = useViewStore((s) => s.sidebarGrouping.startsWith('status'))
+  const order = useViewStore((s) => s.sidebarStatusGroups)
+  const keys = statusFirst
+    ? sort.hosts.flatMap((host) => order.map((status) => statusSectionKey(hostGroup(host), status)))
+    : collapse.keys
+  const anyOpen = useViewStore((s) =>
+    statusFirst ? keys.some((key) => !s.collapsedProjects[key]) : collapse.anyOpen,
+  )
   return (
     <>
       <LocateItem />
       <DropdownMenuSeparator />
       <HeadingSortSubMenu scope={sort} />
+      <HeadingDisplayMenus />
       <HeadingShowOnlySubMenu />
       {separateCollapse && <DropdownMenuSeparator />}
       <DropdownMenuItem
-        disabled={collapse.keys.length === 0 || !collapse.anyOpen}
-        onClick={() => setAllGroupsCollapsed(collapse.keys, true)}
+        disabled={!keys.length || !anyOpen}
+        onClick={() => setAllGroupsCollapsed(keys, true)}
       >
         <MenuGlyph icon={MinusSignSquareIcon} />
-        {t('rowMenu.collapseAllProjects')}
+        {statusFirst ? t('nav.collapseAllGroups') : t('rowMenu.collapseAllProjects')}
       </DropdownMenuItem>
-      {onNewGroup && (
+      {onNewGroup && !statusFirst && (
         <DropdownMenuItem onClick={onNewGroup}>
           <MenuGlyph icon={FolderAddIcon} />
           {t('rowMenu.newProjectGroup')}
@@ -282,41 +296,5 @@ export function ProjectsHeadingTools({
         </PartBoundary>
       )}
     </>
-  )
-}
-
-/** While Show only is on, a faint chip after the heading's count names the filter, × clears it. */
-export function FilterChip() {
-  const { t } = useTranslation('sidebar')
-  const filters = useViewStore((s) => s.sessionStatusFilters)
-  const text = formatSidebarFilterBarText(filters, {
-    names: {
-      running: t('view.filters.running'),
-      waiting: t('view.filters.waiting'),
-      unread: t('view.filters.unread'),
-    },
-    separator: t('view.filterSeparator'),
-    format: (joined) => joined,
-  })
-  if (!text) return null
-  return (
-    <span className="kettu-filter-chip" data-filter-chip="">
-      <span className="kettu-filter-chip__text" title={text}>
-        {text}
-      </span>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t('rowMenu.clearFilter')}
-        title={t('rowMenu.clearFilter')}
-        onClick={(event) => {
-          event.stopPropagation()
-          clearSessionStatusFilters()
-        }}
-        className="kettu-filter-chip__clear"
-      >
-        <Glyph icon={Cancel01Icon} size={10} />
-      </button>
-    </span>
   )
 }

@@ -1028,6 +1028,52 @@
     "activity": "Active & recent"
   },
   "view": {
+    "groupBy": "Group sessions by",
+    "grouping": {
+      "project": "Project only",
+      "project-status": "Project → Status",
+      "status-project": "Status → Project",
+      "status": "Status only"
+    },
+    "status": {
+      "active": "Active",
+      "deferred": "Deferred",
+      "other": "Other"
+    },
+    "activeProjectsOnly": "Only projects active in the last 7 days",
+    "activeProjects": "Active projects",
+    "hours_other": "{{count}} hours ago",
+    "hours_one": "{{count}} hour ago",
+    "states": {
+      "waiting": "Needs you",
+      "running": "Running",
+      "unread": "Unread",
+      "scheduled": "Waiting for a schedule",
+      "quota": "Waiting for quota to resume",
+      "other": "Remaining sessions"
+    },
+    "editor": {
+      "edit": "Customize status groups…",
+      "title": "Customize status groups",
+      "description": "A session with multiple statuses appears in the first group it matches.",
+      "order": "Group order",
+      "assignment": "Status assignments",
+      "add": "Add group",
+      "name": "Group {{index}}",
+      "up": "Move {{name}} up",
+      "down": "Move {{name}} down",
+      "remove": "Remove {{name}}",
+      "unique": "Give each group a unique name.",
+      "empty": "Assign at least one status to each group or remove empty groups.",
+      "save": "Save",
+      "reset": "Reset to defaults"
+    },
+    "foldAfter": "Fold older sessions",
+    "foldByActivity": "Last active",
+    "days_one": "{{count}} day ago",
+    "days_other": "{{count}} days ago",
+    "neverFold": "By count only",
+    "remaining": "{{count}} remaining",
     "label": "View",
     "activeLabel": "View (active)",
     "activeSessionsFirst": "Show active sessions first",
@@ -1491,7 +1537,7 @@
     "showOnlyHost": "Show only this computer",
     "hostSettings": "Computer settings…",
     "clearFilter": "Clear filter",
-    "showMore": "Show {{count}} more",
+    "showMore": "Show more",
     "showLess": "Collapse"
   },
   "restart": {

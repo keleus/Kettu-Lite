@@ -1,4 +1,9 @@
-import { FilterHorizontalIcon, SortingAZ02Icon } from '@hugeicons/core-free-icons'
+import {
+  Clock01Icon,
+  FilterHorizontalIcon,
+  Layers01Icon,
+  SortingAZ02Icon,
+} from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
   PINNED_SESSION_SORT_MODES,
@@ -13,6 +18,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -23,6 +29,12 @@ import {
 import { toast } from '@renderer/components/ui/toast'
 import { MenuGlyph } from '@renderer/features/shell/glyph'
 import { errorMessage } from '@renderer/lib/host'
+import {
+  FOLD_DAYS,
+  readFoldDays,
+  readSidebarGrouping,
+  SIDEBAR_GROUPINGS,
+} from '@renderer/stores/sidebar-display'
 import { useHomeHost, useOtherHost, useOtherHosts } from '@renderer/stores/hosts'
 import {
   canSortProjectSessions,
@@ -82,6 +94,7 @@ export function MenuWhat({
 
 /** The projects and No project groups a heading's Sort › reaches. */
 export interface SortScope {
+  hosts: readonly (string | null)[]
   projects: readonly Project[]
   /** Hosts whose No project group is listed under the heading. */
   noProjectHosts: readonly (string | null)[]
@@ -205,6 +218,7 @@ function PinnedSortGroup() {
 export function HeadingShowOnlySubMenu() {
   const { t } = useTranslation('sidebar')
   const filters = useViewStore((s) => s.sessionStatusFilters)
+  const activeOnly = useViewStore((s) => s.activeProjectsOnly)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -212,6 +226,14 @@ export function HeadingShowOnlySubMenu() {
         {t('rowMenu.showOnly')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
+        <DropdownMenuCheckboxItem
+          checked={activeOnly}
+          closeOnClick={false}
+          onCheckedChange={(value) => useViewStore.setState({ activeProjectsOnly: Boolean(value) })}
+        >
+          {t('view.activeProjectsOnly')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
         {SIDEBAR_STATUS_FILTERS.map((filter) => (
           <DropdownMenuCheckboxItem
             key={filter}
@@ -224,5 +246,71 @@ export function HeadingShowOnlySubMenu() {
         ))}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+  )
+}
+
+export function HeadingDisplayMenus() {
+  const { t } = useTranslation('sidebar')
+  const grouping = useViewStore((s) => s.sidebarGrouping)
+  const days = useViewStore((s) => s.sidebarFoldDays)
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <MenuGlyph icon={Layers01Icon} />
+          {t('view.groupBy')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuRadioGroup
+            value={grouping}
+            onValueChange={(value) =>
+              useViewStore.setState({ sidebarGrouping: readSidebarGrouping(value) })
+            }
+          >
+            {SIDEBAR_GROUPINGS.map((mode) => (
+              <DropdownMenuRadioItem key={mode} value={mode} closeOnClick>
+                {t(`view.grouping.${mode}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => useViewStore.setState({ sidebarStatusEditorOpen: true })}
+          >
+            {t('view.editor.edit')}
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <MenuGlyph icon={Clock01Icon} />
+          {t('view.foldAfter')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{t('view.foldByActivity')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={String(days)}
+              onValueChange={(value) =>
+                useViewStore.setState({
+                  sidebarFoldDays: readFoldDays(Number(value)),
+                  allRowsShown: {},
+                })
+              }
+            >
+              {FOLD_DAYS.map((count) => (
+                <DropdownMenuRadioItem key={count} value={String(count)} closeOnClick>
+                  {!count
+                    ? t('view.neverFold')
+                    : count < 1
+                      ? t('view.hours', { count: count * 24 })
+                      : t('view.days', { count })}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
   )
 }

@@ -57,6 +57,14 @@ import {
   toggleSidebarStatusFilter,
   type SidebarStatusFilter,
 } from '@shared/sidebar-view'
+import {
+  readFoldDays,
+  readSidebarGrouping,
+  readStatusGroups,
+  type StatusGroup,
+  type FoldDays,
+  type SidebarGrouping,
+} from '@renderer/stores/sidebar-display'
 import { GLOBAL_BOTS_GROUP } from '@shared/sidebar-bots'
 import type { AgentId, HarnessId } from '@shared/thread'
 import { ARRANGEMENTS, type ArtifactArrange } from '@renderer/features/artifacts/model'
@@ -647,6 +655,12 @@ interface ViewStore {
   activeSessionsFirst: boolean
   /** Multi-select OR status filter chips active in the sidebar (empty = show all). */
   sessionStatusFilters: SidebarStatusFilter[]
+  sidebarGrouping: SidebarGrouping
+  sidebarFoldDays: FoldDays
+  sidebarStatusGroups: StatusGroup[]
+  sidebarStatusEditorOpen: boolean
+  activeProjectsOnly: boolean
+  sidebarReveal: { id: string } | null
   /** 侧边栏主机筛选：远端 hostId、`THIS_COMPUTER`（本机）、`ONLINE_HOSTS`（仅在线电脑）或 `null`（全部电脑）。 */
   hostFilter: string | null
   /**
@@ -746,6 +760,10 @@ interface Persisted {
   projectSortSynced?: boolean
   activeSessionsFirst?: boolean
   sessionStatusFilters?: SidebarStatusFilter[]
+  sidebarGrouping?: SidebarGrouping
+  sidebarFoldDays?: FoldDays
+  sidebarStatusGroups?: StatusGroup[]
+  activeProjectsOnly?: boolean
   hostFilter?: string | null
   hostOrder?: string[]
   botOrder?: Record<string, string[]>
@@ -833,6 +851,12 @@ export const useViewStore = create<ViewStore>()(() => ({
   projectSort: readProjectSortMode(saved.projectSort),
   activeSessionsFirst: readActiveSessionsFirst(saved.activeSessionsFirst),
   sessionStatusFilters: readSidebarStatusFilters(saved.sessionStatusFilters),
+  sidebarGrouping: readSidebarGrouping(saved.sidebarGrouping),
+  sidebarFoldDays: readFoldDays(saved.sidebarFoldDays),
+  sidebarStatusGroups: readStatusGroups(saved.sidebarStatusGroups),
+  sidebarStatusEditorOpen: false,
+  activeProjectsOnly: saved.activeProjectsOnly === true,
+  sidebarReveal: null,
   hostFilter: readHostFilter(saved.hostFilter),
   hostOrder: Array.isArray(saved.hostOrder)
     ? saved.hostOrder.filter((id): id is string => typeof id === 'string')
@@ -1241,6 +1265,10 @@ function serializePersistedView(state: ViewStore): string {
     ...(projectSortSynced ? { projectSortSynced: true } : {}),
     activeSessionsFirst: state.activeSessionsFirst,
     sessionStatusFilters: state.sessionStatusFilters,
+    sidebarGrouping: state.sidebarGrouping,
+    sidebarFoldDays: state.sidebarFoldDays,
+    sidebarStatusGroups: state.sidebarStatusGroups,
+    activeProjectsOnly: state.activeProjectsOnly,
     hostFilter: state.hostFilter,
     hostOrder: state.hostOrder,
     botOrder: state.botOrder,
@@ -1306,6 +1334,10 @@ useViewStore.subscribe((state, previous) => {
     state.projectSort === previous.projectSort &&
     state.activeSessionsFirst === previous.activeSessionsFirst &&
     state.sessionStatusFilters === previous.sessionStatusFilters &&
+    state.sidebarGrouping === previous.sidebarGrouping &&
+    state.sidebarFoldDays === previous.sidebarFoldDays &&
+    state.sidebarStatusGroups === previous.sidebarStatusGroups &&
+    state.activeProjectsOnly === previous.activeProjectsOnly &&
     state.hostFilter === previous.hostFilter &&
     state.hostOrder === previous.hostOrder &&
     state.botOrder === previous.botOrder &&
@@ -2833,8 +2865,7 @@ export function toggleSessionStatusFilter(filter: SidebarStatusFilter): void {
 
 /** Clears all active sidebar status filters. */
 export function clearSessionStatusFilters(): void {
-  if (useViewStore.getState().sessionStatusFilters.length === 0) return
-  useViewStore.setState({ sessionStatusFilters: [] })
+  useViewStore.setState({ sessionStatusFilters: [], activeProjectsOnly: false })
   flushPersistedView()
 }
 

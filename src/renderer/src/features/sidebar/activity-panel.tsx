@@ -119,8 +119,9 @@ import {
 } from './sidebar-glide'
 import { moveHost, moveRowFocus, toggleGroup, useHasNoProjectRow } from './sidebar-group-actions'
 import { useShownRows } from './shown-rows'
-import { SidebarFilterBar } from './sidebar-view-controls'
-import { FilterChip, ProjectsHeadingMenuItems, ProjectsHeadingTools } from './projects-heading'
+import { StatusGroupEditor } from './status-group-editor'
+import { FilterChip, SidebarFilterBar } from './sidebar-view-controls'
+import { ProjectsHeadingMenuItems, ProjectsHeadingTools } from './projects-heading'
 import { SortableList } from './sortable-list'
 import { useSidebarStatusMatches } from './use-sidebar-status-matches'
 import { useViewFold } from './view-fold'
@@ -866,6 +867,7 @@ export function ActivityPanel() {
       onKeyDown={isInboxOpen ? undefined : moveRowFocus}
     >
       <AutoFollowActiveSession />
+      <StatusGroupEditor />
       {loaded && sidebarView !== 'activity' && !isInboxOpen && (
         <SidebarTabStopSync
           projects={projects}

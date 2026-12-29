@@ -917,6 +917,50 @@
     "activity": "运行中与最近活跃"
   },
   "view": {
+    "groupBy": "会话分组",
+    "grouping": {
+      "project": "仅项目",
+      "project-status": "项目 → 状态",
+      "status-project": "状态 → 项目",
+      "status": "仅状态"
+    },
+    "status": {
+      "active": "活跃",
+      "deferred": "暂缓",
+      "other": "其他"
+    },
+    "activeProjectsOnly": "仅显示近 7 天活跃的项目",
+    "activeProjects": "活跃项目",
+    "hours_other": "{{count}} 小时前",
+    "states": {
+      "waiting": "等你处理",
+      "running": "运行中",
+      "unread": "未读",
+      "scheduled": "等待定时执行",
+      "quota": "等待限额恢复后自动继续",
+      "other": "其余会话"
+    },
+    "editor": {
+      "edit": "自定义状态分组…",
+      "title": "自定义状态分组",
+      "description": "会话同时符合多个状态时，归入排在最前的匹配分组。",
+      "order": "分组顺序",
+      "assignment": "状态归属",
+      "add": "添加分组",
+      "name": "分组 {{index}}",
+      "up": "上移「{{name}}」",
+      "down": "下移「{{name}}」",
+      "remove": "删除「{{name}}」",
+      "unique": "请为每个分组填写不同的名称。",
+      "empty": "请为每个分组分配至少一个状态，或删除空分组。",
+      "save": "保存",
+      "reset": "恢复默认"
+    },
+    "foldAfter": "折叠较早的会话",
+    "foldByActivity": "按最近活动时间",
+    "days_other": "{{count}} 天前",
+    "neverFold": "仅按条数折叠",
+    "remaining": "还有 {{count}} 条",
     "label": "视图",
     "activeLabel": "视图（已启用）",
     "activeSessionsFirst": "进行中的会话排在前面",
@@ -1330,7 +1374,7 @@
     "showOnlyHost": "只看这台电脑",
     "hostSettings": "电脑设置…",
     "clearFilter": "清除筛选",
-    "showMore": "再显示 {{count}} 个",
+    "showMore": "显示更多",
     "showLess": "收起"
   },
   "restart": {

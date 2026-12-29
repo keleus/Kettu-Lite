@@ -977,20 +977,29 @@ function stepSession(delta: -1 | 1): void {
   const { byId } = useSessionsStore.getState()
   const tasks = useTasksStore.getState().summaries
   const projectsState = useProjectsStore.getState()
-  const order = visibleOrder(
-    {
-      ...view,
-      hosts: sidebarHosts(),
-      away: awayHosts(),
-      flat: useSettingsStore.getState().settings.appearance.sidebarArrangement === 'flat',
-      shownBotIds: parseShownProjectBotIds(shownProjectBotIdsKey(useBotsStore.getState().byId)),
-    },
-    byId,
-    projectsState.projects,
-    tasks,
-    projectsState.noProjects,
-    projectsState.projectGroups,
-  )
+  const list = view.sidebarView === 'projects' ? document.querySelector('.kettu-side-list') : null
+  const order = list
+    ? [
+        ...new Set(
+          Array.from(list.querySelectorAll<HTMLElement>('[data-row-stop]'))
+            .filter((row) => !isOutOfReach(row))
+            .map((row) => row.dataset.rowStop!),
+        ),
+      ]
+    : visibleOrder(
+        {
+          ...view,
+          hosts: sidebarHosts(),
+          away: awayHosts(),
+          flat: useSettingsStore.getState().settings.appearance.sidebarArrangement === 'flat',
+          shownBotIds: parseShownProjectBotIds(shownProjectBotIdsKey(useBotsStore.getState().byId)),
+        },
+        byId,
+        projectsState.projects,
+        tasks,
+        projectsState.noProjects,
+        projectsState.projectGroups,
+      )
   if (!order.length) return
   const currentId =
     view.main.kind === 'session'
