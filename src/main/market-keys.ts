@@ -557,25 +557,20 @@ export class MarketKeys {
       } else if (!(await cipher.available())) {
         log.warn(`${file} is encrypted, which this system cannot undo now; its keys are not used`)
         readOnly = 'undecryptable'
+      } else if (typeof stored !== 'string' || stored.length > MAX_SEALED_CHARS) {
+        await quarantine('the values are not sealed')
       } else {
         try {
-          if (typeof stored !== 'string' || stored.length > MAX_SEALED_CHARS) {
-            throw new Error('the values are not sealed')
-          }
           const { result, shouldReEncrypt } = await cipher.decrypt(Buffer.from(stored, 'base64'))
-          let decrypted: unknown
-          try {
-            decrypted = JSON.parse(result)
-          } catch {
-            throw new Error('the values do not decrypt to JSON')
-          }
-          const parsed = parseContents(decrypted, version)
+          const parsed = parseContents(JSON.parse(result) as unknown, version)
           if (!parsed) throw new Error('the values are not valid')
           contents = parsed
           storedPlainText = false
           resave = shouldReEncrypt || version !== VERSION
-        } catch (error) {
-          await quarantine((error as Error)?.message ?? String(error))
+        } catch {
+          // A locked keychain or a changed app name can make a valid file unreadable.
+          log.warn(`${file} could not be decrypted or validated. Its keys stay read-only`)
+          readOnly = 'undecryptable'
         }
       }
     }

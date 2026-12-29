@@ -87,6 +87,7 @@ import { renderDecisionHtmlPng } from './genui/render-png'
 import { appPageUrl, appScheme, serveAppPage } from './app-page'
 import { AppStateStore } from './app-state'
 import { cleanStaleMounts } from './appimage'
+import { prepareMacKeychain } from './mac-keychain'
 import { cleanStaleCrashpadHandlers } from './mac-crashpad'
 import {
   APP_USER_MODEL_ID,
@@ -436,7 +437,19 @@ async function start(): Promise<void> {
     if (ready) showMainWindow()
   })
 
+  const checkKeychain =
+    process.platform === 'darwin' && app.isPackaged && !userDataSwitch
+      ? prepareMacKeychain(app, systemPreferences, log)
+      : null
   await app.whenReady()
+  const identityCipher: IdentityCipher = {
+    available: () => safeStorage.isAsyncEncryptionAvailable(),
+    encrypt: (text) => safeStorage.encryptStringAsync(text),
+    decrypt: (encrypted) => safeStorage.decryptStringAsync(encrypted),
+    plainText: () =>
+      process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text',
+  }
+  if (checkKeychain && (await checkKeychain(identityCipher))) return
   const relaunchGuard = await checkWindowsUpdateRelaunchGuard()
   if (relaunchGuard.action === 'defer-exit') {
     log.info('Deferring relaunch while Windows update installer is active', {
@@ -904,13 +917,6 @@ async function start(): Promise<void> {
   const pluginHost = new PluginHost({
     handPort: (port) => hostRef.current?.pluginPort(port) ?? false,
   })
-  const identityCipher: IdentityCipher = {
-    available: () => safeStorage.isAsyncEncryptionAvailable(),
-    encrypt: (text) => safeStorage.encryptStringAsync(text),
-    decrypt: (encrypted) => safeStorage.decryptStringAsync(encrypted),
-    plainText: () =>
-      process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text',
-  }
   const marketKeys = await MarketKeys.load({
     file: marketKeysFile(userDataPath),
     cipher: identityCipher,

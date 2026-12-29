@@ -281,6 +281,19 @@ describe('the Marketplace key store', () => {
     },
   )
 
+  it('keeps encrypted keys in place if the current keychain cannot open them', async () => {
+    const keys = await load()
+    await keys.set({ serverId: github.id, values: { Authorization: TOKEN } })
+    const before = await fileText()
+    const locked = await load({ cipher: { ...cipher(), decrypt: NO_ENCRYPTION.decrypt } })
+    expect(locked.isReadOnly()).toBe(true)
+    await expect(locked.setProviderKey('deepseek', 'replacement')).rejects.toMatchObject({
+      code: 'unavailable',
+    })
+    expect(await fileText()).toBe(before)
+    expect((await load()).values()).toEqual({ [github.id]: { Authorization: TOKEN } })
+  })
+
   it('moves an invalid file aside and starts with no keys', async () => {
     await writeFile(marketKeysFile(dir), '{"version":1,"encrypted":false,"values":[1]}')
     const keys = await load()

@@ -74,6 +74,31 @@ function parseFile(raw: unknown, valid: (text: unknown) => boolean = isKey): Ide
   return { version, privateKey, encrypted, plainText }
 }
 
+/**
+ * Returns null when there is no encrypted identity to check. Unlike loadKey this
+ * never creates, rotates or quarantines a key while deciding which store to use.
+ */
+export async function probeRemoteKeys(
+  dir: string,
+  cipher: Pick<IdentityCipher, 'decrypt'>,
+): Promise<boolean | null> {
+  let found = false
+  for (const name of [DEVICE_KEY_FILE, IDENTITY_FILE, RELAY_KEY_FILE]) {
+    const read = await readJsonFile(join(dir, 'remote', name))
+    if (read.kind !== 'ok') continue
+    const file = parseFile(read.value)
+    if (!file?.encrypted) continue
+    found = true
+    try {
+      const { result } = await cipher.decrypt(Buffer.from(file.privateKey, 'base64'))
+      if (isKey(result)) return true
+    } catch {
+      // A different pairing may still be readable with the current service.
+    }
+  }
+  return found ? false : null
+}
+
 async function newKey(kind: KeyKind = 'x25519'): Promise<string> {
   if (kind === 'ed25519') return Buffer.from(await newRelaySeed()).toString('base64')
   const pair = await generateKeyPair(true)
