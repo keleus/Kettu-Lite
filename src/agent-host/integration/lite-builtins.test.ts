@@ -365,13 +365,16 @@ steps:
   ).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('note') })
 })
 
-it('keeps administration out of Lite and splits optional session guides', async () => {
+it('allows Marketplace requests from the app but keeps administration out of agent sessions', async () => {
   const { attach, service, port } = await start(undefined, true)
-  await expect(port.request('market.catalog', {})).rejects.toMatchObject({ code: 'unavailable' })
-  await expect(port.request('market.published', undefined)).rejects.toMatchObject({
-    code: 'unavailable',
+  await expect(port.request('market.publishDrafts', undefined)).resolves.toEqual({ drafts: [] })
+  await expect(port.request('market.published', undefined)).resolves.toMatchObject({
+    account: null,
+    drafts: [],
   })
-  expect((await port.request('market.skills', { cached: true })).repositories).toEqual([])
+  await expect(port.request('market.search', { query: '' })).rejects.toMatchObject({
+    code: 'invalid_params',
+  })
   const { list, call } = attach()
   const names = (await list()).map((t) => t.name)
   for (const name of [

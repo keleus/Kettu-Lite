@@ -26,7 +26,7 @@
     "artifacts": "Artifacts",
     "sharing": "Sharing",
     "remote": "Remote control",
-    "marketplace": "MCP & skills",
+    "marketplace": "Marketplace",
     "browser": "Browser",
     "harnesses": "Harnesses",
     "providers": "Model providers",
@@ -838,7 +838,7 @@
       "overview": "Inbox",
       "artifacts": "Artifacts",
       "routines": "Routines",
-      "marketplace": "MCP & skills",
+      "marketplace": "Marketplace",
       "usage": "Usage",
       "remoteDesktop": "Remote Desktop",
       "description": "Listed in the sidebar. Hidden, it still opens from Search.",
@@ -6718,7 +6718,7 @@
       "pluginBackendInstalledDesc_one": "1 storage backend plugin is installed. Choose it to set up end-to-end encrypted sync.",
       "pluginBackendInstalledDesc_other": "{{count}} storage backend plugins are installed. Choose one to set up end-to-end encrypted sync.",
       "selectPluginBackend": "Select plugin backend",
-      "openMarketplace": "Open MCP & skills",
+      "openMarketplace": "View in Marketplace",
       "useOwnRelayNamed": "Use {{relay}} for sync"
     },
     "dialogs": {

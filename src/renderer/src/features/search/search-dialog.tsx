@@ -200,7 +200,7 @@ function runAction(action: SearchAction): void {
       openRoutines()
       break
     case 'openMarketplace':
-      openSettings('mcp-skills')
+      openMarketplace()
       break
     case 'openRemoteDesktop':
       openRemoteDesktopHub()

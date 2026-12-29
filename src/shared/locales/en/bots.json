@@ -2092,7 +2092,7 @@
     "fromFolder": "Add a skill from a folder…",
     "byHand": "Enter an MCP server…",
     "noMatch": "Nothing found for “{{query}}”",
-    "marketEmpty": "No local skills or MCP servers to add.",
+    "marketEmpty": "Nothing to add in the Marketplace right now",
     "marketFailed": "Couldn’t read the Marketplace",
     "retry": "Try again",
     "mcpLine": "MCP · {{text}}",

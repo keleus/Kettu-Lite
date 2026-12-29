@@ -2,7 +2,7 @@
 // tools. Under Installed's own filter it also says which agents have them, how much context they
 // take, and which other apps may use them.
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import {
   ArrowDown01Icon,
   ArtificialIntelligence04Icon,
@@ -390,6 +390,7 @@ function FileServerChanges({ names }: { names: string[] }) {
 function Parts({ parts }: { parts: readonly Part[] }) {
   // The part a link names, which may arrive while this shows already.
   const focus = useBuiltinFocus((s) => s.request)
+  const focusedRow = useRef<HTMLDivElement>(null)
   const [taken, setTaken] = useState<typeof focus>(null)
   const [open, setOpen] = useState<readonly McpToolGroup[]>([])
   if (focus !== taken) {
@@ -400,9 +401,7 @@ function Parts({ parts }: { parts: readonly Part[] }) {
   useEffect(() => {
     if (!focus || !there) return
     const scroll = setTimeout(() => {
-      document
-        .getElementById(`k-builtin-group-${focus.group}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      focusedRow.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 80)
     const clear = setTimeout(() => useBuiltinFocus.setState({ request: null }), 1600)
     return () => {
@@ -417,7 +416,7 @@ function Parts({ parts }: { parts: readonly Part[] }) {
           key={part.id}
           part={part}
           open={open.includes(part.id)}
-          focused={focus?.group === part.id}
+          ref={focus?.group === part.id ? focusedRow : undefined}
           onToggle={() =>
             setOpen(
               open.includes(part.id) ? open.filter((id) => id !== part.id) : [...open, part.id],
@@ -432,12 +431,12 @@ function Parts({ parts }: { parts: readonly Part[] }) {
 function PartRow({
   part: { id, tools },
   open,
-  focused,
+  ref,
   onToggle,
 }: {
   part: Part
   open: boolean
-  focused: boolean
+  ref?: Ref<HTMLDivElement>
   onToggle: () => void
 }) {
   const { t } = useTranslation('marketplace')
@@ -463,10 +462,10 @@ function PartRow({
           ? t('builtin.runtimeNote.plugins')
           : t('builtin.groupDrawerHint')
   return (
-    <div id={`k-builtin-group-${id}`} className="mkt-part" data-open={open || undefined}>
+    <div ref={ref} data-builtin-group={id} className="mkt-part" data-open={open || undefined}>
       <div
         className="mkt-built"
-        data-lit={focused || undefined}
+        data-lit={ref ? true : undefined}
         {...opens(onToggle)}
         aria-expanded={open}
       >

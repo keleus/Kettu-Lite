@@ -383,6 +383,7 @@ export function createMarketplaceStore(
   // while answers to earlier queries are dropped and evicted.
   let activeSearchQuery: string | null = null
   let installedRead = 0
+  let installedAt = 0
   let skillUpdatesRead = 0
   let fullSkillUpdatesRead = 0
   let skillUpdatesInFlight = 0
@@ -628,11 +629,19 @@ export function createMarketplaceStore(
     visit() {
       const s = get()
       // A read that failed is tried again on each visit.
+      if (!s.catalogLoading) {
+        if (!s.catalog) void s.loadCatalog(false, true)
+        else if (s.catalog.error || old('catalog')) void s.loadCatalog()
+      }
       if (!s.skillsLoading) {
         if (!s.skills) void s.loadSkills(false, true)
         else if (s.skills.error || old('skills')) void s.loadSkills(false, true)
       }
       if (s.plugins === null) void s.loadPlugins()
+      s.ensureCommunity({})
+      if (!s.communityInstalled || Date.now() - installedAt >= COMMUNITY_MS) {
+        void s.loadCommunityInstalled()
+      }
       if (!s.skillUpdatesLoading && Date.now() - skillUpdatesAt >= COMMUNITY_MS) {
         void s.checkSkillUpdates()
       }
@@ -1041,6 +1050,7 @@ export function createMarketplaceStore(
           communityInstalled: installed,
           lastCheckedAt: refresh || s.lastCheckedAt === null ? now : s.lastCheckedAt,
         }))
+        installedAt = now
       } catch (e) {
         // The rows then show no update; the reason goes to the console.
         console.warn(`Could not read what came from the Kettu Marketplace: ${errorMessage(e)}`)
@@ -1244,6 +1254,7 @@ export function createMarketplaceStore(
               if (pluginsId === pluginsRead) set({ plugins, pluginsError: null })
             })
             .catch(() => undefined),
+          get().loadCommunityInstalled(true),
         ]
         if (options?.hasSkills !== false) {
           tasks.push(get().checkSkillUpdates(), get().loadLocalSkillSources())

@@ -26,7 +26,7 @@
     "artifacts": "产物",
     "sharing": "分享",
     "remote": "远程控制",
-    "marketplace": "MCP 与技能",
+    "marketplace": "市场",
     "browser": "浏览器",
     "harnesses": "Harness",
     "providers": "模型服务商",
@@ -836,7 +836,7 @@
       "overview": "收件箱",
       "artifacts": "产物",
       "routines": "定时任务",
-      "marketplace": "MCP 与技能",
+      "marketplace": "市场",
       "usage": "用量",
       "remoteDesktop": "远程桌面",
       "description": "在侧边栏列出。隐藏后仍能从搜索打开。",
@@ -6586,7 +6586,7 @@
       "pluginBackendDesc": "用同一套端到端加密将配置存到私有 Git、WebDAV 或 S3。",
       "pluginBackendInstalledDesc_other": "已检测到 {{count}} 个存储后端插件，选择一个即可继续初始化端到端加密同步。",
       "selectPluginBackend": "选择插件后端",
-      "openMarketplace": "打开 MCP 与技能",
+      "openMarketplace": "去 Marketplace 查看",
       "useOwnRelayNamed": "使用 {{relay}} 同步"
     },
     "dialogs": {

@@ -845,9 +845,9 @@ describe('SettingsTools for a plugin, which asks nobody', () => {
       expect(failed, id).toBe(true)
       expect(text, id).toContain('closed to plugins: it is the user’s own answer')
     }
-    // Lite has no catalog setting, even with cloud services off.
+    // The catalog switch is a user decision even when cloud services are off.
     const { text } = await setup(false).change('general.marketplace-catalog', false)
-    expect(text).toContain('no such setting')
+    expect(text).toContain('closed to plugins')
     // One closed row keeps the others of the call from changing.
     const both = await setup().tools.call(plugin, CHANGE_SETTINGS, {
       changes: [

@@ -10,7 +10,11 @@ import { Icon } from '@renderer/components/affect/app-shell'
 import { useAvatarPacksStore } from '@renderer/stores/avatar-packs'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { loadCards } from '@renderer/stores/market-cards'
-import { openMarketplace, type MarketplaceInstalledTab } from '@renderer/stores/view'
+import {
+  openMarketplace,
+  setMarketplaceTab,
+  type MarketplaceInstalledTab,
+} from '@renderer/stores/view'
 import { BuiltInPage, BuiltInShelf } from './builtin'
 import { AwayShelf } from './installed-away'
 import { CardsBeside } from './installed-cards'
@@ -37,6 +41,7 @@ import { TodoButton, type UpdateCheck } from './needs-inbox'
 import { useHeard } from './needs-inbox-heard'
 import { closeMarketInbox } from './needs-inbox-store'
 import { compareItem } from './published-keys'
+import { useInstalledListings } from './use-item-text'
 import { retryWorkflows, useWorkflows } from './workflow-actions'
 
 /** The kinds that can be put on another computer from here; a look follows the user by itself. */
@@ -61,6 +66,7 @@ function useInstalledReads(): void {
     if (!store.terminal) void store.loadTerminal()
     if (!store.discovery && !store.discoveryLoading) void store.loadDiscovery()
   }, [hostId, useMarketplaceStore, useMcpStore])
+  useInstalledListings()
 }
 
 export function InstalledView({
@@ -152,7 +158,7 @@ export function InstalledView({
           </>
         ) : (
           <>
-            {things.length === 0 && !reading && flowsRead && <Nothing />}
+            {things.length === 0 && !reading && flowsRead && <Nothing kind={null} />}
             {KIND_ORDER.map((id) => {
               const list = things.filter((thing) => thing.kind === id)
               const waits =
@@ -208,7 +214,7 @@ function OneKind({
 }) {
   if (kind === 'themes') return <LooksList things={things} work={work} />
   if (things.length === 0 && !reading) {
-    return <ReadTrouble of={kind} otherwise={<Nothing />} />
+    return <ReadTrouble of={kind} otherwise={<Nothing kind={kind} />} />
   }
   if (kind === 'skills') {
     return <SkillsList things={things.filter((thing) => thing.is === 'skill')} work={work} />
@@ -253,7 +259,14 @@ function ReadTrouble({
   )
 }
 
-function Nothing() {
+function Nothing({ kind }: { kind: SortableMarketCategory | null }) {
   const { t } = useTranslation('marketplace')
-  return <MarketEmpty icon={Store01Icon} title={t('market.installed.empty')} />
+  const where = kind ? t(`market.kinds.${kind}`) : t('page.title')
+  return (
+    <MarketEmpty icon={Store01Icon} title={t('market.installed.empty')}>
+      <MarketButton look="main" onClick={() => setMarketplaceTab(kind ?? 'all')}>
+        {t('market.installed.browse', { kind: where })}
+      </MarketButton>
+    </MarketEmpty>
+  )
 }

@@ -14,7 +14,7 @@ import {
   type MarketSkill,
   type McpSpec,
 } from '@shared/marketplace'
-import { communityName, type CommunityStanding } from '@shared/market-community'
+import { communityName, listingIdOf, type CommunityStanding } from '@shared/market-community'
 import { resolveCatalogServerEntry } from '@shared/marketplace-discover'
 import { compareVersions } from '@shared/market-publish'
 import { BUILTIN_THEME_ID } from '@shared/themes'
@@ -189,7 +189,8 @@ export function builtinSkillItemKey(name: string): string {
 }
 
 export function keptItemKey(kind: 'mcp' | 'skill', id: string): string {
-  return itemKey({ kind, id })
+  const listing = listingIdOf(id)
+  return itemKey(listing ? { kind: 'community', id: listing } : { kind, id })
 }
 
 /** Whether a listing's current version is newer than, or replaces, the one installed. */
