@@ -163,6 +163,7 @@ async function setUp(options?: SetUpOptions) {
   const driver: ProcessDriver = { kind: 'process', reads: {}, connect } as unknown as ProcessDriver
   const agents = new AgentManager({
     catalog: [def],
+    homeDir: root,
     platform,
     nodeRuntime,
     appVersion: '0.0.0-test',
