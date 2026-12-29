@@ -12,6 +12,7 @@ import {
   type SessionSummary,
   type SessionSummaryResult,
 } from '@shared/agent-host'
+import { compareVersions, VERSION } from '@shared/market-publish'
 import { normalizeWorktreeBaseBranch } from '@shared/branch-name'
 import {
   botProjectBasename,
@@ -52,6 +53,7 @@ import type { PathCompletion } from '@shared/remote/host-admin'
 import { hostDisplayName, isHostOnDemandStandby, type HostStatus } from '@shared/remote/hosts'
 import {
   ARCHIVED_SESSIONS_LAZY_FEATURE,
+  AUTO_ARCHIVE_SUMMARY_FEATURE,
   SESSION_AUTHORIZED_ROOT_FEATURE,
   SESSION_SCOPE_FEATURE,
 } from '@shared/remote/protocol'
@@ -707,19 +709,38 @@ export async function sendRemoteBotSession(params: {
   }
 }
 
-/** Archives a remote Bot work session through the tool RPC, falling back on older hosts. */
+// Older hosts silently ignore unknown toolArchive fields. Upstream supports summaries from
+// v0.2.0, and Lite advertises the capability independently of its release numbering.
+function supportsArchiveSummary(host?: Pick<HostStatus, 'version' | 'connection'>): boolean {
+  if (!host || host.connection.state !== 'online') return false
+  if (host.connection.features?.includes(AUTO_ARCHIVE_SUMMARY_FEATURE)) return true
+  return Boolean(
+    host.version && VERSION.test(host.version) && compareVersions(host.version, '0.2.0') >= 0,
+  )
+}
+
+const summaryUnsupported = (): BotRemoteAnswer => ({
+  ok: false,
+  code: 'outdated',
+  message: 'Update the remote host to save an Inbox summary before archiving Bot work.',
+})
+
 export async function archiveRemoteBotSession(params: {
   call: BotArchiveRemoteCall
+  host?: Pick<HostStatus, 'version' | 'connection'>
   callHost(hostId: string, method: string, payload: unknown): Promise<unknown>
 }): Promise<BotRemoteAnswer> {
   const { call, callHost } = params
+  if (call.summary && !supportsArchiveSummary(params.host)) return summaryUnsupported()
   try {
     await callHost(call.hostId, 'sessions.toolArchive', {
       sessionId: call.sessionId,
       subSessions: true,
+      ...(call.summary ? { summary: call.summary } : {}),
     })
   } catch (error) {
     if (!isUnknownRemoteMethod(error)) throw error
+    if (call.summary) return summaryUnsupported()
     await callHost(call.hostId, 'sessions.archive', {
       sessionId: call.sessionId,
       subSessions: true,
@@ -1309,7 +1330,11 @@ export async function handleBotRemoteCall(params: {
       case 'copy_work_session':
         return await copyRemoteBotWorkSession({ call, callHost })
       case 'archive_session':
-        return await archiveRemoteBotSession({ call, callHost })
+        return await archiveRemoteBotSession({
+          call,
+          callHost,
+          host: hosts.find((h) => h.id === call.hostId),
+        })
       case 'delete_session':
         return await deleteRemoteBotSession({ call, callHost })
       case 'detach_session':

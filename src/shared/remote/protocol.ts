@@ -126,6 +126,14 @@ export const SESSION_LIST_DELTA_FEATURE = 'session-list-delta'
  */
 export const ARCHIVED_SESSIONS_LAZY_FEATURE = 'archived-sessions-lazy'
 
+/** The host persists a Bot work summary before accepting a tool archive. */
+export const AUTO_ARCHIVE_SUMMARY_FEATURE = 'auto-archive-summary'
+
+export const ARCHIVED_SESSION_FEATURES = [
+  ARCHIVED_SESSIONS_LAZY_FEATURE,
+  AUTO_ARCHIVE_SUMMARY_FEATURE,
+] as const
+
 /**
  * Explicit device list polling capability: hosts advertise this in `welcome.features` to indicate
  * support for `devices.watchList` / `devices.unwatchList`, and clients advertising it in

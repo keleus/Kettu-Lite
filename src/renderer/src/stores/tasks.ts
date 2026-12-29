@@ -162,6 +162,10 @@ function sameTaskSummary(a: TaskSummary | undefined, b: TaskSummary): boolean {
     const s2 = b.steps[i]!
     if (
       s1.id !== s2.id ||
+      s1.name !== s2.name ||
+      s1.displayName !== s2.displayName ||
+      s1.question !== s2.question ||
+      s1.mode !== s2.mode ||
       s1.state !== s2.state ||
       s1.rounds !== s2.rounds ||
       s1.agentId !== s2.agentId ||

@@ -104,6 +104,7 @@ import {
   sessionTitle,
   useSessionsStore,
 } from '@renderer/stores/sessions'
+import { beginArchivedSend } from '../send-with-switch'
 import { taskFrom, useTasksStore } from '@renderer/stores/tasks'
 import { useSuggestionsStore } from '@renderer/stores/workflow-suggestions'
 import {
@@ -293,6 +294,8 @@ export interface ComposerProps {
   sessionId: string
   agentName: string
   mustSwitch?: boolean
+  /** True while the session is archived: sending restores and delivers atomically. */
+  archivedRestore?: boolean
   /** Active Swarm worker metadata when composing direct messages to a Swarm sub-session. */
   swarmWorker?: SwarmMemberInfo
   /** State row passed into the composer's top tray. */
@@ -891,6 +894,7 @@ function ComposerInner({
   session,
   agentName: ownName,
   mustSwitch = false,
+  archivedRestore = false,
   swarmWorker,
   trayState,
   trayAgentId,
@@ -1258,6 +1262,7 @@ function ComposerInner({
       : null,
   )
   const attaches =
+    !archivedRestore &&
     status === 'closed' &&
     !isSwarmWorker &&
     // A side chat forks its session with the first question, as that stands by then.
@@ -1914,6 +1919,8 @@ function ComposerInner({
       if (carriesOn) endContinue(sessionId)
       return
     }
+    const sendCtl = beginArchivedSend(sessionId, archivedRestore)
+    if (!sendCtl) return
     const message = takeContent(carriesOn)
     const { taken, sent, content, commentIds } = message
     const { run, giveBack } = sendTaken(message, ['switch', now], carriesOn, () => {
@@ -1927,7 +1934,7 @@ function ComposerInner({
     const language = i18n.language || undefined
     const finishSend = trackSendStart()
     run((requestId) =>
-      host('sessions.switchAgent', {
+      sendCtl.send('sessions.switchAgent', {
         sessionId,
         agentId: now.agentId,
         content,
@@ -1952,7 +1959,7 @@ function ComposerInner({
         captureProviderDownError(reason)
         giveBack(reason)
       })
-      .finally(finishSend)
+      .finally(sendCtl.wrapFinish(finishSend))
   }
 
   const providerDown = useProviderDown({
@@ -1997,6 +2004,8 @@ function ComposerInner({
   const providerHandoffNow = (carriesOn = false) => {
     const target = handoffTarget()
     if (!target) return
+    const sendCtl = beginArchivedSend(sessionId, archivedRestore)
+    if (!sendCtl) return
     const message = takeContent(carriesOn)
     const { taken, sent, content, commentIds } = message
     const { run, giveBack } = sendTaken(message, ['handoff', target], carriesOn, () =>
@@ -2008,7 +2017,7 @@ function ComposerInner({
     const language = i18n.language || undefined
     const finishSend = trackSendStart()
     run((requestId) =>
-      host('sessions.switchAgent', {
+      sendCtl.send('sessions.switchAgent', {
         sessionId,
         content,
         ...target,
@@ -2029,7 +2038,7 @@ function ComposerInner({
         captureProviderDownError(reason)
         giveBack(reason)
       })
-      .finally(finishSend)
+      .finally(sendCtl.wrapFinish(finishSend))
   }
 
   const handleSelectProvider = (selection: ProviderModelSelection): void => {
@@ -2478,8 +2487,9 @@ function ComposerInner({
     })
   }
 
-  /** With `shown`, the session is free, so the message shows in the thread as it goes. */
   const queue = (steer: boolean | 'quickReply', shown = false, carriesOn = false) => {
+    const sendCtl = beginArchivedSend(sessionId, archivedRestore)
+    if (!sendCtl) return
     const message = takeContent(carriesOn)
     const { taken, sent, content, commentIds, summary } = message
     const { again, run, giveBack } = sendTaken(message, ['queue', runsWith(session)], carriesOn)
@@ -2490,13 +2500,12 @@ function ComposerInner({
       queuedItemId: shown ? null : 'pending',
     })
     useSuggestionsStore.getState().stopEditing(sessionId)
-    // One sent again may be in the thread already.
     const unshow = shown && !again ? showSending(sessionId, content) : null
     const releaseSuggestion = shown ? null : suppressSuggestion(sessionId)
     const language = i18n.language || undefined
     const finishSend = trackSendStart()
     run((requestId) =>
-      host('sessions.queue', {
+      sendCtl.send('sessions.queue', {
         sessionId,
         content,
         ...(summary ? { comments: summary } : {}),
@@ -2543,7 +2552,7 @@ function ComposerInner({
         captureProviderDownError(reason)
         giveBack(reason)
       })
-      .finally(finishSend)
+      .finally(sendCtl.wrapFinish(finishSend))
   }
 
   /** Carries the stopped turn on with the agent, account and model picked now. */
@@ -2877,17 +2886,22 @@ function ComposerInner({
     effectiveEscapeCancels,
   )
   // The idle line, which the agent's guess at the next message takes the place of.
-  const idleLine = side
-    ? side.idleLine
-    : swarmWorker
-      ? tSession('swarm.workerBar.placeholder', { name: swarmWorker.name })
-      : !isBotMain
-        ? t('prompt.placeholder.ask')
-        : ownBot && botChat && !isBotDefaultChat(ownBot, botChat)
-          ? tBots(botChat.kind === 'channel' ? 'chats.placeholderChannel' : 'chats.placeholderIn', {
-              title: botChat.title || sessionTitle(session),
-            })
-          : tBots('page.placeholder', { name: botName })
+  const idleLine = archivedRestore
+    ? tSession('view.archivedReplyPlaceholder')
+    : side
+      ? side.idleLine
+      : swarmWorker
+        ? tSession('swarm.workerBar.placeholder', { name: swarmWorker.name })
+        : !isBotMain
+          ? t('prompt.placeholder.ask')
+          : ownBot && botChat && !isBotDefaultChat(ownBot, botChat)
+            ? tBots(
+                botChat.kind === 'channel' ? 'chats.placeholderChannel' : 'chats.placeholderIn',
+                {
+                  title: botChat.title || sessionTitle(session),
+                },
+              )
+            : tBots('page.placeholder', { name: botName })
   const placeholderSpec = composerPlaceholderDescriptor({
     starting,
     agentName,
@@ -2925,7 +2939,7 @@ function ComposerInner({
         : t(placeholderSpec.key)
   // A phone has no Tab to take it with.
   const suggestion =
-    !isSwarmWorker && !side && placeholder === idleLine && idle && !phone
+    !archivedRestore && !isSwarmWorker && !side && placeholder === idleLine && idle && !phone
       ? (session.suggestion ?? null)
       : null
 

@@ -96,3 +96,38 @@ it('refuses legacy browser access on a paired desktop while serving sessions', a
     created.id,
   )
 })
+
+it('advertises summary support and validates it before archiving a remote session', async () => {
+  const { device, project } = await pairedDevice({
+    client: { kind: 'desktop', version: '0.2.0', platform: 'macOS 26.1' },
+  })
+  expect(await device.first).toMatchObject({
+    features: expect.arrayContaining(['auto-archive-summary']),
+  })
+  const session = await device.port.request('sessions.create', {
+    agentId: 'fake-agent',
+    projectPath: project,
+    prompt: [{ type: 'text', text: 'Hello' }],
+  })
+  const sessionId = session.id
+  await device.port.untilStatus(sessionId, 'ready')
+  await expect(
+    call(device)('sessions.toolArchive', {
+      sessionId,
+      summary: { title: 'Finished', context: '  ' },
+    }),
+  ).rejects.toMatchObject({ code: 'invalid_params' })
+  const before = await device.port.request('sessions.list', { excludeArchived: true })
+  expect(before).toContainEqual(expect.objectContaining({ id: sessionId, archivedAt: null }))
+  const summary = { title: 'Finished', context: 'All checks passed' }
+  await device.port.request('sessions.toolArchive', { sessionId, summary })
+  const after = await device.port.request('agentInbox.list', { status: 'all', finished: true })
+  expect(after.items).toContainEqual(
+    expect.objectContaining({
+      ...summary,
+      sessionId,
+      autoArchiveSummary: true,
+      sessionArchived: true,
+    }),
+  )
+})

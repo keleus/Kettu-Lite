@@ -21,6 +21,11 @@ import {
   clearPendingInboxNotices,
   tryHandleNoticeViaInbox,
 } from '@renderer/features/inbox/inbox-notify'
+import { openInboxItem } from '@renderer/features/inbox/open-inbox-item'
+import { useInboxUiStore } from '@renderer/features/inbox/inbox-store'
+import { inboxSenderHostKey, resolveItemSender } from '@renderer/features/inbox/senders-model'
+import { useOverviewUiStore } from '@renderer/features/overview/overview-store'
+import { useAgentInboxStore } from '@renderer/stores/agent-inbox'
 import { noticeOfReminder } from '@renderer/features/reminders/notices'
 import { pickSide } from '@renderer/features/side-window/side-actions'
 import { currentLocale, i18n } from '@renderer/lib/i18n'
@@ -119,6 +124,23 @@ function isNoticeVisible(notice: AttentionNotice): boolean {
     return shownLayoutSessions(view).includes(sid) && shownSides([sid]).includes(sideId)
   }
   if (shownLayoutSessions(view).includes(sid)) return true
+  if (notice.inboxItemId && view.main.kind === 'overview' && !view.settings.open) {
+    const inboxItem = useAgentInboxStore.getState().byId[notice.inboxItemId]
+    const hostId = notice.hostId ?? null
+    if (inboxItem && (useAgentInboxStore.getState().hosts[inboxItem.id] ?? null) === hostId) {
+      const senderKey = inboxSenderHostKey(hostId, resolveItemSender(inboxItem))
+      const ui = useInboxUiStore.getState()
+      if (ui.selectedMessageId && ui.selectedMessageId !== inboxItem.id) return false
+      if (ui.readingPaneMounted) {
+        if (ui.readingPaneSenderKey === senderKey) return true
+      } else if (
+        useOverviewUiStore.getState().tab === 'inbox' &&
+        ui.selectedSenderKey === senderKey
+      ) {
+        return true
+      }
+    }
+  }
   const activeBotId = shownBotId(view)
   return Boolean(activeBotId && shownBotChatSession(activeBotId) === sid)
 }
@@ -128,6 +150,10 @@ function openNoticeTarget(notice: AttentionNotice): boolean {
   if (command.kind === 'open-task') {
     if (taskGone(command.taskId)) return false
     openTask(command.taskId)
+    return true
+  }
+  if (command.kind === 'open-inbox-item') {
+    void openInboxItem(command.itemId, command.hostId ?? null, command.sessionId)
     return true
   }
   const sid = resolveNoticeSessionId(command.sessionId, command.hostId)

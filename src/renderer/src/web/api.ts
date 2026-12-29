@@ -251,7 +251,9 @@ async function done(call: Promise<unknown>): Promise<void> {
 
 /** What a notification opens, on the other computer it came from. */
 export function commandOn(hostId: string, command: AppCommand): AppCommand {
-  return command.kind === 'open-session' ? { ...command, hostId } : command
+  return command.kind === 'open-session' || command.kind === 'open-inbox-item'
+    ? { ...command, hostId }
+    : command
 }
 
 /** A host's connection state as a window's port reports it. */
@@ -432,10 +434,16 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
 
   // What a notification's click opens, as main sends a window its menu's commands.
   const commands = new Set<(command: AppCommand) => void>()
+  // The service worker can deliver a cold-start click before React mounts its command listener.
+  let pendingClick: AppCommand | null = null
   const notices = new Set<(notice: AttentionNotice) => void>()
   const inFront = (): boolean => document.visibilityState === 'visible' && document.hasFocus()
   followTabFront(inFront)
   const open = (command: AppCommand): void => {
+    if (!commands.size) {
+      pendingClick = command
+      return
+    }
     window.focus()
     for (const listener of commands) listener(command)
   }
@@ -595,6 +603,11 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
       quitByShortcut: () => {},
       onCommand: (listener) => {
         commands.add(listener)
+        if (pendingClick) {
+          const command = pendingClick
+          pendingClick = null
+          listener(command)
+        }
         return () => commands.delete(listener)
       },
       onAttention: (listener) => {

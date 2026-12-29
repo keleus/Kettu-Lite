@@ -10,6 +10,7 @@ export const INTEGRATION_TESTS = [
   'src/agent-host/integration/**/*.test.ts',
   'src/agent-host/sessions.test.ts',
   'src/agent-host/git/safe-config.test.ts',
+  'src/agent-host/sessions/auto-archive-summary.test.ts',
   'src/remote-host/server.test.ts',
   'src/remote-host/ssh-install.test.ts',
   'src/remote-host/web.test.ts',

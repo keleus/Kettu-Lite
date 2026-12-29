@@ -185,6 +185,7 @@ function parseContent(value: unknown): WebPushContent | null {
   if (!TAG.test(content.tag) || !isText(content.title, 400) || !isText(content.body, 1200)) {
     return null
   }
+  if (content.inboxItemId !== undefined && !isId(content.inboxItemId)) return null
   switch (content.kind) {
     case 'permission':
     case 'turn-ended':

@@ -33,6 +33,7 @@ import {
 } from '@shared/git'
 import { parseBotDelivery, type BotDelivery } from '@shared/bot-delivery'
 import { parsePendingIdleReports, type PendingIdleReport } from './sessions/idle-reports'
+import { parseStoredArchiveFields, type SessionAutoArchived } from './sessions/auto-archive'
 import { BOT_ROLE_ID } from '@shared/bot-channel-roles'
 import { storedDelivery } from '@shared/routine-delivery'
 import { isRoutineHold } from '@shared/routine-hold'
@@ -763,8 +764,8 @@ export interface SessionRecord {
   pinnedAt?: number // when the user pinned it, which orders pinned sessions
   pinScope?: SessionPinScope // 'project' keeps it at top of its project; omitted means global Pinned group
   archivedAt?: number // when the user archived it; off the sidebar while set
-  /** When it was last restored or imported, from which its time without activity counts anew. */
-  unarchivedAt?: number
+  autoArchived?: SessionAutoArchived
+  unarchivedAt?: number // restored or imported, resetting the inactivity clock
   /** Who holds an unsent draft for it: paired devices by id, `local` for this computer's windows. */
   draftedOn?: string[]
   /** Archived alone: the sub-sessions it left in the list, which restoring it puts back under it. */
@@ -2268,10 +2269,9 @@ export function parseSessionsFile(
         : isTime(item.pinnedAt) && item.pinScope === 'sidebar'
           ? { pinScope: 'sidebar' as const }
           : {}),
-      ...(isTime(item.archivedAt) ? { archivedAt: item.archivedAt } : {}),
+      ...parseStoredArchiveFields(item.archivedAt, item.autoArchived, item.unarchivedAt),
       ...sideRecordOf(item.side),
       ...(origin === 'bot_main' ? movedChatFields(item.movedChat, item.archivedAt) : {}),
-      ...(isTime(item.unarchivedAt) ? { unarchivedAt: item.unarchivedAt } : {}),
       ...(Array.isArray(item.draftedOn) && item.draftedOn.length > 0
         ? { draftedOn: item.draftedOn.filter(isString) }
         : {}),

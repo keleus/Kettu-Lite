@@ -1,5 +1,6 @@
 // What the session tools are given and what they answer.
 
+import type { AgentInboxFact, AgentInboxLink } from '@shared/agent-inbox'
 import type {
   AgentOptions,
   AgentStatus,
@@ -153,7 +154,19 @@ export interface SessionToolsDeps {
   /** What ending the session and its sub-sessions would stop, for the ones with any. */
   work(sessionId: string): RunningWork[]
   /** Archives the caller once its running turn ends, unless that turn left work running. */
-  archiveAfterTurn(sessionId: string, agentName: string): void
+  archiveAfterTurn(sessionId: string, agentName: string, options?: { inboxItemId?: string }): void
+  /** Writes the user-facing Inbox summary required before a top-level user session self-archives. */
+  postAutoArchiveSummary?(
+    sessionId: string,
+    summary: {
+      title: string
+      context: string
+      notDone?: string
+      facts?: AgentInboxFact[]
+      link?: AgentInboxLink
+      suggestions?: string[]
+    },
+  ): Promise<{ id: string }>
   /** Archives a session, not working, at once; its waiting reports go too. */
   archiveNow(sessionId: string, agentName: string): Promise<void>
   /** User auto-archive preferences from Settings › Conversation. */

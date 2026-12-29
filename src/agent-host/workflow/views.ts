@@ -4,6 +4,7 @@ import {
   isBackArrow,
   stepIndex,
   stepModeOf,
+  stepName,
   stepPrefixOf,
   workflowShortName,
   type ArrowView,
@@ -189,9 +190,11 @@ export function summaryOf(task: TaskRecord): TaskSummary {
     const effectiveProjectPath =
       last?.projectPath !== undefined ? last.projectPath : latestWithSession?.projectPath
     const generatedTitle = last?.generatedTitle ?? latestWithSession?.generatedTitle ?? null
+    const displayName = stepName(task.workflow, step.id, locale)
     return {
       id: step.id,
       name: step.name,
+      ...(displayName !== step.name ? { displayName } : {}),
       prefix: stepPrefixOf(task.workflow, step.id, locale),
       mode: stepModeOf(step),
       ...(generatedTitle ? { generatedTitle } : {}),

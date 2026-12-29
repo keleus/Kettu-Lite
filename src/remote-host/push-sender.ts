@@ -1147,7 +1147,11 @@ export function withoutActions(event: PushEvent): PushEvent {
       }
     }
     case 'turn-ended':
-      return { kind: 'turn-ended', sessionId: event.sessionId }
+      return {
+        kind: 'turn-ended',
+        sessionId: event.sessionId,
+        ...(event.inboxItemId ? { inboxItemId: event.inboxItemId } : {}),
+      }
     case 'error':
       return { kind: 'error', sessionId: event.sessionId }
     case 'routine-ended':

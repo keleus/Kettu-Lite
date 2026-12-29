@@ -327,7 +327,8 @@ export class IslandBridge {
       !(this.lite && (message.kind === 'plan-limit' || message.kind === 'routine-paused')) &&
       this.showing() &&
       !('taskId' in message) &&
-      !attentionReminder(message)
+      !attentionReminder(message) &&
+      !(message.kind === 'turn-ended' && Boolean(message.inboxItemId))
     )
   }
 

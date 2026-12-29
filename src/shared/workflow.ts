@@ -867,6 +867,7 @@ export interface StepRoundSessionRef {
 export interface TaskStepSummary {
   id: string
   name: string
+  displayName?: string
   /** Immutable node prefix for this step (e.g. "02 Design"). */
   prefix?: string
   /** Canonical execution mode (`auto` | `input` | `collab` | `review`). */

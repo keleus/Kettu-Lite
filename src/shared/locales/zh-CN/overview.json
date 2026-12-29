@@ -1,16 +1,94 @@
 {
-  "title": "收件箱",
+  "title": "总览",
   "badge": {
-    "waiting_other": "{{count}} 件要你做",
-    "unread_other": "{{count}} 条未读消息"
+    "waiting_other": "{{count}} 件等你处理",
+    "unread_other": "{{count}} 条未读"
+  },
+  "overview": {
+    "switcherLabel": "切换总览和收件箱",
+    "tabs": {
+      "overview": "总览",
+      "inbox": "收件箱"
+    },
+    "noProject": "不在项目里",
+    "empty": {
+      "title": "现在都很安静",
+      "body": "没有在跑、等你或没看的事。"
+    },
+    "actions": {
+      "stop": "停止",
+      "archive": "归档"
+    },
+    "status": {
+      "workflowStopped": "已停止",
+      "workflowDone_other": "做完了，共 {{count}} 步",
+      "workflowDropped": "不做了",
+      "stepError": "{{step}}出错了",
+      "stepErrorWithRunning_other": "{{step}}出错了，{{count}} 路还在做",
+      "stepReview": "{{step}}等你审阅",
+      "stepReviewWithRunning_other": "{{step}}等你审阅，{{count}} 路还在做",
+      "stepWaiting": "{{step}}等你处理",
+      "stepWaitingWithRunning_other": "{{step}}等你处理，{{count}} 路还在做",
+      "questionWithRunning_other": "{{question}}，{{count}} 路还在做",
+      "stepsRunning": "正在做{{steps}}",
+      "waitingRun": "等你同意运行 {{target}}",
+      "waitingApprove": "等你同意{{target}}",
+      "waitingFolder": "等你同意访问文件夹",
+      "waitingApproval": "等你批准",
+      "waitingDecision": "等你处理",
+      "subsessionWaiting": "子会话「{{title}}」等你处理",
+      "failedTimes_other": "连续 {{count}} 次失败",
+      "interrupted": "上次中断了",
+      "failed": "执行出错",
+      "starting": "正在启动",
+      "running": "正在运行",
+      "done": "做完了"
+    },
+    "away": {
+      "title": "你不在的时候",
+      "duration": "离开 {{duration}}",
+      "dismiss": "知道了",
+      "waitingCount_other": "{{count}} 件等你定",
+      "handleOneByOne": "一件件处理",
+      "readSummary": "看总结",
+      "sep": "、",
+      "activity": "完成未读 {{done}} 项 · 中断或失败 {{failed}} 项"
+    },
+    "flow": {
+      "round": "第 {{n}} 轮"
+    },
+    "stopDialog": {
+      "singleFlowTitle": "停止需求「{{title}}」？",
+      "singleFlowBody": "正在做的步骤会停下，停下后不能恢复；各步骤的会话、工作树和分支都留着。",
+      "singleSessionTitle": "停止「{{title}}」？",
+      "keepGoing": "继续做",
+      "singleSessionBody": "当前回合会停下，之后可以继续这个会话。"
+    },
+    "toast": {
+      "sent": "已发送",
+      "stopFailed": "停止失败（{{names}}）：{{error}}"
+    },
+    "states": {
+      "all": "全部",
+      "wait": "等你处理",
+      "cut": "中断或失败",
+      "run": "运行中",
+      "done": "完成未读"
+    }
   },
   "inbox": {
+    "unavailable": "这条消息已不可用。",
     "title": "收件箱",
     "groups": {
+      "waiting": "等你",
       "todo": "待办",
       "news": "新消息",
       "later": "稍后",
       "seen": "看过的"
+    },
+    "filter": {
+      "ariaLabel": "按项目筛选",
+      "allProjects": "全部项目"
     },
     "list": {
       "sessions": "会话",
@@ -23,10 +101,15 @@
       "handOff": "等你处理",
       "unread": "未读",
       "muted": "已静音",
-      "working": "收到，正在处理"
+      "working": "收到，正在处理",
+      "restoredWorking": "会话已恢复，{{activity}}",
+      "restoredIdle": "会话已恢复，正在处理"
     },
     "meta": {
       "routine": "定时任务",
+      "botWork": "{{name}}派的活",
+      "archived": "已归档",
+      "sessionArchived": "会话已归档",
       "sep": "，",
       "took": "，用时 {{duration}}"
     },
@@ -64,22 +147,42 @@
       "tonight": "今天晚上",
       "tomorrowMorning": "明天早上",
       "nextMonday": "下周一",
-      "pickTime": "选个时间…"
+      "pickTime": "选个时间…",
+      "badge": "稍后 · {{when}}"
     },
     "undo": {
       "sentItems_other": "{{name}}：已发出 {{count}} 项回答",
       "replied": "{{name}}：已回复“{{text}}”",
       "done": "{{name}}：已完成",
-      "later": "{{name}}：{{when}}再提醒"
+      "later": "{{name}}：{{when}}再提醒",
+      "actionSentItems_other": "已发出 {{count}} 项回答",
+      "actionReplied": "已回复“{{text}}”",
+      "actionDone": "已完成",
+      "actionLater": "{{when}}再提醒"
     },
     "attachments": {
       "pullRequest": "合并请求 #{{number}}",
+      "merged": "已合并",
       "artifact": "产物",
-      "openSession": "打开会话"
+      "openSession": "打开会话",
+      "fullSession": "完整会话",
+      "thisRun": "这次运行",
+      "steps_other": "{{count}} 步"
+    },
+    "summary": {
+      "notDone": "没做的"
+    },
+    "routineRuns": {
+      "lastNight": "昨晚那次",
+      "today": "今天那次",
+      "latestFailed": "最近那次",
+      "lastSucceeded": "上次成功",
+      "ranDuration": "{{time}}，跑了 {{duration}}"
     },
     "reply": {
       "placeholder": "回复",
       "followUpPlaceholder": "再补一句",
+      "archivedPlaceholder": "回复它，会话会恢复并接着干…",
       "ariaLabel": "回复 {{name}}",
       "send": "发送"
     },
@@ -106,8 +209,8 @@
       "reviewWork_other": "查看 {{count}} 项改动"
     },
     "earlier": {
-      "heading": "更早",
-      "toggle_other": "更早的 {{count}} 条"
+      "heading": "其他消息",
+      "toggle_other": "其他 {{count}} 条消息"
     },
     "clear": {
       "title": "待办都处理完了",
@@ -117,10 +220,15 @@
     },
     "empty": {
       "title": "还没有消息",
-      "body": "智能体有事找你，或定时任务失败时，会出现在这里。"
+      "body": "智能体有事要你定，或者做完了给你发总结，都会到这里。"
+    },
+    "thisWork": {
+      "heading": "这件活",
+      "stoppedAt": "停在第 {{done}} 步，共 {{total}} 步"
     },
     "requests": {
       "needYou_other": "{{count}} 件等你",
+      "moreInInbox_other": "另外 {{count}} 件在收件箱",
       "dialogLabel": "等你处理",
       "previous": "上一件",
       "next": "下一件",
@@ -138,11 +246,24 @@
       "sendBack": "退回修改",
       "recommended": "建议",
       "somethingElse": "其他…",
+      "tellOtherWay": "或者告诉它换个做法…",
       "enlargeCompare": "放大对比",
       "planReady": "计划已写好，等你批准",
       "viewFullPlan": "在会话中查看完整计划",
       "openSession": "打开会话",
       "openTask": "打开需求",
+      "openRoutine": "打开定时任务",
+      "retryLoad": "重试",
+      "loadFailed": "暂时无法读取请求详情",
+      "toolKind": {
+        "execute": "运行命令",
+        "edit": "编辑文件",
+        "move": "移动文件",
+        "delete": "删除文件",
+        "read": "读取文件",
+        "search": "搜索",
+        "other": "执行操作"
+      },
       "undoPrompt": "撤回我刚才的决定，先暂停，不要继续。",
       "undoneToast": "已告知会话撤回"
     }

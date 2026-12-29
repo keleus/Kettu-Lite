@@ -13,7 +13,7 @@ import { isOwnSidebarPage, type OwnSidebarPage, type SidebarPage } from '@shared
 import { isHiddenSidebarPageActive, partitionSidebarPages } from '@shared/sidebar-nav-hidden'
 import { newSession, resolveCurrentNewSessionDraft } from '@renderer/app/actions'
 import { Icon, type AppShellProps, type ShellNavItem } from '@renderer/components/affect/app-shell'
-import { useHasInboxMessages, useInboxBadge } from '@renderer/features/inbox/senders-model'
+import { useOverviewNavBadge } from '@renderer/features/overview/overview-model'
 import { useRemoteDesktopAvailability } from '@renderer/features/remote-desktop/remote-desktop-availability'
 import {
   runningRoutinesCount,
@@ -77,11 +77,9 @@ export interface SidebarNavModel {
 export function useSidebarNavModel(): SidebarNavModel {
   const { t } = useTranslation('sidebar')
   const labels = { newSession: t('nav.newSession'), more: t('nav.more') }
-  const hasInboxMessages = useHasInboxMessages()
-  // An empty Inbox has no entry here, while Settings still lists the page to place or hide it.
-  const pages = useSidebarPages().filter((page) => page.key !== 'overview' || hasInboxMessages)
+  const pages = useSidebarPages()
   const routines = useRoutinesRow()
-  const inboxBadge = useInboxBadge()
+  const overviewBadge = useOverviewNavBadge()
   const remoteDesktop = useRemoteDesktopAvailability()
   const focusedPaneId = useViewStore((s) => s.layout.focus)
   const focusedPending = usePendingSession((s) => Boolean(s.byPane[focusedPaneId]))
@@ -128,8 +126,8 @@ export function useSidebarNavModel(): SidebarNavModel {
     activeSidebarPage,
     moreActive,
     newSessionDraftKey,
-    overviewWaiting: inboxBadge.handOffs,
-    overviewUnread: inboxBadge.unread,
+    overviewWaiting: overviewBadge.waiting,
+    overviewUnread: overviewBadge.unread,
     routineSignal: routines.signal,
     routineRunningCount: routines.runningCount,
     routines: { end: routines.end, name: routines.name },

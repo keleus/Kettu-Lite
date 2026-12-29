@@ -1,3 +1,4 @@
+import { useOverviewUiStore } from '@renderer/features/overview/overview-store'
 import { useMcpStore } from '@renderer/stores/mcp'
 import type { HostEvent, SessionSummary } from '@shared/agent-host'
 import { hasValidAgentId, type AgentId } from '@shared/agents'
@@ -823,6 +824,8 @@ export function setWindowHidden(hidden: boolean, options?: { blurredOnly?: boole
   setHostWindowHidden(surfaceHidden)
   if (windowHidden === hidden) return
   windowHidden = hidden
+  if (hidden) useOverviewUiStore.getState().noteWindowLeft()
+  else useOverviewUiStore.getState().noteWindowReturned()
   showFront(true)
 }
 

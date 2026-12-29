@@ -113,6 +113,8 @@ const sessions = (flags: GuideFlags) => {
       'For a progress check, read status and the latest reply with `get_session` without interrupting the agent. Follow next_reply_offset if cut short.',
     has('read_session_history') &&
       'For a missing decision or earlier attempt, use `read_session_history`. Page back with before_turn only as far as needed.',
+    has('archive_session') &&
+      'Only self-archive a top-level user session if explicitly asked. Pass summary with title, done, outputs (file paths or links), and not_done to archive_session. A reply to the Inbox summary resumes the session.',
     has('list_targets') && '`list_targets` finds paired hosts and their projects.',
     has('list_agents') &&
       '`list_agents` lists available accounts, models and permissions on a host.',
