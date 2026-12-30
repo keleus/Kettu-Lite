@@ -33,6 +33,7 @@ const SIDE_KINDS = [
   'artifacts',
   'file',
   'diff',
+  'markdown',
   'artifact',
   'plugin',
   'board',

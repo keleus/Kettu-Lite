@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { TextWrapIcon } from '@hugeicons/core-free-icons'
+import { SidebarRightIcon, TextWrapIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import { useIsCodeFenceIncomplete, type ExtraProps } from 'streamdown'
@@ -17,14 +17,17 @@ import { PartBoundary } from '@renderer/components/part-boundary'
 import { nextCodeBlockFoldOverride, resolveCodeBlockFold } from '@shared/code-block-fold'
 import { REPLY_CARD_LANGUAGE, replyCardName } from '@shared/reply-cards'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
+import { useSessionSidePanel } from '@renderer/features/shell/session-side-panel'
+import { useSideChat } from '@renderer/features/side-window/side-context'
 import { FenceSlot } from '@renderer/features/slots/fence-slot'
 import { useThemeComponent } from '@renderer/features/theme-components/hooks'
+import { openMarkdownPreview } from '@renderer/stores/markdown-preview'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { ReplyCardProps } from '../reply-cards/reply-card'
 import { TurnDots } from '../turn-dots'
 import { BlockAction, BlockCopy, BlockFrame, BlockSpacer } from './block-frame'
 import { CodeBody } from './code-body'
-import { fenceFileName, fenceLanguage, fenceStartLine } from './code-meta'
+import { fenceFileName, fenceLanguage, fenceStartLine, isMarkdownFence } from './code-meta'
 import { CommandBar } from './command-bar'
 import { isCommandLanguage, useSessionPlatform } from './command'
 import { ReplyContext } from './live'
@@ -181,6 +184,13 @@ export function CodeFrame({
   const [foldedOverride, setFoldedOverride] = useState<boolean | null>(null)
   const lang = fenceLanguage(language)
   const file = fenceFileName(language, meta)
+  const sessionId = useContext(ReplyContext)
+  const sideChat = useSideChat()
+  const markdown =
+    sessionId && !sideChat && !isIncomplete && isMarkdownFence(lang, file) && code.trim()
+      ? { sessionId, code, file }
+      : null
+  const preview = markdown && <MarkdownPreviewAction {...markdown} />
   const startLine = fenceStartLine(meta)
   const { folded, foldable, lineCount, shown, hidden } = resolveCodeBlockFold({
     code,
@@ -190,13 +200,17 @@ export function CodeFrame({
   })
   const compact =
     !isIncomplete && !name && !file && !foldable && lineCount <= 3 && code.trim() !== ''
-  const themed = useThemeComponent('thread.code')
+  const themeHeader = useThemeComponent('thread.code')
+  const themed = preview ? null : themeHeader
   const header = (
     <>
-      {name ?? (file && <FileName path={file} />)}
+      {name ??
+        (file &&
+          (markdown ? <MarkdownPreviewAction {...markdown} title /> : <FileName path={file} />))}
       {lang && <span className="block-frame-lang">{lang}</span>}
       <BlockSpacer />
       <div className="block-frame-tools">
+        {preview}
         <BlockAction
           label={t('block.wrap')}
           aria-pressed={wrap}
@@ -236,6 +250,7 @@ export function CodeFrame({
       )}
       {compact && (
         <div className="block-frame-float">
+          {preview}
           <BlockCopy text={code} label={t('block.copy')} />
         </div>
       )}
@@ -260,6 +275,41 @@ export function CodeFrame({
         </div>
       )}
     </BlockFrame>
+  )
+}
+
+function MarkdownPreviewAction({
+  sessionId,
+  code,
+  file,
+  title,
+}: {
+  sessionId: string
+  code: string
+  file: string | null
+  title?: boolean
+}) {
+  const { t } = useTranslation('files')
+  const panel = useSessionSidePanel(sessionId)
+  if (!panel) return title && file ? <FileName path={file} /> : null
+  const open = () =>
+    openMarkdownPreview(panel, sessionId, { text: code, ...(file && { name: file }) })
+  if (title && file) {
+    return (
+      <button
+        type="button"
+        className="focus-ring inline-flex min-w-0 items-center gap-2 hover:underline"
+        aria-label={t('link.preview', { target: file })}
+        onClick={open}
+      >
+        <FileName path={file} />
+      </button>
+    )
+  }
+  return (
+    <BlockAction label={t('preview.inSidePanel')} onClick={open}>
+      <HugeiconsIcon icon={SidebarRightIcon} strokeWidth={1.9} aria-hidden />
+    </BlockAction>
   )
 }
 

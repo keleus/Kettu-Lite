@@ -15,6 +15,7 @@ import {
   ArrowExpand01Icon,
   ArrowRight01Icon,
   ArrowShrink01Icon,
+  BookOpen01Icon,
   Cancel01Icon,
   CancelCircleIcon,
   GitCompareIcon,
@@ -262,9 +263,9 @@ const TONE_OF = {
 const NOT_A_DOC = { note: '', preview: false, doc: null } as const
 const NO_DOCS: DocTab[] = []
 
-/** The panel's diff and plugin tabs; file tabs live inside the Files workspace. */
+/** The panel's document tabs; file tabs live inside the Files workspace. */
 function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
-  const { t, i18n } = useTranslation(['shell'])
+  const { t, i18n } = useTranslation(['shell', 'files'])
   const surfaces = usePluginSurfaces(hostId)
   const docs = useViewStore((s) => s.sideDocs[panel] ?? NO_DOCS)
   const shown = useViewStore((s) => (isDocKind(s.sidePane[panel]) ? s.sideDoc[panel] : undefined))
@@ -273,7 +274,7 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
   return useMemo(() => {
     const agent = sessionAgent ? agentName(sessionAgent, hostId) : ''
     // File tabs live inside the unified Files workspace rather than on the top surface strip.
-    const surfaceDocs = docs.filter((tab) => tab.kind === 'diff' || tab.kind === 'plugin')
+    const surfaceDocs = docs.filter((tab) => tab.kind !== 'file' && tab.kind !== 'artifact')
     // Two tabs of one kind and one name tell themselves apart by their folder.
     const names = new Map<string, number>()
     for (const tab of surfaceDocs) {
@@ -297,6 +298,18 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
         terminal: null,
         agent,
         shared: false,
+      }
+      if (tab.kind === 'markdown') {
+        const source = 'path' in tab.content ? tab.content.path : tab.content.name
+        const name = source ? nameOf(source.replaceAll('\\', '/')) : t('files:preview.markdown')
+        return {
+          ...item,
+          name,
+          note: '',
+          title: source || name,
+          icon: <PaneIcon icon={BookOpen01Icon} size={14} />,
+          dot: null,
+        }
       }
       if (tab.kind === 'plugin') {
         // A plugin that is gone has no name to give, so the tab goes by its view's id.
@@ -705,10 +718,9 @@ export function SurfaceTabs({
         else void killTerminal(item.id)
       } else if (item.kind === 'devices') {
         if (sessionId) void closeDevice(sessionId, item.id)
-      } else if (item.doc?.kind === 'artifact' || item.doc?.kind === 'plugin') {
-        closeDoc(panel, item.key)
       } else if (item.doc) {
-        if (projectPath) closeFileDoc(panel, projectPath, item.doc)
+        if (projectPath && (item.doc.kind === 'diff' || item.doc.kind === 'file'))
+          closeFileDoc(panel, projectPath, item.doc)
         else closeDoc(panel, item.key)
       } else if (item.kind !== 'browser' && !isDocKind(item.kind)) {
         if (item.kind === 'swarm' && sessionId) markSwarmAutoOpenDismissed(sessionId)

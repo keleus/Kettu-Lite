@@ -32,7 +32,7 @@ import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { DOMSerializer, type DOMOutputSpec, type Node as PMNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import { useTranslation } from 'react-i18next'
-import { resolveMarkdownFileLink, type ResolvedMarkdownFileLink } from '@shared/markdown-file-link'
+import { resolveMarkdownFileLink, selectMarkdownFileTarget } from '@shared/markdown-file-link'
 import {
   blockLineRanges,
   findPreviewAnchorLine,
@@ -66,6 +66,12 @@ import {
 import { subscribeProjectMediaInvalidation } from '@renderer/features/session/media/grants'
 import { host } from '@renderer/lib/host'
 import { onThemeStyleChange } from '@renderer/lib/theme-style'
+import {
+  openFile,
+  resolveFileTargetPlatform,
+  revealFolder,
+  useFilesStore,
+} from '@renderer/stores/files'
 import { resetTocWidth, setTocWidth, useTocWidth } from '@renderer/stores/toc-width'
 import { blockElement, shownBlockElements } from '@renderer/viewers/document/block-elements'
 import {
@@ -257,19 +263,53 @@ const TOC_ACTIVATION_OFFSET = 56
 /** Grace window (ms) to keep a clicked heading highlighted during smooth scroll. */
 const TOC_PICK_SETTLE_MS = 650
 
+/** File links in replies start at the workspace root. Files resolve against their own folder. */
+function openWorkspaceLink(href: string, projectPath: string | null, file: PreviewFile | null) {
+  if (!projectPath) return
+  const fileRoot = file?.projectPath ?? projectPath
+  const platform = resolveFileTargetPlatform(fileRoot)
+  const resolved = resolveMarkdownFileLink(href, {
+    projectPath: fileRoot,
+    currentFilePath: file?.path ?? '',
+    platform,
+  })
+  if (!resolved) return
+  const state = useFilesStore.getState()
+  const openPaths = new Set(
+    (state.open[projectPath] ?? [])
+      .filter((item) => (item.root ?? projectPath) === fileRoot && !item.agent)
+      .map((item) => item.relativePath ?? item.path),
+  )
+  const target = selectMarkdownFileTarget(resolved, {
+    ...state.byProject[fileRoot],
+    folderReads: state.folderReads[fileRoot],
+    openPaths,
+    platform,
+    projectPath: fileRoot,
+  })
+  const options = {
+    fromPanel: true,
+    ...(fileRoot !== projectPath && { root: fileRoot }),
+    ...(file?.sessionId && { sessionId: file.sessionId }),
+  }
+  if (target.kind === 'folder') {
+    revealFolder(projectPath, target.path, options)
+  } else {
+    openFile(projectPath, target.path, target.line, {
+      ...options,
+      preferReader: true,
+      preview: file === null,
+    })
+  }
+}
+
 export default function MarkdownReader({
   viewKey,
   text,
   preview,
-  path,
+  projectPath,
   sessionId,
-  agent,
-  canComment,
-  queued,
-  onSelect,
-  onComment,
-  onAsk,
-  onOpenFile,
+  actions,
   initialAnchor,
   onConsumeInitialAnchor,
   registerAnchorCapture,
@@ -282,22 +322,20 @@ export default function MarkdownReader({
   text: string
   /** The project the file is in, whose images it shows; null for a file outside one. */
   preview: PreviewFile | null
-  /** The file as a quote names it. */
-  path: string
-  /** The session links open beside. */
+  /** Owner of workspace links. External documents get no local navigation. */
+  projectPath: string | null
   sessionId: string | null
-  /** The agent Ask names; null hides Ask. */
-  agent: PassageAgent | null
-  canComment: boolean
-  /** Whether a comment waits in the session's queue, said in the card. */
-  queued: boolean
-  /** The passage selected, for the pane's own reference button and shortcut. */
-  onSelect: (passage: FilePassage | null) => void
-  onComment: (passage: FilePassage, note: string) => Promise<void>
-  onAsk: (passage: FilePassage) => void
-  /** Opens a workspace-internal file/folder reference in the right-side Files pane. */
-  onOpenFile?: (target: ResolvedMarkdownFileLink) => void
-  /** One-shot source anchor when switching from Edit mode into Preview mode (#4758). */
+  /** Only actual files can be quoted, commented on or sent to the composer. */
+  actions?: {
+    path: string
+    agent: PassageAgent | null
+    canComment: boolean
+    queued: boolean
+    onSelect: (passage: FilePassage | null) => void
+    onComment: (passage: FilePassage, note: string) => Promise<void>
+    onAsk: (passage: FilePassage) => void
+  }
+  /** One-shot source anchor from a file link or a switch from Edit to Preview. */
   initialAnchor?: MarkdownModeAnchor | null
   onConsumeInitialAnchor?: () => void
   /** Registers a synchronous reader viewport anchor reader for switching Preview -> Edit (#4758). */
@@ -455,7 +493,7 @@ export default function MarkdownReader({
   }, [editor])
 
   const measureBlockMetrics = useRef<() => PreviewBlockMetric[]>(() => [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     measureBlockMetrics.current = () => {
       const scroller = box.current
       if (!scroller || editor.isDestroyed) return []
@@ -502,7 +540,6 @@ export default function MarkdownReader({
     const scroller = box.current
     if (!scroller) return
     if (initialAnchor) {
-      onConsumeInitialAnchor?.()
       const applyAnchor = () => {
         const el = box.current
         if (!el) return
@@ -516,7 +553,11 @@ export default function MarkdownReader({
         readerScroll.set(viewKey, targetTop)
       }
       applyAnchor()
-      const frame = requestAnimationFrame(applyAnchor)
+      // Wait until the reader has laid out before clearing the request and cancelling this effect.
+      const frame = requestAnimationFrame(() => {
+        applyAnchor()
+        onConsumeInitialAnchor?.()
+      })
       return () => cancelAnimationFrame(frame)
     }
     scroller.scrollTop = readerScroll.get(viewKey) ?? 0
@@ -530,12 +571,14 @@ export default function MarkdownReader({
   } | null>(null)
   // While a comment is written its words keep their place, though the focus took the selection.
   const writing = useRef(false)
+  const onSelect = actions?.onSelect
   const textRef = useRef({ text, spans, onSelect })
   useEffect(() => {
     textRef.current = { text, spans, onSelect }
   })
   // The words selected, read once the pointer lets go or the selection settles.
   useEffect(() => {
+    if (!textRef.current.onSelect) return
     let frame = 0
     const readSelection = () => {
       if (writing.current) return
@@ -544,7 +587,7 @@ export default function MarkdownReader({
       const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null
       const inside = !!root && !!range && root.contains(range.commonAncestorContainer)
       const passage = inside && !editor.isDestroyed ? passageOf(editor, text, spans) : null
-      onSelect(passage)
+      onSelect?.(passage)
       // A click on a formula selects it too, but only words dragged over offer the actions.
       const clicked = !editor.isDestroyed && editor.state.selection instanceof NodeSelection
       if (!passage || clicked || !range || !root) return setSelected(null)
@@ -864,12 +907,7 @@ export default function MarkdownReader({
     handleSessionLinkClick(event, href, sessionId)
     if (event.defaultPrevented) return
     event.preventDefault()
-    if (!preview || !onOpenFile) return
-    const resolved = resolveMarkdownFileLink(href, {
-      projectPath: preview.projectPath,
-      currentFilePath: preview.path,
-    })
-    if (resolved) onOpenFile(resolved)
+    openWorkspaceLink(href, projectPath, preview)
   }
 
   const onAuxClick = (event: MouseEvent<HTMLElement>) => {
@@ -879,15 +917,8 @@ export default function MarkdownReader({
     if (href.startsWith('#')) return
     handleSessionLinkAuxClick(event, href, sessionId)
     if (event.defaultPrevented) return
-    if (!preview || !onOpenFile) return
-    const resolved = resolveMarkdownFileLink(href, {
-      projectPath: preview.projectPath,
-      currentFilePath: preview.path,
-    })
-    if (resolved) {
-      event.preventDefault()
-      onOpenFile(resolved)
-    }
+    event.preventDefault()
+    openWorkspaceLink(href, projectPath, preview)
   }
 
   return (
@@ -949,21 +980,21 @@ export default function MarkdownReader({
           >
             <EditorContent editor={editor} />
           </article>
-          {selected && (canComment || agent) && (
+          {selected && actions && (actions.canComment || actions.agent) && (
             <PassageActions
               key={`${selected.passage.lines?.join('-')}:${selected.passage.text}`}
-              path={path}
+              path={actions.path}
               passage={selected.passage}
               at={selected.at}
               width={selected.width}
-              agent={agent}
-              canComment={canComment}
-              queued={queued}
-              onComment={onComment}
+              agent={actions.agent}
+              canComment={actions.canComment}
+              queued={actions.queued}
+              onComment={actions.onComment}
               onAsk={(passage) => {
                 window.getSelection()?.removeAllRanges()
                 setSelected(null)
-                onAsk(passage)
+                actions.onAsk(passage)
               }}
               onWriting={() => (writing.current = true)}
               onClose={() => {

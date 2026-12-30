@@ -39,7 +39,6 @@ import {
   type ResolvedOpenFileTarget,
 } from '@shared/files'
 import type { ChangeStatus } from '@shared/git'
-import { selectMarkdownFileTarget, type ResolvedMarkdownFileLink } from '@shared/markdown-file-link'
 import type { MarkdownModeAnchor } from '@shared/markdown-scroll-anchor'
 import {
   MIN_TOC_HEADINGS,
@@ -116,14 +115,11 @@ import {
   getBuffer,
   isSvgFile,
   keepEdits,
-  openFile,
   readAgain,
   renewOpenFile,
-  resolveFileTargetPlatform,
-  revealFolder,
   saveEditsAsCopy,
   saveFile,
-  showMarkdownRendered,
+  showMarkdownSource,
   showSvgSource,
   useFilesStore,
   type OpenFile,
@@ -195,7 +191,7 @@ export function FilePreview({
   onShowDiff?: () => void
 }) {
   const { t } = useTranslation(['files', 'composer'])
-  const source = useFilesStore((s) => s.markdownSource)
+  const source = file.markdownSource ?? false
   const svgSource = useFilesStore((s) => s.svgSource)
   // The picture's own zoom, shown in the bar and turned by the keys; a clip or a text has none.
   const [media, setMedia] = useState<{ path: string; picture: Picture } | null>(null)
@@ -402,7 +398,8 @@ export function FilePreview({
   )
   const consumeModeAnchor = useCallback(() => {
     setPendingModeAnchor(null)
-  }, [])
+    if (file.markdownAnchor) showMarkdownSource(projectPath, file.path, false)
+  }, [file.markdownAnchor, file.path, projectPath])
   const activeViewKey = `${projectPath}\0${panel}\0${file.path}`
   const tocPanelId = useId()
   const markdownPreviewText =
@@ -606,11 +603,7 @@ export function FilePreview({
                   setPendingModeAnchor(
                     captured ? { viewKey: activeViewKey, mode: next, anchor: captured } : null,
                   )
-                  if (next === 'edit') {
-                    useFilesStore.setState({ markdownSource: true })
-                  } else {
-                    showMarkdownRendered(projectPath, file.path)
-                  }
+                  showMarkdownSource(projectPath, file.path, next === 'edit')
                 }}
               />
             )}
@@ -758,7 +751,7 @@ export function FilePreview({
             draftRange={activeDraftPop?.range ?? null}
             onGutterSelect={file.agent ? undefined : openGutterPop}
             onEditorBlur={() => void autoSaveFile(projectPath, file.path)}
-            previewInitialAnchor={previewInitialAnchor}
+            previewInitialAnchor={file.markdownAnchor ?? previewInitialAnchor}
             editInitialAnchor={editInitialAnchor}
             onConsumeModeAnchor={consumeModeAnchor}
             registerModeAnchorCapture={registerModeAnchorCapture}
@@ -1207,7 +1200,7 @@ function Body({
   }
 }) {
   const { t } = useTranslation('files')
-  const source = useFilesStore((s) => s.markdownSource)
+  const source = file.markdownSource ?? false
   const { content, error } = file
   const fileTarget = resolveOpenFileTarget(projectPath, file)
   const { root: fileRoot, path: relPath } = fileTarget
@@ -1429,40 +1422,6 @@ function FileReader({
     [file.agent, file.sessionId, fileRoot, relPath],
   )
   const send = usePassageSend(projectPath, panel, file)
-  const handleOpenFileLink = useCallback(
-    (resolved: ResolvedMarkdownFileLink) => {
-      const state = useFilesStore.getState()
-      const projectFiles = state.byProject[fileRoot]
-      const openPaths = new Set(
-        (state.open[projectPath] ?? [])
-          .filter((item) => (item.root ?? projectPath) === fileRoot && !item.agent)
-          .map((item) => item.relativePath ?? item.path),
-      )
-      const target = selectMarkdownFileTarget(resolved, {
-        known: projectFiles?.known,
-        knownFolders: projectFiles?.knownFolders,
-        ignored: projectFiles?.ignored,
-        ignoredFolders: projectFiles?.ignoredFolders,
-        normalizedKnown: projectFiles?.normalizedKnown,
-        normalizedIgnored: projectFiles?.normalizedIgnored,
-        normalizedFolders: projectFiles?.normalizedFolders,
-        folderReads: state.folderReads[fileRoot],
-        openPaths,
-        platform: resolveFileTargetPlatform(fileRoot),
-        projectPath: fileRoot,
-      })
-      if (target.kind === 'folder') {
-        revealFolder(projectPath, target.path, { fromPanel: true, root: file.root })
-        return
-      }
-      openFile(projectPath, target.path, target.line, {
-        fromPanel: true,
-        root: file.root,
-        preview: false,
-      })
-    },
-    [file.root, fileRoot, projectPath],
-  )
   return (
     <PartBoundary fallback={<Lines />}>
       <MarkdownReader
@@ -1470,7 +1429,7 @@ function FileReader({
         text={text}
         preview={preview}
         sessionId={send.sessionId}
-        onOpenFile={handleOpenFileLink}
+        projectPath={file.agent ? null : projectPath}
         initialAnchor={initialAnchor}
         onConsumeInitialAnchor={onConsumeInitialAnchor}
         registerAnchorCapture={registerAnchorCapture}
@@ -1478,7 +1437,7 @@ function FileReader({
         tocOpen={markdownToc?.open}
         tocPanelId={markdownToc?.panelId}
         onTocOpenChange={markdownToc?.onOpenChange}
-        {...send.actions}
+        actions={send.actions}
       />
     </PartBoundary>
   )

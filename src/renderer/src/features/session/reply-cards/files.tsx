@@ -124,6 +124,7 @@ function FileRow({ file, top, counted }: { file: ChangedFile; top: number; count
         if ((event.target as Element).closest('a, button')) return
         openFile(ref.projectPath, ref.path, ref.line, {
           preview: true,
+          preferReader: true,
           ...(ref.root && { root: ref.root }),
           ...(ref.granted && { granted: true }),
         })

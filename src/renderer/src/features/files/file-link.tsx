@@ -14,9 +14,11 @@ import {
   FolderOpenIcon,
   Link01Icon,
   LinkSquare02Icon,
+  SidebarRightIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
+import { isMarkdownPath } from '@shared/files'
 import type { IconGapProps } from '@shared/markdown-icon-link-gap'
 import {
   ContextMenu,
@@ -29,9 +31,13 @@ import {
 } from '@renderer/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { SessionIdContext } from '@renderer/features/session/media/grants'
+import { ReplyContext } from '@renderer/features/session/markdown/live'
 import { BrowserIcon as DefaultBrowserIcon } from '@renderer/features/session/markdown/web-link'
+import { useSessionSidePanel } from '@renderer/features/shell/session-side-panel'
+import { useSideChat } from '@renderer/features/side-window/side-context'
 import { fileManagerName, isMod, isWeb } from '@renderer/lib/platform'
 import { openFile, revealFolder } from '@renderer/stores/files'
+import { openMarkdownPreview } from '@renderer/stores/markdown-preview'
 import { loadSiteIcons, useDefaultBrowser } from '@renderer/stores/site-icons'
 import {
   canDownloadFromProject,
@@ -51,7 +57,7 @@ import {
 import { FileHoverPreview } from './file-hover-preview'
 import { fileLinkActions, fileLinkClickTarget } from './file-link-actions'
 import { FileTypeIcon } from './file-type-icon'
-import type { AgentFileRef, FileRef, OutsideFile } from './file-refs'
+import { ProjectPathContext, type AgentFileRef, type FileRef, type OutsideFile } from './file-refs'
 import { isHtmlFile, previewHtml, useHtmlPreview } from './html-preview'
 import {
   copyFilePathText,
@@ -135,6 +141,7 @@ function FileChip({
   const range = folder ? null : normalizeLineRange(line, endLine)
   const lineLabel = formatLineRange(range)
   const target = formatFileTarget(path, range)
+  const markdown = !folder && isMarkdownPath(path)
   const wslDistro = useLocalWslDistroForPath(projectPath)
   const { localFile } = fileLinkActions({ projectPath, hostFile, web: isWeb, wslDistro })
   const handleMenuOpenChange = (next: boolean) => {
@@ -165,7 +172,7 @@ function FileChip({
           data-icon-gap-start={!page ? iconGapStart : undefined}
           data-icon-gap-end={!page ? iconGapEnd : undefined}
           title={hoverOpen || menuOpen ? undefined : target}
-          aria-label={t('link.open', { target })}
+          aria-label={t(markdown ? 'link.preview' : 'link.open', { target })}
           onClick={handleClick}
         />
       }
@@ -210,6 +217,12 @@ function FileChip({
       </FileHoverPreview>
       <ContextMenuContent className="min-w-56">
         {page && onOpen && <PageItems page={page} onOpen={onOpen} />}
+        {markdown && onOpen && (
+          <ContextMenuItem onClick={onOpen}>
+            <HugeiconsIcon icon={SidebarRightIcon} strokeWidth={1.9} aria-hidden />
+            {t('preview.inSidePanel')}
+          </ContextMenuItem>
+        )}
         {localFile && (
           <>
             {!folder && (
@@ -330,6 +343,7 @@ export function FileLink({
   }
   const openOptions = {
     preview: true,
+    preferReader: true,
     ...folderOptions,
     ...(file.granted && { granted: true }),
   }
@@ -405,6 +419,7 @@ export function AgentFileLink({
           : () =>
               openFile(file.projectPath, file.path, file.line, {
                 preview: true,
+                preferReader: true,
                 agent: { sessionId: file.sessionId, agentId: file.agentId },
               })
       }
@@ -424,9 +439,8 @@ export function AgentFileLink({
 }
 
 /**
- * A file or folder outside the session's folders. It has no preview and never opens: a click, with
- * or without a modifier, selects it in the file manager, or copies its path when it is on another
- * computer.
+ * Outside the session's folders a link locates the file or copies its remote path. For a local
+ * Markdown file the reader can also ask the user to approve a single read of the full path.
  */
 export function OutsideFileLink({
   file,
@@ -436,6 +450,14 @@ export function OutsideFileLink({
 }: { file: OutsideFile; label?: ReactNode } & IconGapProps) {
   const { t } = useTranslation('files')
   const { path, folder, remote } = file
+  const sessionId = useContext(ReplyContext)
+  const projectPath = useContext(ProjectPathContext)
+  const panel = useSessionSidePanel(sessionId)
+  const sideChat = useSideChat()
+  const preview =
+    !remote && !folder && isMarkdownPath(path) && sessionId && panel && projectPath && !sideChat
+      ? () => openMarkdownPreview(panel, sessionId, { projectPath, path, line: file.line })
+      : null
   const range = normalizeLineRange(file.line, file.endLine)
   const lineLabel = formatLineRange(range)
   const showIn = t('preview.showIn', { name: fileManagerName() })
@@ -453,8 +475,12 @@ export function OutsideFileLink({
             data-icon-gap-start={iconGapStart}
             data-icon-gap-end={iconGapEnd}
             title={`${formatFileTarget(path, range)}\n${t('link.outside')}`}
-            aria-label={`${remote ? t('tree.copyPath') : showIn}: ${path} (${t('link.outside')})`}
-            onClick={remote ? copy : locate}
+            aria-label={`${preview ? t('preview.inSidePanel') : remote ? t('tree.copyPath') : showIn}: ${path} (${t('link.outside')})`}
+            onClick={(event) => {
+              if (preview && !isMod(event)) preview()
+              else if (remote) copy()
+              else locate()
+            }}
           />
         }
       >
@@ -475,6 +501,12 @@ export function OutsideFileLink({
       <ContextMenuContent className="min-w-56">
         <ContextMenuGroup>
           <ContextMenuLabel>{t('link.outside')}</ContextMenuLabel>
+          {preview && (
+            <ContextMenuItem onClick={preview}>
+              <HugeiconsIcon icon={SidebarRightIcon} strokeWidth={1.9} aria-hidden />
+              {t('preview.inSidePanel')}
+            </ContextMenuItem>
+          )}
           {!remote && (
             <ContextMenuItem onClick={locate}>
               <HugeiconsIcon icon={FolderOpenIcon} strokeWidth={1.9} aria-hidden />

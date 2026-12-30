@@ -63,6 +63,7 @@ import {
   pinUnsavedPreviewTab,
   resolvePanelProject,
 } from './file-panels'
+import { filePosition, type MarkdownPosition } from './file-position'
 import { followFileReviewMoves, pruneRemovedFileReviews } from './file-reviews'
 import { useGitStore } from './git'
 import { hostPlatformById, useHostPlatformsStore } from './host-platforms'
@@ -142,7 +143,7 @@ export interface FileClipboard {
   cut: boolean
 }
 
-export interface OpenFile {
+export interface OpenFile extends MarkdownPosition {
   /** Tab key / path relative to the project, encoded `root\0path` for another workspace root, or absolute for an agent file. */
   path: string
   /** Workspace root folder when the file lives in an added folder different from the panel's `projectPath`. */
@@ -232,8 +233,6 @@ interface FilesStore {
   byProject: Record<string, ProjectFiles>
   /** By project, the files its sessions' file tabs show, with what was read of each. */
   open: Record<string, OpenFile[]>
-  /** Markdown files show their source instead of the rendered preview, for every file. */
-  markdownSource: boolean
   /** SVG files show their source instead of the picture, for every file. */
   svgSource: boolean
   /** The tab that asks first because it has unsaved edits. */
@@ -265,7 +264,6 @@ const HIDE_IGNORED_KEY = 'files-hide-ignored'
 export const useFilesStore = create<FilesStore>()(() => ({
   byProject: {},
   open: {},
-  markdownSource: false,
   svgSource: false,
   pending: null,
   pendingQueue: [],
@@ -1402,7 +1400,7 @@ function release(
   tab: DocTab,
   options: { allowDirty?: boolean } = {},
 ): void {
-  if (tab.kind === 'artifact' || tab.kind === 'plugin') return
+  if (tab.kind !== 'file' && tab.kind !== 'diff') return
   if (heldElsewhere(projectPath, docKey(tab), panel)) {
     if (tab.kind === 'file' && hasUnsavedEdits(findFile(projectPath, tab.id))) {
       pinFileAcrossPanels(projectPath, tab.id)
@@ -1615,6 +1613,7 @@ export function openFile(
   line: number | null = null,
   options: OpenDocOptions & {
     agent?: OpenFile['agent']
+    preferReader?: boolean
     root?: string
     granted?: boolean
     sessionId?: string
@@ -1639,6 +1638,7 @@ export function openFile(
   if (!panel) return
   notePanel(panel, projectPath)
   const { agent, sessionId, preview, fromPanel } = options
+  const position = filePosition(resolvedPath, line, options.preferReader === true)
   const id = resolved ? resolved.tabId : path
   // A file with unsaved edits (including disk conflicts) is pinned in every panel that opens it.
   const effectivePreview = preview === true && !hasUnsavedEdits(findFile(projectPath, id))
@@ -1662,8 +1662,8 @@ export function openFile(
   if (replaced) release(panel, projectPath, replaced)
   if (findFile(projectPath, id)) {
     update(projectPath, id, (file) => ({
-      line,
-      jump: line === null ? file.jump : file.jump + 1,
+      ...position,
+      jump: position.line === null ? file.jump : file.jump + 1,
       ...(externalRoot && !file.root && { root: externalRoot, relativePath: resolvedPath }),
       ...(sessionId && { sessionId }),
     }))
@@ -1671,7 +1671,8 @@ export function openFile(
     setFiles(projectPath, [
       ...filesOf(projectPath),
       {
-        ...fresh(id, line, null),
+        ...fresh(id, position.line, null),
+        ...position,
         ...(externalRoot && { root: externalRoot, relativePath: resolvedPath }),
         ...(sessionId && { sessionId }),
         ...(agent && { agent }),
@@ -2192,10 +2193,13 @@ export function setDirty(projectPath: string, path: string, dirty: boolean): voi
   if (dirty) pinFileAcrossPanels(projectPath, path)
 }
 
-/** Shows a Markdown file rendered instead of its source, from the top. */
-export function showMarkdownRendered(projectPath: string, path: string): void {
-  useFilesStore.setState({ markdownSource: false })
-  update(projectPath, path, { line: null })
+/** A Markdown view choice belongs to the open document, just like its source position. */
+export function showMarkdownSource(
+  projectPath: string,
+  path: string,
+  markdownSource: boolean,
+): void {
+  update(projectPath, path, { markdownSource, line: null, markdownAnchor: null })
 }
 
 /** A media URL without its token: the file's name and the time it was granted at. */

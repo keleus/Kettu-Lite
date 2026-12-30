@@ -84,6 +84,11 @@
     "conflicted": "Conflicted"
   },
   "preview": {
+    "markdown": "Markdown preview",
+    "inSidePanel": "Preview in side panel",
+    "copyMarkdown": "Copy Markdown",
+    "outsideTitle": "This document is outside the project",
+    "readOnce": "Preview once (read-only)",
     "view": "Show the file as",
     "preview": "Preview",
     "edit": "Edit",
@@ -197,6 +202,7 @@
     }
   },
   "link": {
+    "preview": "Preview {{target}} in side panel",
     "open": "Open {{target}}",
     "outside": "Outside the project"
   },

@@ -1,5 +1,11 @@
 import { memo, useRef, useState } from 'react'
-import { ArrowTurnDownIcon, Copy01Icon, Tick02Icon, Undo03Icon } from '@hugeicons/core-free-icons'
+import {
+  ArrowTurnDownIcon,
+  Copy01Icon,
+  SidebarRightIcon,
+  Tick02Icon,
+  Undo03Icon,
+} from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -15,14 +21,17 @@ import { copyOrTell } from '@renderer/lib/clipboard'
 import { errorMessage } from '@renderer/lib/host'
 import { cn } from '@renderer/lib/utils'
 import { Glyph } from '@renderer/features/shell/glyph'
+import { useSessionSidePanel } from '@renderer/features/shell/session-side-panel'
 import { MessageSlot } from '@renderer/features/slots/message-slot'
 import { bringBack } from '@renderer/features/side-window/side-actions'
 import { useSideChat } from '@renderer/features/side-window/side-context'
 import { BringBack, HeldBack } from '@renderer/features/side-window/side-thread'
 import { useThemeComponent } from '@renderer/features/theme-components/hooks'
 import { agentsOn, useAgentsStore } from '@renderer/stores/agents'
+import { openMarkdownPreview } from '@renderer/stores/markdown-preview'
 import { hostOfSession } from '@renderer/stores/sessions'
 import { useThreadsStore } from '@renderer/stores/threads'
+import { replyDocument } from '../markdown/code-meta'
 import { useReplyHover } from '../reply-hover'
 import { lastUserEntryId } from '../turn-phase'
 import { useEntry, useEntryAnimation } from '../use-thread'
@@ -214,7 +223,7 @@ export const ReplyFooter = memo(
     endId: string | null
     latest: boolean
   }) {
-    const { t } = useTranslation('session')
+    const { t } = useTranslation(['session', 'files'])
     const themed = useThemeComponent('thread.footer')
     const lastId = agentIds.at(-1)!
     const end = useEntry(sessionId, endId ?? '', 'turn_end')
@@ -259,7 +268,7 @@ export const ReplyFooter = memo(
     const [error, setError] = useState<string | null>(null)
     const hovered = useReplyHover((s) => s.key === replyKey)
     const labels = useCopyLabels(t('replyFooter.copyReply'))
-    // Joined when copied, not on every change of the thread.
+    // Join only on demand, keeping streaming updates cheap.
     const replyText = () => {
       const byId = useThreadsStore.getState().replicas[sessionId]?.state?.byId
       return agentIds
@@ -284,6 +293,20 @@ export const ReplyFooter = memo(
       }
     }
     const inSide = useSideChat() !== null
+    const panel = useSessionSidePanel(sessionId)
+    const previewLabel = t('files:preview.inSidePanel')
+    const previewActions =
+      panel && !inSide && agentIds.length > 0
+        ? [
+            {
+              key: 'preview',
+              label: previewLabel,
+              tip: previewLabel,
+              icon: <Glyph icon={SidebarRightIcon} />,
+              onClick: () => openMarkdownPreview(panel, sessionId, replyDocument(replyText())),
+            },
+          ]
+        : []
     const showFork = forkAt !== null && session?.origin === 'user' && !inSide
     const blocked = session?.blocked ?? false
     const forkLabel = forking
@@ -362,6 +385,7 @@ export const ReplyFooter = memo(
               label={t('replyFooter.label')}
               labels={labels}
               copyIcon={COPY_ICON}
+              leadingActions={previewActions}
               extraActions={
                 showFork
                   ? [
@@ -425,6 +449,7 @@ export const ReplyFooter = memo(
               <MessageActions
                 quiet={false}
                 actions={[]}
+                leadingActions={previewActions}
                 label={t('replyFooter.label')}
                 slot={slot}
               />

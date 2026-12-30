@@ -731,7 +731,7 @@ export function useAgentFileRef(text: string | null): AgentFileRef | null {
   return ref && { ...ref, projectPath, sessionId, agentId }
 }
 
-/** An existing file or folder outside the session's folders: it can be located, never opened. */
+/** Existence alone allows locating a path outside the session's folders, never reading it. */
 export interface OutsideFile {
   /** Absolute on the session's host, as that host writes it. */
   path: string

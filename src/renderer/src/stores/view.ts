@@ -49,6 +49,7 @@ import {
   type ActivityViewId,
 } from '@shared/sidebar-activity-layout'
 import type { LastViewedSessionTarget } from '@shared/sidebar-activity-signals'
+import type { MarkdownTab } from './markdown-preview'
 import {
   hasActiveSidebarViewOptions,
   readActiveSessionsFirst,
@@ -361,22 +362,21 @@ export type SidePane =
   | 'artifacts'
   | 'file'
   | 'diff'
+  | 'markdown'
   | 'artifact'
   | 'plugin'
   | 'board'
   | 'swarm'
 
-/**
- * The kinds opened from a list, each a tab of its own: files, their changes, artifacts and the
- * panes of plugins.
- */
-export type DocKind = 'file' | 'diff' | 'artifact' | 'plugin'
+/** Documents that open in individual tabs, including transient Markdown previews. */
+export type DocKind = 'file' | 'diff' | 'markdown' | 'artifact' | 'plugin'
 
 /** The kinds a session has one tab of. */
 export type SingleTab = Exclude<SidePane, 'terminal' | 'browser' | 'devices' | 'surfaces' | DocKind>
 
-/** What a file, diff or artifact tab shows; `id` tells it from the others of its kind. */
+/** What a document tab shows. Its id tells it from the others of its kind. */
 export type DocTarget =
+  | MarkdownTab
   | {
       kind: 'file'
       /** The file's path: relative to the project, encoded `root\0path` for another root, or absolute in the session agent's folder. */
@@ -424,7 +424,7 @@ export type DocTarget =
 /** A tab of those kinds; the preview tab is the one the next single click replaces. */
 export type DocTab = DocTarget & { preview: boolean }
 
-const DOC_KINDS: readonly SidePane[] = ['file', 'diff', 'artifact', 'plugin']
+const DOC_KINDS: readonly SidePane[] = ['file', 'diff', 'markdown', 'artifact', 'plugin']
 
 export function isDocKind(pane: SidePane | null | undefined): pane is DocKind {
   return !!pane && DOC_KINDS.includes(pane)
@@ -935,7 +935,7 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     pane === 'file' ? 'files' : (pane as string) === 'gitGraph' ? 'git' : pane
   // A Bot's work and memory moved from side panel tabs to the Bot page's own panel.
   const retired = (pane: string) =>
-    RETIRED_PANES.has(pane) || /^(browser|artifacts?)(:|$)/.test(pane)
+    RETIRED_PANES.has(pane) || /^(browser|artifacts?|markdown)(:|$)/.test(pane)
   for (const [panel, order] of Object.entries(sideOrder)) {
     if (order.some(retired)) {
       const kept = order.filter((key) => !retired(key))
@@ -1040,7 +1040,7 @@ function savedStrings(value: unknown): Record<string, string> {
 function validDocTab(value: unknown): value is DocTab {
   if (typeof value !== 'object' || value === null) return false
   const tab = value as DocTab
-  if (!isDocKind(tab.kind) || typeof tab.id !== 'string') return false
+  if (!isDocKind(tab.kind) || tab.kind === 'markdown' || typeof tab.id !== 'string') return false
   const optionalText = (text: unknown) => text == null || typeof text === 'string'
   if (tab.kind === 'file') {
     return (
@@ -1180,6 +1180,26 @@ function serializePersistedView(state: ViewStore): string {
   const kept = new Set(panelOrder)
   const ofKept = <T>(panels: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(panels).filter(([panel]) => kept.has(panel)))
+  // Snapshots, outside paths and their temporary tab keys stay in this window only.
+  const sideDocs = ofKept(state.sideDocs)
+  const sideDoc = ofKept(state.sideDoc)
+  const sidePanes = ofKept(state.sidePane)
+  const sideLast = ofKept(state.sideLast)
+  const sideOrder = ofKept(state.sideOrder)
+  for (const panel of panelOrder) {
+    const tabs = sideDocs[panel]
+    if (tabs?.some((tab) => tab.kind === 'markdown')) {
+      const keptTabs = tabs.filter((tab) => tab.kind !== 'markdown')
+      if (keptTabs.length) sideDocs[panel] = keptTabs
+      else delete sideDocs[panel]
+    }
+    if (sideDoc[panel]?.startsWith('markdown:')) delete sideDoc[panel]
+    if (sidePanes[panel] === 'markdown') delete sidePanes[panel]
+    if (sideLast[panel] === 'markdown') delete sideLast[panel]
+    if (sideOrder[panel]?.some((key) => key.startsWith('markdown:'))) {
+      sideOrder[panel] = sideOrder[panel].filter((key) => !key.startsWith('markdown:'))
+    }
+  }
   const persisted: Persisted = {
     projectPath: state.projectPath,
     lastSessionId: state.main.kind === 'session' ? state.main.sessionId : null,
@@ -1206,12 +1226,12 @@ function serializePersistedView(state: ViewStore): string {
     expandedParents: remembered(state.expandedParents),
     familyFinishedExpanded: remembered(state.familyFinishedExpanded),
     showFinishedSubagents: state.showFinishedSubagents,
-    sidePanes: ofKept(state.sidePane),
-    sideLast: ofKept(state.sideLast),
+    sidePanes,
+    sideLast,
     sideTabs: ofKept(state.sideTabs),
-    sideOrder: ofKept(state.sideOrder),
-    sideDocs: ofKept(state.sideDocs),
-    sideDoc: ofKept(state.sideDoc),
+    sideOrder,
+    sideDocs,
+    sideDoc,
     sideFile: ofKept(state.sideFile),
     panelOrder,
     terminalPlacement: state.terminalPlacement,
@@ -4341,12 +4361,7 @@ export function openDoc(
       return { ...shown, sideDocs: withDocs(s.sideDocs, panel, kept) }
     }
     const added: DocTab = { ...target, preview }
-    const at = preview
-      ? docs.findIndex(
-          (tab) =>
-            (target.kind === 'file' ? tab.kind === 'file' : tab.kind !== 'file') && tab.preview,
-        )
-      : -1
+    const at = preview ? docs.findIndex((tab) => tab.kind === target.kind && tab.preview) : -1
     if (at >= 0) {
       replaced = docs[at]!
       const from = docKey(replaced)

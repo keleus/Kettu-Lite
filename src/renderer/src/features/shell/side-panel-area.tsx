@@ -99,6 +99,7 @@ const TerminalPanel = lazyPart(() =>
   })),
 )
 const FilesPanel = lazyPart(() => import('@renderer/features/files/files-panel'))
+const MarkdownPane = lazyPart(() => import('@renderer/features/files/markdown-pane'))
 const DocPane = lazyPart(() => import('@renderer/features/files/doc-pane'))
 const PreviewFloatingChat = lazyPart(() =>
   import('@renderer/features/files/preview-floating-chat').then((module) => ({
@@ -117,6 +118,7 @@ const SIDE_PANE_ATTR: Record<SidePane, string> = {
   terminal: 'terminal',
   files: 'files',
   file: 'files',
+  markdown: 'markdown',
   diff: 'diff',
   git: 'git',
   browser: 'browser',
@@ -917,6 +919,8 @@ export function SidePanelArea({
                           ) : (
                             <UnavailablePane kind="files" reason="noProject" />
                           )
+                        ) : held === 'markdown' ? (
+                          <MarkdownPane panel={renderPanel} projectPath={renderProjectPath} />
                         ) : held === 'diff' ? (
                           renderProjectPath ? (
                             <DocPane projectPath={renderProjectPath} panel={renderPanel} />

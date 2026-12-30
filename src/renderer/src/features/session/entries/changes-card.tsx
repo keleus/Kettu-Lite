@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { ProjectRepository } from '@shared/agent-host'
+import { isMarkdownPath } from '@shared/files'
 import { changedFileCount, type GitStatus, type RepositorySummary } from '@shared/git'
 import { planCommitActions, type CommitAction } from '@shared/git-commit'
 import {
@@ -57,6 +58,7 @@ import { LineCounts } from '@renderer/features/git/parts/counts'
 import { findBotWorkSessionForRepo } from '@renderer/features/bots/bot-open-targets'
 import { useDeletedGitPaths, useRepoChangesMap } from '@renderer/features/git/use-git-data'
 import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
+import { useSideChat } from '@renderer/features/side-window/side-context'
 import { relativePath } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath, onHost } from '@renderer/lib/host-paths'
@@ -368,6 +370,7 @@ export const ChangesCard = memo(function ChangesCard({
   const gitDeleted = useDeletedGitPaths(projectPath)
   const local = isLocalProject(projectPath)
   const previewable = useHtmlPreview(sessionId, projectPath)
+  const sideChat = useSideChat()
   const undoneFromEntries = useMemo(() => {
     const diffTools = entries.filter(
       (entry): entry is ToolEntry =>
@@ -518,13 +521,20 @@ export const ChangesCard = memo(function ChangesCard({
       gitDeleted,
     })
 
-  const page = (change: TurnChange): (() => void) | null => {
-    if (deletedOf(change)) return null
+  const page = (change: TurnChange, group: TurnChangeRepoGroup): (() => void) | null => {
+    if (deletedOf(change, group.gitRoot)) return null
+    if (isMarkdownPath(change.path)) {
+      if (!sidePanelAvailable || sideChat) return null
+      const target = resolveFileOpenTarget(change.path, projectPath, group.repoRoot)
+      return target && (() => showChangedFile(projectPath, target))
+    }
     const file = previewable ? relativeToRoot(change.path, projectPath) : null
     return file === null || !isHtmlFile(file) ? null : () => void previewHtml(sessionId, file)
   }
   // Every row keeps the room of a Preview button when one has it, so the counts stay in a column.
-  const pages = ordered.some((change) => page(change) !== null)
+  const pages = grouping.groups.some((group) =>
+    group.items.some(({ change }) => page(change, group) !== null),
+  )
 
   const cardToggleLabel = cardOpen ? t('changes.collapseCard') : t('changes.expandCard')
 
@@ -562,10 +572,7 @@ export const ChangesCard = memo(function ChangesCard({
       )
       return
     }
-    openFile(projectPath, action.path, null, {
-      preview: true,
-      ...(action.root ? { root: action.root } : {}),
-    })
+    showChangedFile(projectPath, action)
   }
 
   const runCommitAction = (action: TurnChangeCommitAction, commitAction: CommitAction): void => {
@@ -762,7 +769,7 @@ export const ChangesCard = memo(function ChangesCard({
             counting={!settled}
             open={openRows[rowKey] === true}
             onOpenChange={(nextOpen) => setRowOpen(rowKey, nextOpen)}
-            onPage={page(change)}
+            onPage={page(change, singleGroup)}
             pages={pages}
           />
         )
@@ -1011,7 +1018,7 @@ function ChangeGroupSection({
   onPrimaryAction: (action: TurnChangePrimaryAction) => void
   onCommitAction: (action: TurnChangeCommitAction, commitAction: CommitAction) => void
   deletedOf: (change: TurnChange, repoRoot: string | null) => boolean
-  page: (change: TurnChange) => (() => void) | null
+  page: (change: TurnChange, group: TurnChangeRepoGroup) => (() => void) | null
 }) {
   const { t } = useTranslation('session')
   const groupDiffs = useMemo(() => group.items.flatMap((item) => item.change.diffs), [group.items])
@@ -1130,7 +1137,7 @@ function ChangeGroupSection({
                   counting={!settled}
                   open={openRows[rowKey] === true}
                   onOpenChange={(nextOpen) => onRowOpenChange(rowKey, nextOpen)}
-                  onPage={page(item.change)}
+                  onPage={page(item.change, group)}
                   pages={pages}
                 />
               )
@@ -1154,11 +1161,15 @@ function ChangeGroupSection({
   )
 }
 
-/**
- * A changed file; a left click unfolds its diffs under it and a right click offers file actions
- * (open in Files, open in an external editor, reveal in the file manager, and copy path). An HTML
- * file's page has a Preview at its end, whose room the other rows keep while `pages`.
- */
+function showChangedFile(projectPath: string, target: TurnChangeOpenFileAction): void {
+  openFile(projectPath, target.path, null, {
+    preview: true,
+    preferReader: true,
+    ...(target.root && { root: target.root }),
+  })
+}
+
+/** Clicking a row unfolds its diffs. Markdown and HTML files also have a separate Preview button. */
 function ChangeRow({
   sessionId,
   change,
@@ -1219,6 +1230,7 @@ function ChangeRow({
     () => (deleted ? null : resolveFileOpenTarget(change.path, panelProjectPath, groupRoot)),
     [deleted, change.path, panelProjectPath, groupRoot],
   )
+  const markdown = isMarkdownPath(change.path)
   const trigger = (
     <CollapsibleTrigger
       className={cn('ks-file focus-ring', counting && !pages && 'invisible')}
@@ -1244,16 +1256,16 @@ function ChangeRow({
         <button
           type="button"
           className="ks-page-btn focus-ring"
-          title={t('files:htmlPreview.inDefault')}
+          title={t(markdown ? 'files:preview.inSidePanel' : 'files:htmlPreview.inDefault')}
           onClick={onPage}
         >
-          <Icon icon={BrowserIcon} size={13} />
-          {t('files:htmlPreview.preview')}
+          <Icon icon={markdown ? Book02Icon : BrowserIcon} size={13} />
+          {t('files:preview.preview')}
         </button>
       ) : (
         <span aria-hidden className="ks-page-btn invisible">
           <Icon icon={BrowserIcon} size={13} />
-          {t('files:htmlPreview.preview')}
+          {t('files:preview.preview')}
         </span>
       )}
     </div>
@@ -1314,14 +1326,7 @@ function ChangeRowMenu({
   return (
     <ContextMenuContent className="min-w-56">
       {fileOpenTarget !== null && (
-        <ContextMenuItem
-          onClick={() =>
-            openFile(panelProjectPath, fileOpenTarget.path, null, {
-              preview: true,
-              ...(fileOpenTarget.root ? { root: fileOpenTarget.root } : {}),
-            })
-          }
-        >
+        <ContextMenuItem onClick={() => showChangedFile(panelProjectPath, fileOpenTarget)}>
           <MenuGlyph icon={File01Icon} />
           {t('session:changes.openInFiles')}
         </ContextMenuItem>
