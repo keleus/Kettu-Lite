@@ -2809,7 +2809,7 @@ export function toggleSessionStatusFilter(filter: SidebarStatusFilter): void {
 
 /** Clears all active sidebar status filters. */
 export function clearSessionStatusFilters(): void {
-  useViewStore.setState({ sessionStatusFilters: [], activeProjectsOnly: false })
+  useViewStore.setState({ sessionStatusFilters: [] })
   flushPersistedView()
 }
 

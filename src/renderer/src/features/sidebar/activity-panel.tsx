@@ -120,7 +120,7 @@ import {
 import { moveHost, moveRowFocus, toggleGroup, useHasNoProjectRow } from './sidebar-group-actions'
 import { useShownRows } from './shown-rows'
 import { StatusGroupEditor } from './status-group-editor'
-import { FilterChip, SidebarFilterBar } from './sidebar-view-controls'
+import { FilterChip, ShowAllProjectsWhenEmpty, SidebarFilterBar } from './sidebar-view-controls'
 import { ProjectsHeadingMenuItems, ProjectsHeadingTools } from './projects-heading'
 import { SortableList } from './sortable-list'
 import { useSidebarStatusMatches } from './use-sidebar-status-matches'
@@ -1113,6 +1113,7 @@ export function ActivityPanel() {
                             onCreateGroup={createGroup}
                           />
                         ))}
+                        <ShowAllProjectsWhenEmpty />
                       </SortableList>
                     </div>
                   ) : (

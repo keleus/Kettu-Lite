@@ -229,7 +229,7 @@ import { useGroupHead, useShownRows } from './shown-rows'
 import { setSidebarTabStopKey, tabStopKey } from './tab-stop-store'
 import { useOpenProject } from './use-open-project'
 import { StatusGroupEditor } from './status-group-editor'
-import { FilterChip, SidebarFilterBar } from './sidebar-view-controls'
+import { FilterChip, ShowAllProjectsWhenEmpty, SidebarFilterBar } from './sidebar-view-controls'
 import {
   HeadingViewMenuItems,
   ProjectsHeadingMenuItems,
@@ -610,6 +610,7 @@ export function SidebarList() {
                   onCreateGroup={createGroup}
                 />
               ))}
+              <ShowAllProjectsWhenEmpty />
             </SortableList>
           </HostHover>
         ) : (

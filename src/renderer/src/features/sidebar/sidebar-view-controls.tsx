@@ -1,15 +1,15 @@
 import { Cancel01Icon, FilterIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { formatSidebarFilterBarText } from '@shared/sidebar-view'
+import { Button } from '@renderer/components/ui/button'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { cn } from '@renderer/lib/utils'
 import { clearSessionStatusFilters, useViewStore } from '@renderer/stores/view'
 
 function useSidebarFilterText() {
-  const activeOnly = useViewStore((s) => s.activeProjectsOnly)
   const { t } = useTranslation('sidebar')
   const sessionStatusFilters = useViewStore((s) => s.sessionStatusFilters)
-  const summary = formatSidebarFilterBarText(sessionStatusFilters, {
+  return formatSidebarFilterBarText(sessionStatusFilters, {
     names: {
       running: t('view.filters.running'),
       waiting: t('view.filters.waiting'),
@@ -18,9 +18,6 @@ function useSidebarFilterText() {
     separator: t('view.filterSeparator'),
     format: (joined) => joined,
   })
-  return [activeOnly && t('view.activeProjects'), summary]
-    .filter(Boolean)
-    .join(t('view.filterSeparator'))
 }
 
 export function SidebarFilterBar({ className }: { className?: string }) {
@@ -42,7 +39,24 @@ export function SidebarFilterBar({ className }: { className?: string }) {
   )
 }
 
-/** While Show only is on, a faint chip after the heading's count names the filter, × clears it. */
+/** An empty host list has no heading menu left to turn off the project filter. */
+export function ShowAllProjectsWhenEmpty() {
+  const { t } = useTranslation('sidebar')
+  const activeOnly = useViewStore((s) => s.activeProjectsOnly && !s.sessionStatusFilters.length)
+  if (!activeOnly) return null
+  return (
+    <Button
+      variant="quiet"
+      size="xs"
+      className="hidden self-start only:inline-flex"
+      onClick={() => useViewStore.setState({ activeProjectsOnly: false })}
+    >
+      {t('view.showAllProjects')}
+    </Button>
+  )
+}
+
+/** The chip after the heading count lists and clears session status filters. */
 export function FilterChip() {
   const { t } = useTranslation('sidebar')
   const text = useSidebarFilterText()

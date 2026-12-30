@@ -930,7 +930,7 @@
       "other": "其他"
     },
     "activeProjectsOnly": "仅显示近 7 天活跃的项目",
-    "activeProjects": "活跃项目",
+    "showAllProjects": "显示全部项目",
     "hours_other": "{{count}} 小时前",
     "states": {
       "waiting": "等你处理",

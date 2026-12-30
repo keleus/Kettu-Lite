@@ -1041,7 +1041,7 @@
       "other": "Other"
     },
     "activeProjectsOnly": "Only projects active in the last 7 days",
-    "activeProjects": "Active projects",
+    "showAllProjects": "Show all projects",
     "hours_other": "{{count}} hours ago",
     "hours_one": "{{count}} hour ago",
     "states": {
