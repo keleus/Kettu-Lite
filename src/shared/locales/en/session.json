@@ -1037,6 +1037,7 @@
     "fileAccessAllowed": "Allowed reading {{label}}, continue the task"
   },
   "sessionReport": {
+    "mergeReview": "Merge review assigned to the agent",
     "agent": "The session",
     "finished": "{{agent}} finished",
     "stopped": "{{agent}} was stopped",

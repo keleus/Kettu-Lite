@@ -149,6 +149,7 @@ import {
   approvalMinutesLeft,
   botDeliveryOutcome,
   deliveryBaseName,
+  deliveryReviewLabel,
   botErrorOneLine,
   botLastLikeRun,
   botNotDoneCategory,
@@ -1691,6 +1692,7 @@ function deliveryLeadDesc(
   t: T,
 ): string | null {
   if (outcome) {
+    if (request.delivery?.reviewBy) return deliveryReviewLabel(request.delivery, t)
     if (outcome.kind === 'merged') {
       return outcome.pr
         ? t('delivery.outcome.prMerged', { number: outcome.pr })
@@ -2352,21 +2354,23 @@ function deliverySteps(delivery: BotDelivery, project: string, t: T): TimelineSt
                 ? 'run'
                 : 'todo',
     title: t('tasks.steps.deliver'),
-    detail: discarded
-      ? t('delivery.outcome.discarded')
-      : passed
-        ? t('delivery.handledInChat')
-        : delivery.choice === 'merge'
-          ? t('delivery.merge', { base: deliveryBaseName(delivery.base ?? '') })
-          : delivery.choice === 'push_pr'
-            ? t('delivery.pushPr')
-            : delivery.rule !== null
-              ? delivery.rule
-              : pr !== null
-                ? t('delivery.outcome.prOpen', { number: pr })
-                : steps.length > 0
-                  ? t('delivery.steps.push')
-                  : t('delivery.noRule', { project }),
+    detail:
+      deliveryReviewLabel(delivery, t) ??
+      (discarded
+        ? t('delivery.outcome.discarded')
+        : passed
+          ? t('delivery.handledInChat')
+          : delivery.choice === 'merge'
+            ? t('delivery.merge', { base: deliveryBaseName(delivery.base ?? '') })
+            : delivery.choice === 'push_pr'
+              ? t('delivery.pushPr')
+              : delivery.rule !== null
+                ? delivery.rule
+                : pr !== null
+                  ? t('delivery.outcome.prOpen', { number: pr })
+                  : steps.length > 0
+                    ? t('delivery.steps.push')
+                    : t('delivery.noRule', { project })),
   })
   const cleanup = delivery.steps.some((step) => step.kind === 'cleanup')
   if (cleanup || discarded || delivery.cleanedAt !== undefined) {

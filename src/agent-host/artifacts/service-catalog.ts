@@ -3,6 +3,7 @@
 
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { McpToolGroup } from '@shared/agent-host'
+import { REPORT_DELIVERY } from '../bots/delivery'
 import { ATTACH_REPLY_FILES } from '../bots/reply-file-tools'
 import {
   BOT_ASKING_TOOLS,
@@ -95,7 +96,7 @@ export const TIERED_TOOLS: ReadonlySet<string> = new Set([
   ...ROUTINE_TOOL_NAMES,
   ...MCP_TOOL_NAMES,
   // Attaching files is part of a reply to a channel, not something the user asks for by name.
-  ...BOT_AUTO_ALLOW_TOOLS.filter((name) => name !== ATTACH_REPLY_FILES),
+  ...BOT_AUTO_ALLOW_TOOLS.filter((name) => name !== ATTACH_REPLY_FILES && name !== REPORT_DELIVERY),
 ])
 
 /** The group of tools each guide topic is about, for the tools it lists to call by the gateway. */
@@ -158,7 +159,7 @@ export const EXTERNAL_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   ...STEP_TOOL_NAMES,
   'answer_work_request',
   'escalate_work_request',
-  'report_delivery',
+  REPORT_DELIVERY,
   'handoff_to_bot',
   OPEN_BOT_CHAT,
   LIST_BOT_CHANNEL_TARGETS,

@@ -3,6 +3,7 @@
 
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { McpToolGroup } from '@shared/agent-host'
+import { REPORT_DELIVERY } from '../bots/delivery'
 import { BOT_TOOLS } from '../bots/tools'
 import { COMPUTER_TOOLS } from '../computer/tools'
 import { DECISION_TOOLS } from '../decision/tools'
@@ -67,7 +68,8 @@ const GROUPS: readonly (readonly [readonly Pick<Tool, 'name'>[], McpToolGroup])[
   [SETTINGS_TOOLS, 'settings'],
   [ROUTINE_TOOLS, 'routines'],
   [MCP_TOOLS, 'mcp'],
-  [BOT_TOOLS, 'bots'],
+  [BOT_TOOLS.filter((tool) => tool.name !== REPORT_DELIVERY), 'bots'],
+  [[{ name: REPORT_DELIVERY }], 'delegation'],
   [SSH_TOOLS, 'ssh'],
   [SKILL_TOOLS, 'sessions'],
   [[{ name: GUIDE_TOOL }], 'sessions'],

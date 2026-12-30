@@ -992,6 +992,7 @@
     "fileAccessAllowed": "已允许读取 {{label}}，接着刚才的任务"
   },
   "sessionReport": {
+    "mergeReview": "已交给智能体评审合并请求",
     "agent": "该会话",
     "finished": "{{agent}} 做完了",
     "stopped": "{{agent}} 被停止了",

@@ -187,6 +187,9 @@ export interface Turn {
    * entries before a waiting-background reset) whose senders asked for a turn-end report.
    */
   reportEntryIds?: string[]
+  /** One review per parent completion report. Follow-up calls replace its details. */
+  parentReview?: { sessionId: string; review: NonNullable<FromSession['mergeReview']> }
+  reviewEntries?: Set<string>
   /** Set when `stop_session` cancels this turn so no redundant stop report wakes the caller. */
   suppressReport?: boolean
   /** Set when Kettu ends a turn that had finished its reply and only waited on background work. */

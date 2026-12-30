@@ -102,6 +102,7 @@ import {
   BOT_CHANNEL_SEND_MAX_TITLE_CHARS,
 } from './channels/manager'
 import type { ChannelPairedTarget, ChannelSendResult } from './channels/types'
+import { botDeliveryTool, sessionReviewTool } from './delivery-tool'
 import { parseDeliveryReport, REPORT_DELIVERY, type BotDeliveryReport } from './delivery'
 import type { BotTargetAccessCardDraft } from './manager-deps'
 import {
@@ -257,9 +258,12 @@ export function botToolsForRole(params: {
   const { origin, isDerived, isSubsession, hasWorktree, answersChannel, routineOwnerTurn } = params
   if (origin === null) {
     // Without a session, as on the Marketplace's tool list: the public tools.
-    return BOT_TOOLS.filter(
-      (tool) => USER_SESSION_BOT_TOOLS.has(tool.name) || tool.name === READ_BOT_WORK,
-    )
+    return [
+      ...BOT_TOOLS.filter(
+        (tool) => USER_SESSION_BOT_TOOLS.has(tool.name) || tool.name === READ_BOT_WORK,
+      ),
+      sessionReviewTool(null),
+    ]
   }
   if (origin === 'bot_main') {
     return BOT_TOOLS.filter(
@@ -282,10 +286,9 @@ export function botToolsForRole(params: {
   if (origin === 'subagent' || origin === 'routine' || origin === 'task') {
     return []
   }
-  if (isDerived || isSubsession) {
-    return BOT_TOOLS.filter((tool) => DERIVED_USER_BOT_TOOLS.has(tool.name))
-  }
-  return BOT_TOOLS.filter((tool) => USER_SESSION_BOT_TOOLS.has(tool.name))
+  const child = isDerived || isSubsession === true
+  const allowed = child ? DERIVED_USER_BOT_TOOLS : USER_SESSION_BOT_TOOLS
+  return [...BOT_TOOLS.filter((tool) => allowed.has(tool.name)), sessionReviewTool(child)]
 }
 
 /** Whether a session may call a Bot tool, checked again at tools/call. */
@@ -952,70 +955,7 @@ export const BOT_TOOLS: Tool[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   },
-  {
-    name: REPORT_DELIVERY,
-    title: 'Report a change ready to deliver',
-    description:
-      "For a Bot's work session that changed code in its own worktree. Call it once the checks " +
-      'pass, and again each time a delivery step moves. Kettu shows the delivery card in the chat ' +
-      'that handed the work out; its answer says what to do next, such as leaving the change in ' +
-      'the worktree when the role file says nothing about delivering this project.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        summary: { type: 'string', description: 'What was done, in one line.' },
-        checks: {
-          type: 'array',
-          description: 'The checks run before delivering, such as the type check, tests and build.',
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string', description: 'Short name, such as "Type check".' },
-              ok: { type: 'boolean' },
-              count: {
-                type: 'integer',
-                minimum: 1,
-                description: 'How many it ran, such as tests.',
-              },
-            },
-            required: ['name', 'ok'],
-            additionalProperties: false,
-          },
-        },
-        checks_seconds: { type: 'number', minimum: 0, description: 'How long the checks took.' },
-        rule: {
-          type: ['string', 'null'],
-          description:
-            'ONLY for git delivery workflow instructions in ROLE.md (such as auto-push, opening ' +
-            'a PR, or specific merge commands, paired with matching steps). MUST be null if ' +
-            'ROLE.md only describes tests, builds, lint, or reviews, asks to wait for manual ' +
-            'user merge, or if the task prompt says not to push or merge.',
-        },
-        steps: {
-          type: 'array',
-          description:
-            'The automated git delivery steps (push, pr, ci, merge) the rule asks for, in order, ' +
-            'each with its state now. Leave empty when rule is null unless reporting completed follow-up steps.',
-          items: {
-            type: 'object',
-            properties: {
-              kind: { type: 'string', enum: ['push', 'pr', 'ci', 'merge'] },
-              state: { type: 'string', enum: ['todo', 'running', 'done', 'failed'] },
-              pr: { type: 'integer', minimum: 1, description: 'The pull request number (pr).' },
-              passed: { type: 'integer', minimum: 0, description: 'Checks passed so far (ci).' },
-              total: { type: 'integer', minimum: 1, description: 'All checks (ci).' },
-              into: { type: 'string', description: 'The branch merged into (merge).' },
-            },
-            required: ['kind', 'state'],
-            additionalProperties: false,
-          },
-        },
-      },
-      required: ['summary'],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  },
+  botDeliveryTool,
 ]
 
 export type BotAsk = Pick<
@@ -1424,7 +1364,12 @@ function toCardFields(view: BotView): BotCardFields {
 const TOOL_ALLOWED_KEYS: ReadonlyMap<string, readonly string[]> = new Map(
   BOT_TOOLS.map((tool) => {
     const props = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}
-    return [tool.name, Object.keys(props)]
+    return [
+      tool.name,
+      tool.name === REPORT_DELIVERY
+        ? [...Object.keys(props), 'reviewer_session_id']
+        : Object.keys(props),
+    ]
   }),
 )
 

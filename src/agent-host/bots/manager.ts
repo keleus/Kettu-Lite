@@ -281,6 +281,7 @@ import {
   CHECKS_FAILED_TEXT,
   deliveryAfterAction,
   deliveryContext,
+  deliveryEndTriage,
   deliveryFromReport,
   deliveryNextText,
   deliveryPassed,
@@ -17415,9 +17416,12 @@ export class BotManager {
         request.status === 'delivered' && botDeliveryStuck(request.delivery) !== null
       const willScheduleReport =
         !request.parentRequestId && this.canScheduleMainReport(bot, request)
-      if (stuckOnFinish && willScheduleReport && request.delivery) {
+      const needsTriage = stuckOnFinish || request.delivery?.reviewBy === 'bot'
+      if (needsTriage && willScheduleReport && request.status === 'delivered' && request.delivery) {
         request.delivery = deliveryStartTriage(request.delivery)
         this.deliveryTriage.markPending(request.id)
+      } else if (request.delivery?.reviewBy === 'bot') {
+        request.delivery = deliveryEndTriage(request.delivery)
       }
       await this.persistRequests()
       this.syncMainDispatchCard(bot, request)
@@ -17457,7 +17461,7 @@ export class BotManager {
       await this.emitBotChanged(this.bots.get(request.botId) ?? bot)
       void this.deliverExternalOutcome(bot, request)
       scheduled = request.parentRequestId ? false : this.scheduleMainReport(bot, request)
-      if (stuckOnFinish && willScheduleReport && !scheduled) {
+      if (needsTriage && willScheduleReport && !scheduled) {
         await this.deliveryTriage.escalateRequests([request.id])
       }
       await this.reconcileHandoffsForRequest(request, { allowSettle: !scheduled, finishing: true })
@@ -17735,6 +17739,9 @@ export class BotManager {
     delete reported.passedAt
     delete reported.passedInChat
     delete reported.triaging
+    if (previous?.held || previous?.choice || remote.empty || botDeliveryMerged(remote)) {
+      delete reported.reviewBy
+    }
     // A newer report starts the steps afresh; this computer marks a turn that stopped short.
     delete reported.stoppedAt
     const keepPassed =

@@ -1,7 +1,7 @@
 // What a Bot is told about work that stalled or ended.
 
 import type { BotRequest } from '@shared/bots'
-import { botDeliveryStuckStep } from '@shared/bot-delivery'
+import { botDeliveryPr, botDeliveryStuckStep } from '@shared/bot-delivery'
 import { isHostError } from '../errors'
 import { t, tEnglish } from '../i18n'
 
@@ -95,6 +95,24 @@ export function workStallNoticeText(
   return lines.join('\n')
 }
 
+function deliveryReviewNote({ delivery, branch }: BotRequest): string {
+  if (delivery?.reviewBy === 'user') return ' Leave the merge decision to the user.'
+  if (!delivery?.triaging) return ''
+  if (delivery.reviewBy === 'bot') {
+    const pr = botDeliveryPr(delivery)
+    const target = pr ? `PR #${pr}` : (branch ?? 'this change')
+    return (
+      ` Review ${target} before merge. You are the reviewer. You may arrange a review within your grants. ` +
+      'This request does not authorize merging. If a user decision is required, ask the work ' +
+      'session to call report_delivery again with review_by "user".'
+    )
+  }
+  const stuck = botDeliveryStuckStep(delivery)
+  return stuck
+    ? ` Delivery stopped at ${stuck.step.kind} (${stuck.failed ? 'failed' : stuck.step.state}) and is being triaged in this chat instead of blocking the user; handle, queue follow-up work, or let the user know, and the delivery card will be marked handled in chat when your turn finishes.`
+    : ''
+}
+
 export function workReportText(
   items: readonly BotRequest[],
   options?: {
@@ -114,12 +132,8 @@ export function workReportText(
     const detail =
       r.status !== 'cancelled' && r.summary ? `\nSummary: ${r.summary.slice(0, 1200)}` : ''
     // The card already says what changed and how it is delivered; the chat need not say it again.
-    const stuckStep = r.delivery?.triaging === true ? botDeliveryStuckStep(r.delivery) : null
-    const triageNote = stuckStep
-      ? ` Delivery stopped at ${stuckStep.step.kind} (${stuckStep.failed ? 'failed' : stuckStep.step.state}) and is being triaged in this chat instead of blocking the user; handle, queue follow-up work, or let the user know, and the delivery card will be marked handled in chat when your turn finishes.`
-      : ''
     const card = r.delivery
-      ? `\nThe user already sees its delivery card in this chat, with the change, the checks and the delivery steps: do not repeat them; say only what the card does not.${triageNote}`
+      ? `\nThe user already sees its delivery card in this chat, with the change, the checks and the delivery steps: do not repeat them; say only what the card does not.${deliveryReviewNote(r)}`
       : ''
     const itemRedirect = !sharedRedirect ? perItemRedirect?.get(r.id) : undefined
     const redirectLine = itemRedirect ? `\n${formatRedirectedChatNote(itemRedirect)}` : ''

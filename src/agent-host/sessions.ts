@@ -631,6 +631,7 @@ import {
 } from '@shared/session-failure'
 import { combineReportTexts, crossHostReportText } from './session-tools/reports'
 import { IdleReportController } from './sessions/idle-reports'
+import { postMergeReview, requestMergeReview } from './sessions/merge-reviews'
 import { hasOpenReportingChildSessions } from './sessions/routine-children'
 import { toolAgentStatus } from './session-tools/status'
 import type {
@@ -2291,6 +2292,8 @@ export class SessionManager {
       deliverReport: (starterId, text, from, isStillValid, releaseOwed) =>
         this.deliverReport(starterId, text, from, isStillValid, releaseOwed),
       onReportDropped: (starterId) => this.notifyDroppedRoutineReport(starterId),
+      postReview: (id, review) =>
+        postMergeReview(this.deps.agentInbox, this.inboxSessionMeta(id), review),
       saveRecord: (sessionId, writeNow) => {
         if (this.records.has(sessionId)) {
           this.saveIndex(sessionId)
@@ -33041,7 +33044,7 @@ export class SessionManager {
     this.deps.mcp?.turnEnded(live.id)
     this.deps.commentBatches?.turnEnded(live.id, [...(turn.commentBatchIds ?? [])])
     this.deps.diagnostics.turnEnded(live.record.agentId, [live.id, live.record.acpSessionId])
-    this.reportTurn(live, turn, stopReason, failure)
+    this.idleReports.reportTurn(live, turn, stopReason, failure)
     // A turn ended by an error has no stop reason; its failure sets the ending.
     if (stopReason) {
       const endedAt = this.now()
@@ -43172,7 +43175,7 @@ export class SessionManager {
       if (item.startedBy) starterIds.add(item.startedBy)
       const itemLive = this.live.get(item.id)
       if (itemLive?.turn) {
-        for (const target of this.turnReportTargets(itemLive, itemLive.turn)) {
+        for (const target of this.idleReports.turnReportTargets(itemLive, itemLive.turn)) {
           starterIds.add(target.starterId)
         }
       }
@@ -43862,22 +43865,16 @@ export class SessionManager {
    */
   private recordTurnReportEntry(live: Live, turn: Turn, entryId: string | null): void {
     if (entryId === null || turn.ended) return
+    const entry = live.thread.byId[entryId]
+    if (entry?.kind === 'user' && entry.from?.mergeReview)
+      (turn.reviewEntries ??= new Set()).add(entryId)
     if (!this.reportableCallerOf(live, entryId)) return
     const list = (turn.reportEntryIds ??= [])
     if (!list.includes(entryId)) list.push(entryId)
   }
 
-  private turnReportTargets(live: Live, turn: Turn): Array<{ starterId: string; entryId: string }> {
-    return this.idleReports.turnReportTargets(live, turn)
-  }
-
-  private reportTurn(
-    live: Live,
-    turn: Turn,
-    stopReason: StopReason | null,
-    failure: SessionEndedFailure | null = null,
-  ): void {
-    this.idleReports.reportTurn(live, turn, stopReason, failure)
+  requestMergeReview(sessionId: string, report: BotDeliveryReport): Promise<string> {
+    return requestMergeReview(this, this.idleReports, this.live.get(sessionId), report)
   }
 
   /**

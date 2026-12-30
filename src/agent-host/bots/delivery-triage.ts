@@ -1,5 +1,5 @@
 // Coordinates Bot-first triage and chat-based settlement of waiting/stuck worktree deliveries.
-// When a rule-based delivery stops short or fails a step and its completion report is routed to
+// When a delivery requests Bot review or stops short and its completion report is routed to
 // an active Bot chat, the delivery stays out of Waiting for you while that chat turn runs:
 // - If the Bot chat finishes normally, the delivery settles as handled in chat (`passedAt`).
 // - If reporting is skipped/fails, the Bot pauses, the chat is closed/archived, or the turn
@@ -260,6 +260,8 @@ export class DeliveryTriage {
     const settled: BotRequest[] = []
     for (const req of this.host.requests.values()) {
       if (req.botId !== botId || req.archivedAt !== null || req.supersededBy) continue
+      // A message in the chat can arrive before the Bot even receives the review request.
+      if (req.delivery?.reviewBy === 'bot') continue
       if (!req.delivery || (!botDeliveryWaits(req.delivery) && req.delivery.triaging !== true)) {
         continue
       }

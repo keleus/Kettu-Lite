@@ -1865,10 +1865,20 @@ export class AgentHost {
       readWorkReply: (botId, requestId) => this.bots.readRequestReply(botId, requestId),
       answerWorkRequest: (params) => this.bots.answerWorkRequestFromBot(params),
       escalateWorkRequest: (params) => this.bots.escalateWorkRequestFromBot(params),
-      reportDelivery: (sessionId, report) =>
-        this.sessions.isRemoteBotWork(sessionId)
+      reportDelivery: (sessionId, report) => {
+        if (this.sessions.sessionOrigin(sessionId) === 'user') {
+          if (
+            report.reviewBy === 'agent' &&
+            !this.artifactService.offersTool(sessionId, 'send_message')
+          ) {
+            throw new HostError('restricted', 'Agent review requires send_message in this session.')
+          }
+          return this.sessions.requestMergeReview(sessionId, report)
+        }
+        return this.sessions.isRemoteBotWork(sessionId)
           ? this.sessions.reportRemoteBotDelivery(sessionId, report)
-          : this.bots.reportDelivery(sessionId, report),
+          : this.bots.reportDelivery(sessionId, report)
+      },
       handoff: (params) => this.bots.handoff(params),
       handoffAsk: (params) => this.bots.handoffAsk(params),
       canSeeBot: (sessionId, botId) => this.bots.canSeeBot(sessionId, botId),

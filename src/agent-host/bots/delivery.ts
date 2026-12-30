@@ -18,6 +18,7 @@ import {
   botDeliveryPr,
   botDeliveryStuck,
   botDeliveryWaits,
+  canReviewDeliverySteps,
   isBotDeliveryStepKind,
   orderedSteps,
   parseBotDeliveryCheck,
@@ -73,6 +74,8 @@ export function refusalOf(data: unknown): BotDeliveryGoesOn | null {
 /** What a work session reports through `report_delivery`. */
 export interface BotDeliveryReport {
   summary: string
+  reviewBy?: BotDelivery['reviewBy'] | 'parent' | 'agent'
+  reviewerSessionId?: string
   checks: BotDeliveryCheck[]
   checksMs: number | null
   rule: string | null
@@ -112,6 +115,25 @@ export function parseDeliveryReport(o: Record<string, unknown>): BotDeliveryRepo
     return 'rule must be a string, or null when no git delivery workflow rule applies.'
   }
   const rule = typeof o.rule === 'string' && o.rule.trim() ? o.rule.trim() : null
+  const reviewBy = o.review_by
+  if (
+    reviewBy !== undefined &&
+    reviewBy !== 'bot' &&
+    reviewBy !== 'user' &&
+    reviewBy !== 'parent' &&
+    reviewBy !== 'agent'
+  ) {
+    return 'review_by must be parent, agent, bot or user.'
+  }
+  const reviewerSessionId =
+    typeof o.reviewer_session_id === 'string' ? o.reviewer_session_id.trim() : ''
+  if (
+    reviewBy === 'agent'
+      ? !reviewerSessionId || reviewerSessionId.length > 256
+      : o.reviewer_session_id !== undefined
+  ) {
+    return 'Provide reviewer_session_id only for review_by "agent", where it is required.'
+  }
   if (o.steps !== undefined && !Array.isArray(o.steps)) return 'steps must be an array.'
   const steps: BotDeliveryStep[] = []
   for (const raw of (o.steps as unknown[] | undefined) ?? []) {
@@ -123,8 +145,13 @@ export function parseDeliveryReport(o: Record<string, unknown>): BotDeliveryRepo
     }
     steps.push(step)
   }
+  if (reviewBy && !canReviewDeliverySteps(steps)) {
+    return 'Request review only when ready. Omit review_by for failed, running or merged work.'
+  }
   return {
     summary: cutText(summary, BOT_DELIVERY_SUMMARY_CHARS),
+    ...(reviewBy ? { reviewBy } : {}),
+    ...(reviewerSessionId ? { reviewerSessionId } : {}),
     checks: checks.map((check) => ({
       ...check,
       name: cutText(check.name, BOT_DELIVERY_CHECK_CHARS),
@@ -163,6 +190,9 @@ export function deliveryFromReport(
   now: number,
   fallbackBase?: string | null,
 ): BotDelivery {
+  if (report.reviewBy === 'agent')
+    throw new HostError('forbidden', 'Only a main user session can name a reviewer session.')
+  const reviewBy = report.reviewBy === 'parent' ? 'bot' : report.reviewBy
   const choice = previous?.choice
   const cleanedAt = previous?.cleanedAt
   // Only the first report can tell a worktree left empty: a change merged later diffs empty too.
@@ -205,6 +235,9 @@ export function deliveryFromReport(
     ...(choice ? { choice } : {}),
     ...(cleanedAt !== undefined ? { cleanedAt } : {}),
     ...(empty ? { empty: true as const } : {}),
+    ...(reviewBy && !empty && !previous?.held && !choice && canReviewDeliverySteps(steps)
+      ? { reviewBy }
+      : {}),
     reportedAt: now,
   }
 }
@@ -223,6 +256,7 @@ export function deliveryMerged(delivery: BotDelivery): BotDelivery {
     delivery.cleanedAt,
   )
   const next: BotDelivery = { ...delivery, steps }
+  delete next.reviewBy
   delete next.stoppedAt
   delete next.triaging
   delete next.passedAt
@@ -242,6 +276,7 @@ export function deliveryCleaned(delivery: BotDelivery, now: number, merged: bool
       : step,
   )
   const next: BotDelivery = { ...base, steps, cleanedAt: now }
+  delete next.reviewBy
   delete next.stoppedAt
   delete next.triaging
   delete next.passedAt
@@ -259,18 +294,20 @@ export function deliveryStopped(delivery: BotDelivery, now: number): BotDelivery
 }
 
 /**
- * Marks a stuck rule-based delivery as handed to the Bot's owning chat via `[Bot work report]`,
+ * Marks a review or stuck delivery as handed to the Bot's owning chat via `[Bot work report]`,
  * holding it out of Waiting for you until that chat turn settles or fails.
  */
 export function deliveryStartTriage(delivery: BotDelivery): BotDelivery {
-  if (delivery.triaging === true || botDeliveryStuck(delivery) === null) return delivery
+  if (delivery.triaging || (delivery.reviewBy !== 'bot' && !botDeliveryStuck(delivery)))
+    return delivery
   return { ...delivery, triaging: true }
 }
 
-/** Clears transient Bot-chat triage so an unhandled stuck delivery falls back to Waiting for you. */
+/** A review that could not reach the Bot still needs a decision, even for an already open PR. */
 export function deliveryEndTriage(delivery: BotDelivery): BotDelivery {
-  if (delivery.triaging !== true) return delivery
+  if (!delivery.triaging && delivery.reviewBy !== 'bot') return delivery
   const next: BotDelivery = { ...delivery }
+  if (next.reviewBy === 'bot') next.reviewBy = 'user'
   delete next.triaging
   return next
 }
@@ -297,6 +334,7 @@ export function deliveryPassed(
     ...(inChat ? { passedInChat: true as const } : {}),
   }
   if (!inChat) delete next.passedInChat
+  delete next.reviewBy
   delete next.stoppedAt
   delete next.triaging
   return next
@@ -309,6 +347,10 @@ export function deliverySynced(current: BotDelivery | undefined, home: BotDelive
   else delete next.held
   if (home.choice) next.choice = home.choice
   else delete next.choice
+  if (home.reportedAt === next.reportedAt) {
+    if (home.reviewBy) next.reviewBy = home.reviewBy
+    else delete next.reviewBy
+  }
   if (home.cleanedAt !== undefined) next.cleanedAt = home.cleanedAt
   else delete next.cleanedAt
   if (home.triaging === true) next.triaging = true
@@ -323,6 +365,7 @@ export function deliverySynced(current: BotDelivery | undefined, home: BotDelive
 /** The delivery once the user acted on its card; what the session does next starts afresh. */
 export function deliveryAfterAction(current: BotDelivery, action: BotDeliveryAction): BotDelivery {
   const delivery = { ...current }
+  delete delivery.reviewBy
   delete delivery.stoppedAt
   delete delivery.triaging
   delete delivery.passedAt
@@ -389,6 +432,13 @@ export function deliveryNextText(delivery: BotDelivery): string {
     return (
       'Recorded. The change is merged; Kettu removes the worktree itself. End your turn with a ' +
       'short note.'
+    )
+  }
+  if (delivery.reviewBy) {
+    const reviewer = delivery.reviewBy === 'bot' ? 'the dispatching Bot' : 'the user'
+    return (
+      `Recorded for review by ${reviewer}. Leave the change committed in its worktree. ` +
+      'Do not push or merge. End your turn with the branch or PR and any review notes.'
     )
   }
   if (!botDeliveryHasSteps(delivery) && delivery.choice === undefined) {
@@ -974,7 +1024,8 @@ export function deliveryContext(params: {
       ? 'Only if the assigned task changes code or files: keep every change in this worktree and commit it. Before delivering, run the checks named in the task or the delivery rules below (when none are named, run the type check, the tests related to your change, and the build that this project has). When a check fails, do not deliver: keep fixing, or say where you are stuck.'
       : 'Only if the assigned task changes code or files: keep every change in this worktree and commit it. Before delivering, run the checks named in the task (when none are named, run the type check, the tests related to your change, and the build that this project has). When a check fails, do not deliver: keep fixing, or say where you are stuck.',
     `Once the checks pass for a code change, call ${REPORT_DELIVERY} once with a one-line summary of what was done, the checks you ran with their results, how long they took, the git delivery workflow rule for this project in one line (pass null when rules only cover tests, builds, or reviews, ask to wait for manual user merge, or the task says not to push or merge), and the git delivery steps that rule asks for (push, pr, ci, merge) in order. Its answer tells you what to do next.`,
-    'When no delivery rule applies to this project, leave the change committed in the worktree, do not push it, and stop: the user chooses. Pushing, opening pull requests, and merging use the user’s own git and gh, within your level; Kettu removes the worktree after the merge.',
+    'When the dispatching Bot will review the change before merge, set review_by to "parent" (or "bot") on the ready report, even with rule null and steps []. Use "user" if human review is required. Otherwise omit review_by. A review request grants no permission to push or merge.',
+    'When no delivery rule applies to this project, leave the change committed in the worktree, do not push it, and stop. Pushing, opening pull requests, and merging use the user’s own git and gh, within your level; Kettu removes the worktree after the merge.',
     workRules ? `\n${WORK_RULES_HEADING}\n${workRules}` : '',
     deliveryRules ? `\n${DELIVERY_RULES_HEADING}\n${deliveryRules}` : '',
     '</kettu-bot-work>',

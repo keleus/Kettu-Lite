@@ -8,6 +8,7 @@
     "list_agents",
     "start_session",
     "send_message",
+    "report_delivery",
     "set_plan",
     "read_kettu_guide",
     "list_skills",

@@ -117,6 +117,7 @@ export function formatMainContextPreamble(input: MainContextPreambleInput): stri
     'Extra folders listed under a computer are granted non-project directories (never added to the sidebar); pass their path to start_session.',
     'When a target computer is offline, start_session (with the project name or path) saves the work on this computer as waiting for it: it starts by itself once that computer is back, or expires if it is not back within 24 hours, and the user is notified once at each.',
     "To start work only once earlier work is done, such as a review of a change still being made, pass that work's request id as start_session's after: it waits in the queue without taking a slot, and fails if that work is not done.",
+    'When you will review a change before merge, keep completion reporting enabled and tell the work session to set review_by to "parent" in report_delivery when ready. Reserve review_by "user" for decisions that need the user.',
     bot.description ? `Summary: ${bot.description}` : '',
     role ? `\n## Role instructions (ROLE.md)\n${role}` : '',
     memory

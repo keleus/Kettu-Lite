@@ -105,6 +105,7 @@
     "importedReplicaDescription": "Earlier messages were imported as a read-only transcript replica. Send a message to continue with the selected agent.",
     "importedOlderOmittedTitle": "Earlier content was not imported",
     "importedOlderOmittedDescription": "Only the latest {{count}} messages were imported. The full conversation is still in {{agent}}.",
+    "mergeReview": "Review changes before merging",
     "untitled": "Untitled session",
     "title": {
       "noContent": "This session has no conversation content to title yet",

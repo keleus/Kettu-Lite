@@ -43,6 +43,7 @@ import {
   type BotTargetAccessOutcome,
 } from './bots'
 import { isBotCardFields } from './bot-card-fields'
+import { parseSessionMergeReview, type SessionMergeReview } from './session-review'
 import { parseBotDelivery, type BotDelivery } from './bot-delivery'
 import { isBotHandoffAsk, type BotHandoffAsk } from './bot-handoff-ask'
 import {
@@ -745,6 +746,7 @@ export interface FromSession {
    * queue draw the notification from these, not from the message text.
    */
   ended?: FromSessionEnded
+  mergeReview?: SessionMergeReview
   /** Set when a Bot wrote into one of the user's own sessions: who it is, and the level it had. */
   bot?: FromBot
   /** Set on Kettu's report of a job handed to a Bot: what came back, drawn as a card. */
@@ -1135,6 +1137,20 @@ export function parseFromSession(value: unknown): FromSession | undefined {
   const job = parseFromExternalJob(raw.job)
   const event = parseFromKettuEvent(raw.event)
   const askedIn = parseAskedIn(raw.askedIn)
+  const mergeReview =
+    raw.sessionId &&
+    !hostId &&
+    !bot &&
+    !handoff &&
+    !job &&
+    !event &&
+    !raw.plugin &&
+    !raw.outside &&
+    !raw.channelMessage &&
+    !raw.webhookCall &&
+    (!ended || ended.stopReason === 'end_turn')
+      ? parseSessionMergeReview(raw.mergeReview)
+      : undefined
   return {
     sessionId: raw.sessionId,
     title: raw.title,
@@ -1142,6 +1158,7 @@ export function parseFromSession(value: unknown): FromSession | undefined {
     ...(hostName !== undefined ? { hostName } : {}),
     ...(raw.report === false ? { report: false as const } : {}),
     ...(ended ? { ended } : {}),
+    ...(mergeReview ? { mergeReview } : {}),
     ...(bot ? { bot } : {}),
     ...(handoff ? { handoff } : {}),
     ...(job ? { job } : {}),

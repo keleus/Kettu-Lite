@@ -3,10 +3,12 @@
 import type { LastTurn } from '@shared/agent-host'
 import type { ReportPendingWork } from '@shared/host-dispatch'
 import { sanitizeSessionEndedFailure, type SessionEndedFailure } from '@shared/session-failure'
+import type { SessionMergeReview } from '@shared/session-review'
 import type { FromSession, Patch, StopReason } from '@shared/thread'
 import { reportText } from '../session-tools/reports'
 import type { SessionRecord } from '../storage'
 import type { Live, Turn } from './live'
+import { incomingReviews, reviewInstruction } from './merge-reviews'
 
 /**
  * Delay before reporting an idle `waitingBackground` reply segment to parent callers when the
@@ -80,6 +82,7 @@ export interface IdleReportHost {
     releaseOwed?: () => void,
   ): Promise<boolean>
   onReportDropped?(starterId: string): void
+  postReview(sessionId: string, review: SessionMergeReview): boolean
   saveRecord(sessionId: string, writeNow?: boolean): void
   logWarn(message: string): void
 }
@@ -126,6 +129,17 @@ export class IdleReportController {
   private readonly waitingTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private readonly host: IdleReportHost) {}
+
+  postReview(sessionId: string, review: SessionMergeReview): boolean {
+    try {
+      return this.host.postReview(sessionId, review)
+    } catch (error) {
+      this.host.logWarn(
+        `Could not post merge review for session ${sessionId}: ${(error as Error).message}`,
+      )
+      return false
+    }
+  }
 
   /**
    * Resolves ordered, sender-deduplicated local report targets for `turn`, keeping the latest
@@ -229,7 +243,7 @@ export class IdleReportController {
     const live = this.host.getLive(sessionId)
     if (!live || live !== expectedLive || live.closing || live.removing) return
     if (live.turn !== turn || turn.ended || turn.suppressReport || turn.cancelRequested) return
-    if (turn.reportedByWait) return
+    if (turn.reportedByWait || turn.parentReview) return
     if (
       live.thread.session.status !== 'running' ||
       live.thread.session.waitingBackground !== true
@@ -256,9 +270,20 @@ export class IdleReportController {
     options?: { fromWaitingBackground?: boolean },
   ): void {
     this.cancelWaitingReport(live.id)
-    if (turn.suppressReport || this.host.stopped() || live.closing) return
     const fromWaitingBackground = options?.fromWaitingBackground === true
+    if (turn.suppressReport || this.host.stopped() || live.closing) return
+    if (!fromWaitingBackground && stopReason !== 'end_turn') {
+      for (const from of incomingReviews(live, turn)) {
+        this.postReview(from.sessionId, from.mergeReview)
+      }
+    }
     const targets = this.unreportedTargets(live, turn)
+    const parent =
+      stopReason === 'end_turn' && !fromWaitingBackground ? turn.parentReview : undefined
+    // A manually created child may have a parent but no start_session subscription.
+    if (parent && turn.entryId && !targets.some((item) => item.starterId === parent.sessionId)) {
+      targets.push({ starterId: parent.sessionId, entryId: turn.entryId })
+    }
     const targetStarterIds = new Set(targets.map((target) => target.starterId))
     const deferredCandidates = (live.record.pendingIdleReports ?? []).filter(
       (item) => !targetStarterIds.has(item.starterId),
@@ -289,6 +314,7 @@ export class IdleReportController {
         pos,
         endedFailure,
       })
+      if (parent?.sessionId === starterId) from.mergeReview = parent.review
       return { starterId, entryId, round, pos, from, settle }
     })
 
@@ -582,9 +608,21 @@ export class IdleReportController {
     settle: () => void,
   ): void {
     void this.host
-      .deliverReport(starterId, text, from, isStillValid, settle)
+      .deliverReport(
+        starterId,
+        from.mergeReview ? text + ' ' + reviewInstruction(from.mergeReview) : text,
+        from,
+        isStillValid,
+        settle,
+      )
       .catch((error: unknown) => {
         this.host.logWarn(`Could not report to session ${starterId}: ${(error as Error).message}`)
+        return false
+      })
+      .then((delivered) => {
+        if (!delivered && from.mergeReview && isStillValid() && !this.host.stopped()) {
+          this.postReview(from.sessionId, from.mergeReview)
+        }
       })
       .finally(settle)
   }

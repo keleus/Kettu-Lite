@@ -486,7 +486,7 @@
       "permission": "artifacts"
     },
     "report_delivery": {
-      "group": "bots",
+      "group": "delegation",
       "closed": "it only does something for the agent of a session, in its own turn or conversation"
     },
     "report_problem": {

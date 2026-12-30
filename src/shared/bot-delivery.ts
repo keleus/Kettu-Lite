@@ -56,6 +56,8 @@ export interface BotDelivery {
   /** The user asked it to stop before merging. */
   held?: true
   choice?: BotDeliveryChoice
+  /** Who should review this change before merging. A review never authorizes a merge. */
+  reviewBy?: 'bot' | 'user'
   /** When Kettu removed its worktree, after a merge or a discard. */
   cleanedAt?: number
   /** The work left no change in its worktree, so there is nothing to deliver. */
@@ -66,7 +68,7 @@ export interface BotDelivery {
    */
   stoppedAt?: number
   /**
-   * When a stuck rule-based delivery was handed to the Bot's owning chat via `[Bot work report]`
+   * When a review or stuck delivery was handed to the Bot's owning chat via `[Bot work report]`
    * and is waiting for that chat turn to settle or fail. While set, the delivery stays out of
    * Waiting for you; a normal chat turn turns it into `passedAt`, while a failed/skipped report or
    * chat turn clears `triaging` so it falls back to Waiting for you.
@@ -127,6 +129,13 @@ export function isBotDeliveryChoice(value: unknown): value is BotDeliveryChoice 
 
 export function isBotDeliveryAction(value: unknown): value is BotDeliveryAction {
   return isBotDeliveryChoice(value) || value === 'hold' || value === 'continue'
+}
+
+/** Only a change ready for review can hand the merge decision to another reviewer. */
+export function canReviewDeliverySteps(steps: readonly BotDeliveryStep[]): boolean {
+  return steps.every(
+    (step) => step.state === 'todo' || (step.state === 'done' && step.kind !== 'merge'),
+  )
 }
 
 const count = (value: unknown): number | null =>
@@ -191,6 +200,9 @@ export function parseBotDelivery(raw: unknown): BotDelivery | null {
     files: count(o.files),
     ...(o.held === true ? { held: true as const } : {}),
     ...(isBotDeliveryChoice(o.choice) ? { choice: o.choice } : {}),
+    ...((o.reviewBy === 'bot' || o.reviewBy === 'user') && canReviewDeliverySteps(steps)
+      ? { reviewBy: o.reviewBy }
+      : {}),
     ...(typeof o.cleanedAt === 'number' ? { cleanedAt: o.cleanedAt } : {}),
     ...(o.empty === true ? { empty: true as const } : {}),
     ...(typeof o.stoppedAt === 'number' ? { stoppedAt: o.stoppedAt } : {}),
@@ -240,7 +252,7 @@ function findStuckStep(delivery: BotDelivery): BotDeliveryStuck | null {
 export function botDeliveryStuckStep(
   delivery: BotDelivery | null | undefined,
 ): BotDeliveryStuck | null {
-  if (!delivery || delivery.empty || delivery.choice === 'discard') return null
+  if (!delivery || delivery.empty || delivery.choice === 'discard' || delivery.reviewBy) return null
   if (
     delivery.cleanedAt !== undefined ||
     delivery.passedAt !== undefined ||
@@ -264,19 +276,22 @@ export function botDeliveryStuck(
 }
 
 /**
- * Whether a delivery waits for the user: the role file said nothing for its project (or no
- * automated git delivery steps were recorded), so the change stays in its worktree until the user
- * picks what happens to it; or its steps stopped short and are not being triaged by the Bot chat.
+ * An explicit reviewer takes precedence over the default decision for an unruled change or
+ * an open PR. A Bot review stays quiet from the first card through the chat turn.
  */
 export function botDeliveryWaits(delivery: BotDelivery | null | undefined): boolean {
-  if (!delivery) return false
-  if (botDeliveryMerged(delivery)) return false
-  if (delivery.passedAt !== undefined || delivery.triaging === true) return false
-  const awaitingChoice =
-    delivery.empty !== true &&
-    delivery.choice === undefined &&
-    delivery.cleanedAt === undefined &&
-    !botDeliveryHasSteps(delivery)
+  if (
+    !delivery ||
+    delivery.empty ||
+    botDeliveryOver(delivery) ||
+    botDeliveryMerged(delivery) ||
+    delivery.passedAt !== undefined ||
+    delivery.triaging
+  ) {
+    return false
+  }
+  if (delivery.reviewBy) return delivery.reviewBy === 'user'
+  const awaitingChoice = delivery.choice === undefined && !botDeliveryHasSteps(delivery)
   return awaitingChoice || botDeliveryStuck(delivery) !== null
 }
 
@@ -328,24 +343,17 @@ export function botDeliveryMerged(delivery: BotDelivery | null | undefined): boo
 }
 
 /**
- * Whether a `BotDelivery` is waiting on a user decision (Merge / Push & PR / Discard / Continue):
- * non-empty, not cleaned up, not discarded or merged, and either has no automatic delivery
- * rule/steps with no choice yet, is held before merge, or stopped/failed mid-step.
+ * The inbox also includes deliveries the user put on hold before merging.
  */
 export function isBotDeliveryPendingDecision(delivery: BotDelivery | null | undefined): boolean {
-  if (!delivery || delivery.empty === true) return false
-  if (
-    delivery.cleanedAt !== undefined ||
-    delivery.choice === 'discard' ||
-    delivery.passedAt !== undefined ||
-    delivery.triaging === true
-  ) {
-    return false
-  }
-  if (botDeliveryMerged(delivery)) return false
-  if (delivery.held === true || delivery.triaging === true) return true
-  const awaitingChoice = delivery.choice === undefined && !botDeliveryHasSteps(delivery)
-  return awaitingChoice || botDeliveryStuck(delivery) !== null
+  if (!delivery?.held) return botDeliveryWaits(delivery)
+  return (
+    !delivery.empty &&
+    !botDeliveryOver(delivery) &&
+    !botDeliveryMerged(delivery) &&
+    delivery.passedAt === undefined &&
+    !delivery.triaging
+  )
 }
 
 /**
@@ -364,7 +372,7 @@ export function hasPendingBotDelivery(delivery: BotDelivery | null | undefined):
     return false
   }
   if (botDeliveryMerged(delivery)) return false
-  if (delivery.held === true || delivery.triaging === true) return true
-  if (botDeliveryWaits(delivery) || isBotDeliveryPendingDecision(delivery)) return true
+  if (delivery.held || delivery.triaging || delivery.reviewBy || botDeliveryWaits(delivery))
+    return true
   return delivery.steps.some((step) => step.kind !== 'cleanup' && step.state !== 'done')
 }

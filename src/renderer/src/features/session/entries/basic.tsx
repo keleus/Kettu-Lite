@@ -88,6 +88,7 @@ import { HandoffResultCard } from './handoff-cards'
 import {
   FromBotCard,
   FromSessionCard,
+  MergeReviewContent,
   KettuCard,
   KettuEventLine,
   KettuResumeDivider,
@@ -174,6 +175,16 @@ export const UserEntry = memo(function UserEntry({
     return (
       <div className={cn('flex flex-col', animation)}>
         <HandoffResultCard sessionId={sessionId} handoff={report.handoff} at={entry.at} />
+        {end && <TurnEndTag stopReason={end.stopReason} durationMs={end.durationMs} />}
+      </div>
+    )
+  }
+  if (entry.from?.mergeReview) {
+    return (
+      <div className={cn('flex flex-col items-end', animation)}>
+        <FromSessionCard from={entry.from} sessionId={sessionId}>
+          <MergeReviewContent review={entry.from.mergeReview} />
+        </FromSessionCard>
         {end && <TurnEndTag stopReason={end.stopReason} durationMs={end.durationMs} />}
       </div>
     )

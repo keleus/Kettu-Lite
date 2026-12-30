@@ -374,7 +374,7 @@ export function botDeliveryOutcome(
   if (delivery.choice === 'discard') return { kind: 'discarded' }
   if (botDeliveryMerged(delivery)) return { kind: 'merged', pr }
   if (delivery.passedAt !== undefined) return null
-  if (delivery.triaging === true) return { kind: 'delivering', pr }
+  if (delivery.triaging || delivery.reviewBy === 'bot') return { kind: 'delivering', pr }
   if (botDeliveryWaits(delivery)) return { kind: 'choose', stuck: botDeliveryStuck(delivery) }
   const steps = delivery.steps.filter((step) => step.kind !== 'cleanup')
   if (steps.length === 0) return null
@@ -383,6 +383,11 @@ export function botDeliveryOutcome(
     return { kind: 'waitsMerge', pr }
   }
   return { kind: 'delivering', pr }
+}
+
+export function deliveryReviewLabel(delivery: BotDelivery, t: TFunction<'bots'>): string | null {
+  if (!delivery.reviewBy) return null
+  return t(delivery.reviewBy === 'bot' ? 'delivery.botReview' : 'delivery.userReview')
 }
 
 const FULL_COMMIT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i

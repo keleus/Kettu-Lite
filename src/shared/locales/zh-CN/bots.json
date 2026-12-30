@@ -1783,6 +1783,8 @@
     "discardedKept": "已丢弃 · 工作树保留",
     "cleaned": "工作树已清理",
     "handledInChat": "已在对话中跟进",
+    "botReview": "已交给 Bot 评审合并请求",
+    "userReview": "合并前需要你评审",
     "outcome": {
       "merged": "已合并",
       "prMerged": "PR #{{number}} 已合并",

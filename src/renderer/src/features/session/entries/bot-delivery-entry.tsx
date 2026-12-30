@@ -33,7 +33,7 @@ import {
 import { BOT_TERMINAL_STATUSES } from '@shared/bots'
 import type { BotDeliveryEntry as Delivery } from '@shared/thread'
 import { Button } from '@renderer/components/ui/button'
-import { deliveryBaseName } from '@renderer/features/bots/bot-tasks'
+import { deliveryBaseName, deliveryReviewLabel } from '@renderer/features/bots/bot-tasks'
 import { DeliveryMergeButton } from '@renderer/features/bots/delivery-merge-button'
 import { openGitPane } from '@renderer/features/git/pane/open-pane'
 import { toast } from '@renderer/components/ui/toast'
@@ -83,15 +83,23 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
   const passed = delivery.passedAt !== undefined && !settled && !merged
   const hasPr = botDeliveryHasPr(delivery)
   const mergeStep = delivery.steps.find((step) => step.kind === 'merge')
+  const review = deliveryReviewLabel(delivery, t)
   const canHold =
     !settled &&
     !passed &&
+    !review &&
     delivery.triaging !== true &&
     mergeStep !== undefined &&
     mergeStep.state !== 'done'
-  const showNoRule = !empty && waits && !stuck && delivery.rule === null && !delivery.choice
+  const showNoRule =
+    !review && !empty && waits && !stuck && delivery.rule === null && !delivery.choice
   const showRoute =
-    empty || delivery.rule !== null || showNoRule || delivery.steps.length > 0 || stuck !== null
+    review ||
+    empty ||
+    delivery.rule !== null ||
+    showNoRule ||
+    delivery.steps.length > 0 ||
+    stuck !== null
   const workHostId = resolveRecordTargetHost(botHome, entry.targetHostId)
   const workSessionId = sessionKeyForHost(entry.sessionId, workHostId)
   const projectPath = onHost(workHostId, hostPath(entry.projectPath))
@@ -210,6 +218,12 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
             )
           )}
           {delivery.steps.length > 0 && <Steps delivery={delivery} />}
+          {review && (
+            <div className="ks-botdl__rule">
+              <Glyph icon={InformationCircleIcon} size={13} />
+              <span className="min-w-0">{review}</span>
+            </div>
+          )}
           {stuck && (
             <div className="ks-botdl__rule" data-tone="danger">
               <Glyph icon={AlertCircleIcon} size={13} />
@@ -336,7 +350,7 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
           </>
         )}
       </div>
-      {waits && !stuck && (
+      {waits && !stuck && !review && (
         <div className="ks-botdl__hint">{t('delivery.hint', { name: botName })}</div>
       )}
     </div>

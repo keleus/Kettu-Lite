@@ -88,7 +88,6 @@ export const PLUGIN_TOOL_GROUPS = {
       'list_bot_channel_targets',
       'send_bot_channel_message',
       'attach_reply_files',
-      'report_delivery',
     ]),
   },
   ssh: { all: { permission: 'ssh' }, except: { ssh_request_access: { closed: 'trust' } } },
@@ -118,6 +117,7 @@ export const PLUGIN_TOOL_GROUPS = {
     ]),
   },
   delegation: {
+    report_delivery: AGENT,
     start_session: { permission: 'sessions.start' },
     send_message: { permission: 'sessions.control' },
   },

@@ -50,6 +50,44 @@ import { openSessionReport, sessionReportDisplay, useSender } from './session-re
 import { TurnEndTag } from './turn-end-tag'
 import './bot-cards.css'
 
+export function MergeReviewContent({
+  review,
+}: {
+  review: NonNullable<FromSession['mergeReview']>
+}) {
+  const { t } = useTranslation('session')
+  return (
+    <>
+      <div className="font-medium">
+        {t('sessionReport.mergeReview')}
+        {review.pr && <span className="ml-2 tabular-nums">#{review.pr}</span>}
+      </div>
+      {review.branch && (
+        <div className="font-mono text-small text-muted-foreground">{review.branch}</div>
+      )}
+      <div>{review.summary}</div>
+      {review.checks.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-small text-muted-foreground">
+          {review.checks.map((check, index) => (
+            <span className="flex min-w-0 items-center gap-1" key={index}>
+              <HugeiconsIcon
+                icon={CheckmarkCircle02Icon}
+                strokeWidth={1.9}
+                aria-hidden
+                className="size-3.5 shrink-0"
+              />
+              <span>
+                {check.name}
+                {check.count && ` (${check.count})`}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 const dayStart = (now: number): number => new Date(now).setHours(0, 0, 0, 0)
 
 /**

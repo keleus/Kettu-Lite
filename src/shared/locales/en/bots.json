@@ -1860,6 +1860,8 @@
     "discardedKept": "Discarded · worktree kept",
     "cleaned": "Worktree cleaned up",
     "handledInChat": "Continued in chat",
+    "botReview": "Sent to the Bot for merge review",
+    "userReview": "Needs your review before merging",
     "outcome": {
       "merged": "Merged",
       "prMerged": "PR #{{number}} merged",

@@ -105,6 +105,7 @@
     "importedReplicaDescription": "历史对话已导入为只读副本。发送消息即可由所选智能体携带上下文继续对话。",
     "importedOlderOmittedTitle": "更早的内容没有导入",
     "importedOlderOmittedDescription": "仅导入了最近 {{count}} 条消息，完整对话仍保存在 {{agent}} 中。",
+    "mergeReview": "请评审待合并的改动",
     "untitled": "未命名会话",
     "title": {
       "noContent": "这个会话还没有可用来生成标题的对话内容",

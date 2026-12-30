@@ -488,25 +488,28 @@ export function QueueStack({
       >
         {queue.map((item, i) => {
           const p = place(i)
-          const report = sessionReportFrom(item)
+          const review = item.from?.mergeReview
+          const report = !review && sessionReportFrom(item)
           const decisionText = decisionEventText(kettuEventFrom(item), t)
           const decisionEvent =
             item.from?.event?.kind === 'decision_answer' ||
             item.from?.event?.kind === 'decision_undo'
-          const text = report
-            ? ''
-            : (decisionText ??
-              (item.commentBatch
-                ? t('queue.artifactComments', {
-                    count: item.commentBatch.items.length,
-                    title: item.commentBatch.title,
-                  })
-                : item.comments
-                  ? t('queue.comments', { count: item.comments.count, text: item.comments.text })
-                  : promptText(item)))
+          const text = review
+            ? `${t('sessionReport.mergeReview')} · ${review.summary}`
+            : report
+              ? ''
+              : (decisionText ??
+                (item.commentBatch
+                  ? t('queue.artifactComments', {
+                      count: item.commentBatch.items.length,
+                      title: item.commentBatch.title,
+                    })
+                  : item.comments
+                    ? t('queue.comments', { count: item.comments.count, text: item.comments.text })
+                    : promptText(item)))
           const attachments = queuedAttachments(item).length
           const canSend = running && canInterruptOrSteer && canSendQueuedPromptNow(item)
-          const canEdit = !report && !item.kettu && !item.approval && !item.commentBatch
+          const canEdit = !review && !report && !item.kettu && !item.approval && !item.commentBatch
           const sendTip = t(steering ? 'queue.steer' : 'queue.stopAndSend')
           const sendKeys =
             canHintShortcut && firstSendable?.id === item.id ? 'Mod+Enter' : undefined
