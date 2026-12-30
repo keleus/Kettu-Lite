@@ -57,6 +57,8 @@ import { fileLinkActions, fileLinkClickTarget } from './file-link-actions'
 import { FileTypeIcon } from './file-type-icon'
 import { ProjectPathContext, type AgentFileRef, type FileRef, type OutsideFile } from './file-refs'
 import { HTML_PREVIEW_EXTENSION } from '@shared/html-preview'
+import { revealMediaByName } from './file-location'
+import { projectFileAction } from './project-file'
 import { useHtmlPreview } from './html-preview'
 import {
   canPreviewOutside,
@@ -142,6 +144,11 @@ function FileChip({
   const markdown = !folder && isMarkdownPath(path)
   // A line reference points at the source even when the whole page has a browser preview.
   const previewPage = page !== null && range === null
+  const reveal =
+    !folder &&
+    previewSource.kind === 'project' &&
+    !previewSource.sessionId &&
+    projectFileAction(projectPath, path, line) === 'reveal'
   const wslDistro = useLocalWslDistroForPath(projectPath)
   const { localFile } = fileLinkActions({ projectPath, hostFile, web: isWeb, wslDistro })
   const handleMenuOpenChange = (next: boolean) => {
@@ -175,10 +182,13 @@ function FileChip({
           data-icon-gap-start={!previewPage ? iconGapStart : undefined}
           data-icon-gap-end={!previewPage ? iconGapEnd : undefined}
           title={hoverOpen || menuOpen ? undefined : target}
-          aria-label={t(
-            previewPage ? 'link.openInBrowser' : markdown ? 'link.preview' : 'link.open',
-            { target },
-          )}
+          aria-label={
+            reveal
+              ? `${t('preview.showIn', { name: fileManagerName() })}: ${target}`
+              : t(previewPage ? 'link.openInBrowser' : markdown ? 'link.preview' : 'link.open', {
+                  target,
+                })
+          }
           onClick={handleClick}
         />
       }
@@ -472,16 +482,17 @@ export function OutsideFileLink({
   const preview = local && !page && canPreviewOutside(path)
   const range = normalizeLineRange(file.line, file.endLine)
   const previewPage = page && range === null
+  const reveal = local && range === null && revealMediaByName(path)
   const lineLabel = formatLineRange(range)
   const showIn = t('preview.showIn', { name: fileManagerName() })
   const copy = () => copyFilePathText(path)
   const locate = () => locateOutsideFile(path)
   const open = () => openOutsideSessionFile(sessionId, projectPath, path, file.line)
   const browser = () => openConfirmedFile(path, true)
-  const source = () => openOutsideSessionFile(sessionId, projectPath, path, file.line, true)
+  const inPanel = () => openOutsideSessionFile(sessionId, projectPath, path, file.line, true)
   const action = remote
     ? t(download ? 'transfer.download' : 'tree.copyPath')
-    : folder
+    : folder || reveal
       ? showIn
       : previewPage
         ? t('htmlPreview.inDefault')
@@ -533,11 +544,11 @@ export function OutsideFileLink({
               {t('transfer.download')}
             </ContextMenuItem>
           )}
-          {page && <PageItems page={{ inBrowser: browser }} onOpen={source} />}
+          {page && <PageItems page={{ inBrowser: browser }} onOpen={inPanel} />}
           {preview && (
-            <ContextMenuItem onClick={open}>
+            <ContextMenuItem onClick={inPanel}>
               <HugeiconsIcon icon={SidebarRightIcon} strokeWidth={1.9} aria-hidden />
-              {action}
+              {t('preview.inSidePanel')}
             </ContextMenuItem>
           )}
           {local && (

@@ -47,7 +47,7 @@ import {
   panelBrowserSession,
 } from '@renderer/stores/view'
 import { openViewer } from '@renderer/stores/viewer'
-import { openAttachmentPath } from '../attachments/open-attachment'
+import { openAttachmentPath, revealImageAttachment } from '../attachments/open-attachment'
 import { draftKey } from '../media/viewer-items'
 import {
   FILE_HOVER_CLOSE_DELAY_MS,
@@ -383,6 +383,7 @@ export function usePromptChips({
     const attachment = item?.attachment
     if (attachment && item.status === 'ready') {
       if (attachment.type === 'image') {
+        if (revealImageAttachment(attachment, projectPath, sessionId, hostId)) return
         openViewer({
           sessionId,
           projectPath,
@@ -396,7 +397,7 @@ export function usePromptChips({
           from: null,
         })
       } else {
-        void openAttachmentPath(attachment, projectPath, sessionId)
+        void openAttachmentPath(attachment, projectPath, sessionId, hostId)
       }
       return
     }

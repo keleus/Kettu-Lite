@@ -71,7 +71,7 @@ import { hasSessionSidePanel, openBot, openSession } from '@renderer/stores/view
 import { openViewer } from '@renderer/stores/viewer'
 import { useLevelName } from '@renderer/features/session/composer/level-name'
 import { AttachmentTile, type TileView } from '../attachments/attachment-tile'
-import { openAttachmentPath } from '../attachments/open-attachment'
+import { openAttachmentPath, revealImageAttachment } from '../attachments/open-attachment'
 import { TextDialog, type TextDialogTarget } from '../attachments/text-dialog'
 import { replayThumb } from '../attachments/thumb'
 import { Clamp } from '../clamp'
@@ -475,13 +475,14 @@ function useSentResolver(
   ])
 }
 
-/** Opens a sent attachment as its tile does: an image in the viewer, a file or folder itself. */
+/** File-backed pictures reveal the original. Pasted and remote pictures use the viewer. */
 function openSent(
   attachment: Attachment,
   from: HTMLElement,
   where: { sessionId: string | null; entryId: string | null; projectPath: string | null },
 ) {
   if (attachment.type === 'image') {
+    if (revealImageAttachment(attachment, where.projectPath, where.sessionId)) return
     openViewer({
       sessionId: where.sessionId,
       projectPath: where.projectPath,

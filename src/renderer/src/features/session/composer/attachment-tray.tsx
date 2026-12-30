@@ -19,7 +19,7 @@ import {
 } from '@renderer/stores/attachments'
 import { openViewer } from '@renderer/stores/viewer'
 import { AttachmentTile, type TileView } from '../attachments/attachment-tile'
-import { openAttachmentPath } from '../attachments/open-attachment'
+import { openAttachmentPath, revealImageAttachment } from '../attachments/open-attachment'
 import type { TextDialogTarget } from '../attachments/text-dialog'
 import { draftKey } from '../media/viewer-items'
 
@@ -129,6 +129,7 @@ export function AttachmentTray({
     const attachment = item.attachment
     if (!attachment || item.status !== 'ready') return
     if (attachment.type === 'image') {
+      if (revealImageAttachment(attachment, projectPath, sessionId, hostId)) return
       openViewer({
         sessionId,
         projectPath,

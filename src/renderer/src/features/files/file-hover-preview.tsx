@@ -38,6 +38,7 @@ import { useDark } from '@renderer/hooks/use-dark'
 import { useNoHover } from '@renderer/hooks/use-no-hover'
 import { bytes } from '@renderer/lib/format'
 import { errorCode, errorMessage } from '@renderer/lib/host'
+import { fileManagerName } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { useThemesStore } from '@renderer/stores/themes'
 import {
@@ -65,7 +66,7 @@ import {
   type PreviewTextSlice,
 } from './file-hover-model'
 import { FileTypeIcon } from './file-type-icon'
-import { isLocalDocument } from './project-file'
+import { projectFileAction } from './project-file'
 import { folderOf, nameOf } from './paths'
 import { rowGlide } from '@renderer/lib/row-glide'
 
@@ -236,13 +237,18 @@ export function FileHoverPreviewCard({
   const [folderLoaded, setFolderLoaded] = useState<FolderLoadState | null>(null)
   const normalizedPath = path.replace(/\/+$/, '') || path
   const cachedDetected = kind === 'file' && isDetectedDirectory(source)
-  const externalDocument =
-    kind === 'file' &&
+  const action =
+    (kind === 'file' || kind === 'image') &&
     source?.kind === 'project' &&
     !source.sessionId &&
-    !cachedDetected &&
-    isLocalDocument(source.projectPath, source.path)
-  const openLabel = t(externalDocument ? 'preview.openWithDefault' : 'hoverPreview.openInFiles')
+    !cachedDetected
+      ? projectFileAction(source.projectPath, source.path, range?.start ?? null)
+      : 'panel'
+  const externalDocument = action === 'default-app' && source?.kind === 'project'
+  const openLabel =
+    action === 'reveal'
+      ? t('preview.showIn', { name: fileManagerName() })
+      : t(externalDocument ? 'preview.openWithDefault' : 'hoverPreview.openInFiles')
   const shouldFetch =
     !externalDocument &&
     source !== null &&
@@ -418,6 +424,7 @@ export function FileHoverPreviewCard({
         <PreviewBody
           path={normalizedPath}
           kind={effectiveKind}
+          reveal={action === 'reveal'}
           range={range}
           thumb={thumb}
           size={size}
@@ -441,6 +448,7 @@ export function FileHoverPreviewCard({
 
 function PreviewBody({
   path,
+  reveal,
   kind,
   range,
   thumb,
@@ -458,6 +466,7 @@ function PreviewBody({
 }: {
   path: string
   kind: FileHoverPreviewKind
+  reveal: boolean
   range: LineRange | null
   thumb: string | null
   size: number | null
@@ -608,7 +617,7 @@ function PreviewBody({
   }
 
   if (content.kind === 'media') {
-    return <MediaPreview path={path} grant={content.grant} />
+    return <MediaPreview path={path} grant={content.grant} reveal={reveal} />
   }
 
   return (
@@ -787,7 +796,15 @@ function MetaNotice({
   )
 }
 
-function MediaPreview({ path, grant }: { path: string; grant: MediaGrant }) {
+function MediaPreview({
+  path,
+  grant,
+  reveal,
+}: {
+  path: string
+  grant: MediaGrant
+  reveal: boolean
+}) {
   const { t } = useTranslation('files')
   const [broken, setBroken] = useState(false)
 
@@ -827,7 +844,9 @@ function MediaPreview({ path, grant }: { path: string; grant: MediaGrant }) {
     <MetaNotice
       icon={File01Icon}
       title={title}
-      description={t('hoverPreview.mediaDescription', { size: bytes(grant.size) })}
+      description={
+        reveal ? bytes(grant.size) : t('hoverPreview.mediaDescription', { size: bytes(grant.size) })
+      }
     />
   )
 }

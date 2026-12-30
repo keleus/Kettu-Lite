@@ -4,7 +4,8 @@ import { botWorkspaceHost } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { openFile } from '@renderer/stores/files'
-import { openFileInDefaultApp } from './shell-open'
+import { revealMediaByName } from './file-location'
+import { openFileInDefaultApp, showFileInManager } from './shell-open'
 
 export function isDocumentFile(path: string): boolean {
   return (
@@ -13,13 +14,12 @@ export function isDocumentFile(path: string): boolean {
   )
 }
 
-export function isLocalDocument(projectPath: string, path: string): boolean {
-  return (
-    !isWeb &&
-    isDocumentFile(path) &&
-    hostOfPath(projectPath) === null &&
-    botWorkspaceHost(projectPath) === null
-  )
+export function projectFileAction(projectPath: string, path: string, line: number | null) {
+  const reveal = line === null && revealMediaByName(path)
+  if (!reveal && !isDocumentFile(path)) return 'panel'
+  if (isWeb || hostOfPath(projectPath) !== null || botWorkspaceHost(projectPath) !== null)
+    return 'panel'
+  return reveal ? 'reveal' : 'default-app'
 }
 
 /** Only user actions launch an app. Restoring, creating or saving tabs stays inside Files. */
@@ -31,15 +31,14 @@ export function openProjectFile(
   clickCount = 1,
 ): 'panel' | 'external' {
   const root = options.root ?? projectPath
-  if (
-    !options.agent &&
-    !options.granted &&
-    !options.sessionId &&
-    hostOfPath(projectPath) === null &&
-    isLocalDocument(root, path)
-  ) {
+  const action =
+    options.agent || options.granted || options.sessionId || hostOfPath(projectPath) !== null
+      ? 'panel'
+      : projectFileAction(root, path, line)
+  if (action !== 'panel') {
     if (clickCount <= 1) {
-      openFileInDefaultApp(hostFilePath(root, path), { projectPath: root, relativePath: path })
+      const open = action === 'reveal' ? showFileInManager : openFileInDefaultApp
+      open(hostFilePath(root, path), { projectPath: root, relativePath: path })
     }
     return 'external'
   }

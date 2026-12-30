@@ -16,7 +16,7 @@ import { Icon } from '@renderer/components/affect/app-shell'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { relativePath } from '@renderer/lib/format'
 import { cn } from '@renderer/lib/utils'
-import { openFile } from '@renderer/stores/files'
+import { openProjectFile } from '@renderer/features/files/project-file'
 import { CarriedImage } from '../media/carried-image'
 import { FRAME, FrameRing } from '../media/frame'
 import { EntryIdContext, SessionIdContext } from '../media/grants'
@@ -413,7 +413,7 @@ function DrawnPath({ path, projectPath }: { path: string; projectPath: string })
       type="button"
       className="ks-drawing__file focus-ring"
       title={t('tool.openFile', { path: shown })}
-      onClick={() => openFile(projectPath, target.path, null, { preview: true })}
+      onClick={() => openProjectFile(projectPath, target.path, null, { preview: true })}
     >
       {shown}
     </button>

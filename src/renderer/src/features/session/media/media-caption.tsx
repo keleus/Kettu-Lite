@@ -71,7 +71,7 @@ export function MediaCaption({
   )
 }
 
-/** Shows a project file in the Files pane, any other in the file manager. */
+/** Uses the same destination as the file link in the reply. */
 function ShowFileButton({
   path,
   grant,

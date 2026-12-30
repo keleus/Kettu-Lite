@@ -16,19 +16,11 @@ import { mediaKindOfName, type CarriedMedia } from '@shared/media'
 import { Button } from '@renderer/components/ui/button'
 import { Dialog, DialogPortal, DialogTitle } from '@renderer/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { isLocallyOpenablePath } from '@renderer/features/files/wsl-local'
 import { PaneIcon, PanelButton } from '@renderer/features/shell/panel-button'
 import { ClipboardBlocked } from '@renderer/lib/clipboard-access'
-import { bytes as formatBytes, fileUrlPath, relativePath } from '@renderer/lib/format'
+import { bytes as formatBytes } from '@renderer/lib/format'
 import { errorMessage, host } from '@renderer/lib/host'
-import {
-  fileManagerName,
-  formatShortcut,
-  hasCaptionButtons,
-  hostPlatform,
-  isMod,
-  isWeb,
-} from '@renderer/lib/platform'
+import { fileManagerName, formatShortcut, hasCaptionButtons, isMod } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { selectDraft, useAttachmentsStore } from '@renderer/stores/attachments'
 import { useThreadsStore } from '@renderer/stores/threads'
@@ -38,7 +30,7 @@ import {
   useViewerStore,
   type ViewerRequest,
 } from '@renderer/stores/viewer'
-import { openAttachmentPath } from '../attachments/open-attachment'
+import { showImageAttachmentAction } from '../attachments/open-attachment'
 import { BackgroundDots } from '../turn-dots'
 import { base64Bytes } from './carried'
 import { copyPicture, isSvgMimeType } from './copy-picture'
@@ -613,23 +605,14 @@ function ViewerLayer({ request, closing }: { request: ViewerRequest; closing: bo
     })()
   }
 
-  // A project file opens in the Files pane, which the viewer then uncovers; any other file shows
-  // in the file manager. Carried media has no file.
+  // The viewer closes only when it needs to uncover a tab in Files.
   const showFile = (() => {
     if (item.source.kind === 'file') {
       return ready?.url ? showFileAction(item.source.path, request.projectPath, ready.url) : null
     }
-    const uri = item.source.kind === 'attachment' ? item.source.attachment.uri : null
-    const path = uri ? fileUrlPath(uri, hostPlatform()) : null
-    if (!path) return null
-    const { projectPath } = request
-    const inFiles = !!projectPath && relativePath(path, projectPath) !== path
-    // Neither a browser nor this computer has a file manager of another host's (except local WSL 2 on Windows).
-    if (!inFiles && (isWeb || (!!projectPath && !isLocallyOpenablePath(projectPath)))) return null
-    return {
-      inFiles,
-      show: () => openAttachmentPath({ type: 'file', uri }, projectPath),
-    }
+    return item.source.kind === 'attachment'
+      ? showImageAttachmentAction(item.source.attachment, request.projectPath, request.sessionId)
+      : null
   })()
   const show = () => {
     if (!showFile) return

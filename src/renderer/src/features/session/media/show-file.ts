@@ -1,3 +1,4 @@
+import { isLocalProject, revealMediaByName } from '@renderer/features/files/file-location'
 import { parseFileRef } from '@renderer/features/files/file-refs'
 import { isLocallyOpenablePath } from '@renderer/features/files/wsl-local'
 import { isWeb } from '@renderer/lib/platform'
@@ -7,11 +8,11 @@ function canRevealLocally(projectPath: string | null): boolean {
   return !isWeb && (projectPath === null || isLocallyOpenablePath(projectPath))
 }
 
-/**
- * Shows a project file in the Files pane, any other in the file manager, by its media URL; null
- * for a file outside the project in the web client or on a remote host without local file access.
- */
+/** Local pictures and MP4s reveal their original. Other project files open in Files. */
 export function showFileAction(path: string, projectPath: string | null, url: string) {
+  if (projectPath && isLocalProject(projectPath, isWeb) && revealMediaByName(path)) {
+    return { inFiles: false, show: () => window.kettu.media.reveal(url) }
+  }
   const ref = projectPath ? parseFileRef(path, projectPath) : null
   // Neither a browser nor this computer has a file manager of another host's (except local WSL 2 on Windows).
   if (!ref && !canRevealLocally(projectPath)) return null

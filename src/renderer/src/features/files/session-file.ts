@@ -10,10 +10,11 @@ import { isWeb } from '@renderer/lib/platform'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { openMarkdownPreview } from '@renderer/stores/markdown-preview'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
+import { revealMediaByName } from './file-location'
 import type { FileRef } from './file-refs'
 import { isHtmlFile, previewHtml } from './html-preview'
 import { isDocumentFile, openProjectFile } from './project-file'
-import { openFileInDefaultApp } from './shell-open'
+import { locateOutsideFile, openFileInDefaultApp } from './shell-open'
 
 export function openConfirmedFile(path: string, browser = false): void {
   void window.kettu.shell
@@ -22,7 +23,7 @@ export function openConfirmedFile(path: string, browser = false): void {
 }
 
 export function isMediaOrDocument(path: string): boolean {
-  return !!mediaKindOfName(path) || isDocumentFile(path)
+  return !!mediaKindOfName(path) || revealMediaByName(path) || isDocumentFile(path)
 }
 
 export function canPreviewOutside(path: string): boolean {
@@ -35,17 +36,15 @@ export function openOutsideSessionFile(
   projectPath: string | null,
   path: string,
   line: number | null,
-  source = false,
+  inPanel = false,
 ): void {
   if (isWeb || (projectPath && hostOfPath(projectPath) !== null)) return
   const session = sessionId ? useSessionsStore.getState().byId[sessionId] : null
   if (session && hostOfSession(session) !== null) return
-  if (session?.bot) {
-    void window.kettu.shell.locateItem(path).catch((error: unknown) => toast(errorMessage(error)))
-    return
-  }
-  if (HTML_PREVIEW_EXTENSION.test(path) && line === null && !source) {
-    return openConfirmedFile(path, true)
+  if (session?.bot) return locateOutsideFile(path)
+  if (!inPanel && line === null) {
+    if (revealMediaByName(path)) return locateOutsideFile(path)
+    if (HTML_PREVIEW_EXTENSION.test(path)) return openConfirmedFile(path, true)
   }
   const panel = resolveSessionSidePanel(sessionId)
   if (
@@ -85,7 +84,7 @@ export function sessionPage(sessionId: string | null, file: SessionFile): (() =>
 
 // Source and text files keep the editor. Common binary formats without a built-in viewer use the OS.
 function preferExternalApp(path: string): boolean {
-  return /\.(?:zip|7z|rar|tar|gz|bz2|xz|tgz|pages|numbers|keynote|psd|ai|sketch|fig|heic|heif|tiff?|avi|wmv|m4p|aiff?|wma|mid|midi)$/i.test(
+  return /\.(?:zip|7z|rar|tar|gz|bz2|xz|tgz|pages|numbers|keynote|psd|ai|sketch|fig|avi|wmv|m4p|aiff?|wma|mid|midi)$/i.test(
     path,
   )
 }
