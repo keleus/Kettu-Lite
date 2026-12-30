@@ -11,6 +11,7 @@ import {
   attentionTarget,
   attentionText,
 } from '@shared/attention'
+import { parseAttentionParts } from '@shared/attention-parts'
 import type { HostAttention } from '@shared/remote/host-admin'
 import type { IslandState } from '@shared/island'
 import { shownPercent, type LimitView } from '@shared/plan-limits'
@@ -261,6 +262,7 @@ export class IslandBridge {
   private wholeText = false
   private lite = false
   private supportsPopReceipt = false
+  private supportsBotReminders = false
   private readonly pendingPops = new Map<string, (shown: boolean) => void>()
   private readonly intents = new Map<string, string | null>()
   private summarizing = 0
@@ -482,17 +484,33 @@ export class IslandBridge {
     const front = 'front' in message ? message.front : undefined
     if (this.deps.windowFocused() && front?.any) return true
     if ('sessionId' in message && message.sessionId) {
-      const sessions = this.hosts.get(hostKey)?.feed.sessions
-      const session = sessions?.get(message.sessionId)
-      if (sessions && session && isBotSession(session, sessions)) return false
+      const host = this.hosts.get(hostKey)
+      const session = host?.feed.sessions.get(message.sessionId)
+      if (host && session && isBotSession(session, host.feed.sessions)) {
+        // Descendants and approval requests stay outside the island. A Bot alert carries
+        // only notification text, never a session row, request or open action.
+        if (
+          !this.supportsBotReminders ||
+          (message.kind !== 'turn-ended' && message.kind !== 'error') ||
+          message.sideSessionId ||
+          !(session.origin === 'bot_main' || session.origin === 'bot_work' || session.bot)
+        )
+          return false
+        const parts = parseAttentionParts(message.parts)
+        const name = parts?.kind === 'turn-ended' ? parts.session : message.title
+        const title = host.host
+          ? t('notifications.onHost', { host: host.host.name, title: name })
+          : name
+        return this.sessionPop({ ...message, title }, { row: null, botReminder: true })
+      }
     }
     // Flush deferred collapsed diffs or queued 50ms batches before emitting a pop so the helper's
     // grown banner and request auto-expand see the exact latest row metadata and pending requests.
     if (this.dirtyWhileCollapsed || this.flushTimer !== null) {
       this.flushNow(true)
     }
-    const { title, body } = attentionText(message)
     if (message.kind === 'plan-limit') {
+      const { title, body } = attentionText(message)
       const { sessionId } = message
       const row = sessionId ? this.rowKeyOf(hostKey, sessionId) : null
       const action: PopAction | null = row
@@ -528,15 +546,22 @@ export class IslandBridge {
             target: { kind: 'session', hostKey, sessionId: message.sessionId },
           })
         : null
+    return this.sessionPop(message, { row, ...(fallbackAction ? { action: fallbackAction } : {}) })
+  }
+
+  private sessionPop(
+    message: Exclude<HostAttention, { taskId: string } | { kind: 'plan-limit' }>,
+    target: { row: string | null; action?: string } | { row: null; botReminder: true },
+  ): Promise<boolean> | boolean {
+    const { title, body } = attentionText(message)
     const background = attentionBackgroundTasks(message)
     const pop: Extract<MainToIsland, { type: 'pop' }> = {
       type: 'pop',
-      row,
+      ...target,
       kind: message.kind,
       title,
       body: background > 0 ? t('notifications.stillRunning', { count: background, body }) : body,
       ...(background > 0 ? { label: islandT('pop.replied') } : {}),
-      ...(fallbackAction ? { action: fallbackAction } : {}),
     }
     if (!this.supportsPopReceipt) return this.send(pop)
     const receipt = String(++this.popSeq)
@@ -885,6 +910,8 @@ export class IslandBridge {
       this.deps.log.info(`The island ${message.version} is ready`)
       this.lite = message.features?.includes('liteApprovals') ?? false
       this.supportsPopReceipt = message.features?.includes('popReceipt') ?? false
+      this.supportsBotReminders =
+        this.supportsPopReceipt && message.features?.includes('botReminders') === true
       this.wholeText = message.features?.includes(WHOLE_TEXT_FEATURE) ?? false
       this.supportsDisplay = message.features?.includes(DISPLAY_FEATURE) ?? false
       this.setPhase('running')
@@ -1200,6 +1227,7 @@ export class IslandBridge {
     this.wholeText = false
     this.lite = false
     this.supportsPopReceipt = false
+    this.supportsBotReminders = false
     for (const finish of this.pendingPops.values()) finish(false)
     this.intents.clear()
     this.supportsDisplay = false

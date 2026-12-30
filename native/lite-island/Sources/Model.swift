@@ -36,6 +36,7 @@ enum Opener {
 
 struct Pop: Equatable {
   let id: Int
+  let botReminder: Bool
   let row: String?
   let kind: String
   let title: String
@@ -85,6 +86,10 @@ final class IslandModel: ObservableObject {
   @Published private(set) var mode: Mode = .hidden
   @Published private(set) var collapsed: Collapsed?
   @Published private(set) var pop: Pop?
+  @Published private(set) var botReminders: [Pop] = []
+  // Keep visible cards in place until collapse so reading one never shifts its neighbors.
+  private var seenBotReminders: Set<Int> = []
+  private static let maxBotReminders = 32
   @Published private(set) var queued = 0
   @Published private(set) var note: Note?
   @Published private(set) var pending: Set<String> = []
@@ -240,6 +245,7 @@ final class IslandModel: ObservableObject {
     if s.failed > 0 { parts.append(text("summary.failed", ["count": "\(s.failed)"])) }
     let done = rows.filter { $0.status == "unread" }.count
     if done > 0 { parts.append(text("summary.done", ["count": "\(done)"])) }
+    if !botReminders.isEmpty { parts.append(counted("botReminders", botReminders.count)) }
     if botRunning { parts.append(text("botRunning")) }
     if parts.isEmpty, let today = s.today, today > 0 {
       parts.append(text("today", ["count": "\(today)"]))
@@ -358,7 +364,7 @@ final class IslandModel: ObservableObject {
     }
     func counted(_ count: Int) -> Fact? { count > 1 ? .count(count) : nil }
     let unread = rows.filter { $0.status == "unread" }
-    let unreadCount = unread.count
+    let unreadCount = unread.count + model.botReminders.count
 
     let waiting = rows.filter { $0.status == "waiting" || $0.status == "sign_in" }
     if !waiting.isEmpty || model.taskRequests > 0 {
@@ -409,8 +415,13 @@ final class IslandModel: ObservableObject {
     }
     if model.botRunning {
       return Collapsed(
-        agents: [], signal: .running(.chase), fact: nil, unreadCount: 0,
+        agents: [], signal: .running(.chase), fact: nil, unreadCount: unreadCount,
         title: model.text("botRunning"), botOnly: true)
+    }
+    if !model.botReminders.isEmpty {
+      return Collapsed(
+        agents: [], signal: .unread, fact: nil, unreadCount: unreadCount,
+        title: model.counted("botReminders", unreadCount))
     }
     return nil
   }
@@ -429,10 +440,18 @@ final class IslandModel: ObservableObject {
     guard let kind = message.kind else { return }
     let receipt = message.receipt
     let item = Pop(
-      id: nextPop, row: message.row, kind: kind, title: message.title ?? "",
-      body: message.body ?? "", label: message.label, mark: message.mark, percent: message.percent,
-      action: message.action)
+      id: nextPop, botReminder: message.botReminder == true, row: message.row, kind: kind,
+      title: message.title ?? "", body: message.body ?? "", label: message.label, mark: message.mark,
+      percent: message.percent, action: message.action)
     nextPop += 1
+    if item.botReminder {
+      guard botReminders.count < Self.maxBotReminders, !(mode == .open && asking) else {
+        if let receipt { send(.popResult(receipt: receipt, shown: false)) }
+        return
+      }
+      botReminders.insert(item, at: 0)
+      collapsed = Self.collapse(rows, model: self)
+    }
     onAnnounce?([item.title, item.body].filter { !$0.isEmpty }.joined(separator: ", "))
     // What needs an answer opens the island at its card, without a hint to hover first, and keeps
     // an island the pointer opened open until it is answered.
@@ -442,12 +461,12 @@ final class IslandModel: ObservableObject {
       } else {
         openForRequest(item)
       }
-      acknowledgePop(receipt: receipt, row: item.row, expectOpen: true)
+      acknowledgePop(item, receipt: receipt)
       return
     }
     if mode == .open {
-      let visibleInList = item.row.map { key in listRows.contains { $0.key == key } } ?? false
-      acknowledgePop(receipt: receipt, row: item.row, expectOpen: true, overrideShown: visibleInList)
+      let listed = item.row.map { key in listRows.contains { $0.key == key } } ?? false
+      acknowledgePop(item, receipt: receipt, listed: listed)
       return
     }
     // A newer pop of the session showing takes its place, as a used-up limit does the failed turn
@@ -456,7 +475,7 @@ final class IslandModel: ObservableObject {
       pops[0] = item
       pop = item
       holdPop()
-      acknowledgePop(receipt: receipt, row: item.row, expectOpen: false)
+      acknowledgePop(item, receipt: receipt)
       return
     }
     // A newer pop of the same session replaces the one waiting in line.
@@ -473,28 +492,43 @@ final class IslandModel: ObservableObject {
     pops = (showing.map { [$0] } ?? []) + rest
     queued = max(0, pops.count - 1)
     if mode != .grown { showNextPop() }
-    acknowledgePop(receipt: receipt, row: item.row, expectOpen: false)
+    acknowledgePop(item, receipt: receipt)
   }
 
-  private func acknowledgePop(
-    receipt: String?,
-    row: String?,
-    expectOpen: Bool,
-    overrideShown: Bool? = nil
-  ) {
+  private func acknowledgePop(_ item: Pop, receipt: String?, listed: Bool? = nil) {
     guard let receipt else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
       guard let self else { return }
       let visible = self.isPanelVisible?() ?? false
       let shown: Bool
-      if let overrideShown {
-        shown = visible && overrideShown
-      } else if expectOpen {
-        shown = visible && (self.mode == .open || self.mode == .grown)
+      if item.botReminder {
+        // A queued alert is also available on expansion. Retract it if main must fall back.
+        shown = visible || !self.botReminders.contains { $0.id == item.id }
+        if !shown { self.dismissBotReminder(item.id) }
       } else {
-        shown = visible && (self.mode == .grown || self.mode == .open)
+        shown = visible && (listed ?? (self.mode == .open || self.mode == .grown))
       }
       self.send(.popResult(receipt: receipt, shown: shown))
+    }
+  }
+
+  func sawBotReminder(_ id: Int) {
+    guard mode == .open, opener != .request, !asking, isPanelVisible?() == true else { return }
+    seenBotReminders.insert(id)
+  }
+
+  func dismissBotReminder(_ id: Int) {
+    seenBotReminders.remove(id)
+    botReminders.removeAll { $0.id == id }
+    collapsed = Self.collapse(rows, model: self)
+    pops.removeAll { $0.id == id }
+    if pop?.id == id {
+      showNextPop()
+    } else {
+      queued = max(0, pops.count - 1)
+    }
+    if mode == .open, botReminders.isEmpty, rows.isEmpty, !botRunning, notices.isEmpty, !asking {
+      collapse()
     }
   }
 
@@ -620,6 +654,11 @@ final class IslandModel: ObservableObject {
     measuring = false
     guard mode == .open || mode == .grown else { return }
     let wasOpen = mode == .open
+    if !seenBotReminders.isEmpty {
+      botReminders.removeAll { seenBotReminders.contains($0.id) }
+      seenBotReminders.removeAll()
+      collapsed = Self.collapse(rows, model: self)
+    }
     popTimer?.invalidate()
     pops.removeAll()
     pop = nil

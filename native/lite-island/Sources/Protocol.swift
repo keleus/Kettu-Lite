@@ -174,6 +174,7 @@ struct MainMessage: Decodable {
   let row: String?
   let kind: String?
   let receipt: String?
+  let botReminder: Bool?
   let title: String?
   let body: String?
   let label: String?
@@ -189,7 +190,7 @@ struct MainMessage: Decodable {
     case type, version, locale, strings, colorMode, style, display, displayId, reduceMotion
     case stuckAfterMs, seq, rows, requests, summary
     case removedRows, order, removedRequests, requestOrder, row, kind, receipt, title, body, label
-    case id, result, message, notices, mark, percent, action
+    case id, result, message, notices, mark, percent, action, botReminder
     case protocolVersion = "protocol"
   }
 }
@@ -216,7 +217,7 @@ enum HelperMessage {
         "type": "ready",
         "protocol": islandProtocol,
         "version": helperVersion,
-        "features": ["liteApprovals", "display", "popReceipt"],
+        "features": ["liteApprovals", "display", "popReceipt", "botReminders"],
       ]
     case .popResult(let receipt, let shown):
       return ["type": "popResult", "receipt": receipt, "shown": shown]

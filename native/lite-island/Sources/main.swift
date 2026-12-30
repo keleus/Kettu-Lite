@@ -140,7 +140,9 @@ func handle(_ line: Data) {
       channel.send(.resync)
     }
   case "pop":
-    log("Pop \(message.kind ?? "?") for \(message.row ?? "Kettu"): \(message.title ?? "")")
+    if message.botReminder != true {
+      log("Pop \(message.kind ?? "?") for \(message.row ?? "Kettu"): \(message.title ?? "")")
+    }
     model.pop(message)
   case "answered":
     let result = message.result ?? "?"

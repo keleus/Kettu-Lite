@@ -10,6 +10,9 @@
     "sessions": "{{count}} sessions",
     "session": "1 session",
     "botRunning": "Bot is running",
+    "botReminders_one": "{{count}} Bot reminder",
+    "botReminders_other": "{{count}} Bot reminders",
+    "gotIt": "Got it",
     "status": {
       "running": "Running",
       "waiting": "Needs you",

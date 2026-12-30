@@ -754,6 +754,7 @@ struct PanelContent: View {
                 .onChange(of: proxy.size.height) { model.setPanelHeight($0) }
             })
       }
+      .coordinateSpace(name: "islandScroll")
       .scrollIndicators(.never)
       .frame(height: max(0, model.frameSize().height - model.openTopBand))
     }
@@ -780,7 +781,10 @@ struct PanelBody: View {
           .padding(.horizontal, Metrics.bodyInset)
           .padding(.vertical, 2)
       } else {
-        if model.rows.isEmpty && !model.botRunning {
+        ForEach(model.botReminders, id: \.id) { reminder in
+          BotReminderCard(model: model, reminder: reminder, measuring: staticSignals)
+        }
+        if model.rows.isEmpty && !model.botRunning && model.botReminders.isEmpty {
           EmptyPanel(model: model)
         } else {
           let oneLine = model.rows.count > Metrics.twoLineRows
@@ -823,6 +827,50 @@ struct PanelBody: View {
         }
         PanelFooter(model: model)
       }
+    }
+  }
+}
+
+private struct BotReminderCard: View {
+  @ObservedObject var model: IslandModel
+  let reminder: Pop
+  let measuring: Bool
+  @State private var visible = false
+
+  var body: some View {
+    let (status, color) = model.pill(for: reminder.kind)
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 8) {
+        Pill(text: reminder.label ?? status, color: color)
+        Text(reminder.title)
+          .font(Fonts.ui(13, .semibold))
+          .foregroundColor(Theme.text)
+          .lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        ActionButton(label: model.text("gotIt"), style: "dismiss") {
+          model.dismissBotReminder(reminder.id)
+        }
+      }
+      if !reminder.body.isEmpty {
+        Text(reminder.body)
+          .font(Fonts.ui(12))
+          .foregroundColor(Theme.quote)
+          .lineLimit(3)
+      }
+    }
+    .padding(Metrics.bodyInset)
+    .background(RoundedRectangle(cornerRadius: Metrics.collapsedRadius).fill(Theme.card))
+    .padding(.bottom, 6)
+    .onGeometryChange(for: Bool.self) { proxy in
+      // Neither the hidden sizing pass nor cards below the scroll viewport count as seen.
+      let frame = proxy.frame(in: .named("islandScroll"))
+      return !measuring && frame.minY >= 0
+        && frame.maxY <= model.frameSize().height - model.openTopBand
+    } action: { visible = $0 }
+    .task(id: visible) {
+      guard visible else { return }
+      try? await Task.sleep(for: .milliseconds(350))
+      if !Task.isCancelled { model.sawBotReminder(reminder.id) }
     }
   }
 }

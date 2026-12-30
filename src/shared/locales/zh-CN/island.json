@@ -10,6 +10,8 @@
     "session": "1 个会话",
     "sessions": "{{count}} 个会话",
     "botRunning": "Bot 正在运行",
+    "botReminders_other": "{{count}} 条 Bot 提醒",
+    "gotIt": "知道了",
     "status": {
       "running": "正在运行",
       "waiting": "等你处理",

@@ -14,6 +14,7 @@ export const ISLAND_PROTOCOL = 4
  * - `wholeText`: draws a request's whole text however long, and takes an answer that allows it only
  *   once all of the text was on screen.
  * - `popReceipt`: acknowledges session pops after checking the row and panel.
+ * - `botReminders`: keeps rowless Bot alerts until seen, without a navigation action.
  * - `display`: supports `display` preference updates and `windowDisplay` focus hints.
  */
 export const WHOLE_TEXT_FEATURE = 'wholeText'
@@ -206,6 +207,7 @@ export type MainToIsland =
       row: string | null
       kind: PopKind
       receipt?: string
+      botReminder?: true
       title: string
       body: string
       /** Says the state in place of the kind's own word; an older helper ignores it. */
