@@ -1,4 +1,4 @@
-// The empty side panel previews the files, Git changes, terminal and attached devices.
+// The empty side panel previews the files, Git changes, terminal, side chats and attached devices.
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChangedFile } from '@shared/git'
@@ -10,7 +10,7 @@ import { useFilesStore } from '@renderer/stores/files'
 import { useGitStore } from '@renderer/stores/git'
 import { changeSquares, changedLines, topLines, type FileLine } from './surface-picture-lines'
 
-export type PictureId = 'terminal' | 'files' | 'git' | 'devices'
+export type PictureId = 'terminal' | 'side' | 'files' | 'git' | 'devices'
 
 /** How many of the changed files the Git card lists. */
 const LISTED_CHANGES = 2
@@ -34,6 +34,23 @@ function TerminalPicture({ folder }: { folder: string | null }) {
         <i />
       </span>
     </span>
+  )
+}
+
+function SidePicture() {
+  return (
+    <>
+      <span className="ksc-paper ksc-main">
+        <i className="w-[44%]" />
+        <i className="w-[36%]" />
+        <i className="w-[40%]" />
+      </span>
+      <span className="ksc-mini">
+        <i />
+        <i className="w-[88%]" />
+        <i className="w-[64%]" />
+      </span>
+    </>
   )
 }
 
@@ -131,7 +148,8 @@ export function SurfacePicture({
   if (id === 'terminal') {
     const folder = projectPath?.split(/[\\/]/).filter(Boolean).at(-1) ?? null
     picture = <TerminalPicture folder={off ? null : folder} />
-  } else if (id === 'devices') picture = <DevicesPicture />
+  } else if (id === 'side') picture = <SidePicture />
+  else if (id === 'devices') picture = <DevicesPicture />
   else if (off || projectPath === null) picture = <BlankPaper />
   else if (id === 'files') picture = <FilesPicture projectPath={projectPath} />
   else picture = <GitPicture projectPath={projectPath} />

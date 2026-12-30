@@ -18,7 +18,7 @@ import {
   type Layout,
   type LayoutChangedMeta,
 } from 'react-resizable-panels'
-import { lazyPart } from '@renderer/components/lazy-part'
+import { lazyPart, lazySoon } from '@renderer/components/lazy-part'
 import { PartBoundary } from '@renderer/components/part-boundary'
 import { onAppEvent } from '@renderer/app/events'
 import {
@@ -40,6 +40,7 @@ import {
   usePreviewChatStore,
 } from '@renderer/stores/preview-chat'
 import { useSessionsStore } from '@renderer/stores/sessions'
+import { useSideWindow } from '@renderer/stores/sides'
 import {
   createTerminal,
   finishTerminalLoad,
@@ -56,6 +57,8 @@ import {
   newSessionPanelHost,
   panelBrowserSession,
   panelSession,
+  shownDoc,
+  SIDE_NOTICE_KEY,
   type SidePane,
   type TerminalPlacement,
   toggleTerminal,
@@ -65,7 +68,7 @@ import {
 import { useNarrowWindow, usePhoneWindow } from './narrow'
 import { OverlayBoundaryContext } from './overlay-boundary'
 import { RowEndContext } from './corner'
-import { SHEET, SHEET_PANEL } from './sheet'
+import { SHEET, SHEET_HEAD, SHEET_PANEL } from './sheet'
 import { beginShellResize, createShellResizeDeferrer } from './shell-resize'
 import {
   buildSidePanelLayout,
@@ -85,8 +88,14 @@ import {
   type PaneGlidePosition,
 } from './side-panel-glide'
 import { PaneBody, PaneEmpty, PaneIcon } from './panel-button'
-import { SURFACE_ICON } from './surface-rows'
-import { SurfacesPane, SurfaceTabs } from './surface-tabs'
+import { SURFACE_ICON } from './surface-icons'
+
+const SurfaceTabs = lazySoon(() =>
+  import('./surface-tabs').then((module) => ({ default: module.SurfaceTabs })),
+)
+const SurfacesPane = lazySoon(() =>
+  import('./surfaces-pane').then((module) => ({ default: module.SurfacesPane })),
+)
 
 const TerminalBottomDock = lazyPart(() =>
   import('@renderer/features/terminal/terminal-bottom-dock').then((module) => ({
@@ -112,6 +121,7 @@ const BoardPane = lazyPart(() => import('@renderer/features/board/board-pane'))
 const SwarmPane = lazyPart(() => import('@renderer/features/swarm/swarm-pane'))
 const GitPane = lazyPart(() => import('@renderer/features/git/pane/git-pane'))
 const PluginPane = lazyPart(() => import('@renderer/features/plugin-views/plugin-pane'))
+const SideChatPane = lazyPart(() => import('@renderer/features/side-window/side-chat-pane'))
 
 // Stable kebab-case `data-kettu-pane` value for every side-panel pane kind.
 const SIDE_PANE_ATTR: Record<SidePane, string> = {
@@ -131,6 +141,7 @@ const SIDE_PANE_ATTR: Record<SidePane, string> = {
   plugin: 'plugin',
   board: 'board',
   swarm: 'swarm',
+  side: 'side-chat',
 }
 
 // The content and the panel share one minimum width.
@@ -310,6 +321,12 @@ export function SidePanelArea({
   const touched = () => {
     if (renderPanel) keepSidePanelOpen(renderPanel)
   }
+  const doc = useViewStore((s) => shownDoc(s, renderPanel))
+  const renderSessionId = renderPanel ? panelSession(renderPanel) : null
+  const cannotAskInPanel = useSideWindow(
+    renderSessionId ?? '',
+    (window) => window.cannotAskHome === 'panel',
+  )
   const desiredWidth = held === 'swarm' ? SWARM_PANEL_WIDTH : null
   const minContentRoom = held === 'swarm' ? MIN_WIDTH : CONTENT_ROOM
   const fits =
@@ -898,11 +915,17 @@ export function SidePanelArea({
                     onWheelCapture={touched}
                     onDropCapture={touched}
                   >
-                    <SurfaceTabs
-                      panel={renderPanel}
-                      projectPath={renderProjectPath}
-                      maximized={maximized}
-                    />
+                    <PartBoundary
+                      fallback={
+                        <div className={cn('kp-head kp-head--tabs app-region-drag', SHEET_HEAD)} />
+                      }
+                    >
+                      <SurfaceTabs
+                        panel={renderPanel}
+                        projectPath={renderProjectPath}
+                        maximized={maximized}
+                      />
+                    </PartBoundary>
                     {held === 'terminal' ? (
                       renderProjectPath ? (
                         <PartBoundary fallback={<div className="min-h-0 flex-1" />}>
@@ -969,6 +992,17 @@ export function SidePanelArea({
                           )
                         ) : held === 'plugin' ? (
                           <PluginPane panel={renderPanel} projectPath={renderProjectPath} />
+                        ) : held === 'side' ? (
+                          renderSessionId && (doc?.kind === 'side' || cannotAskInPanel) ? (
+                            <SideChatPane
+                              key={doc?.kind === 'side' ? doc.id : SIDE_NOTICE_KEY}
+                              panel={renderPanel}
+                              sessionId={renderSessionId}
+                              sideId={doc?.kind === 'side' ? doc.id : null}
+                            />
+                          ) : (
+                            <UnavailablePane kind="side" reason="firstMessage" />
+                          )
                         ) : null}
                       </PartBoundary>
                     )}

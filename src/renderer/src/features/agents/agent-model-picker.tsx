@@ -131,6 +131,7 @@ import { ProviderModelMark } from '@renderer/features/session/composer/model-mar
 import { levelsTranslate, useLevelName } from '@renderer/features/session/composer/level-name'
 import { useOptionNames } from '@renderer/features/session/composer/option-names'
 import { isSelect } from '@renderer/features/session/composer/options'
+import { sideModelRows, type SideModelHints } from './side-model-rows'
 import { pickerModels } from '@renderer/features/session/composer/picker-models'
 import { modelRating } from '@renderer/features/session/composer/model-ratings'
 import { hostOfEndpoints } from '@renderer/features/settings/providers/helpers'
@@ -250,7 +251,7 @@ export interface UnifiedModelPick {
   pendingOptions: Record<string, string | boolean>
 }
 
-export interface AgentModelPickerProps {
+export interface AgentModelPickerProps extends SideModelHints {
   /** Host whose agents and options this picker shows; null for this computer. */
   hostId: string | null
   /** Owning session id when `surface === 'session'`; isolates optimistic picks per session. */
@@ -347,6 +348,8 @@ export interface AgentModelPickerProps {
   onConfirmPick?: (next: BotAgentChoice) => void
   /** Optional footer idle caption override. */
   idleCaptionOverride?: string
+  /** Whether picking a model persists as the agent's global default (false in side chats). */
+  rememberSelection?: boolean
 }
 
 const isModelOption = (o: ConfigOption): o is SelectOption => o.category === 'model' && isSelect(o)
@@ -453,6 +456,9 @@ export const AgentModelPicker = memo(function AgentModelPicker({
   onEscape,
   onConfirmPick,
   idleCaptionOverride,
+  rememberSelection = true,
+  mainModelTag = null,
+  tooLongContext = null,
 }: AgentModelPickerProps) {
   const { t, i18n } = useTranslation('composer')
   const { t: tSession } = useTranslation('session')
@@ -1795,8 +1801,18 @@ export const AgentModelPicker = memo(function AgentModelPicker({
     changeOpen,
   })
 
-  const groupedModels = groupedSplit.direct
-  const groupedMore = groupedSplit.more
+  const { direct: groupedModels, more: groupedMore } = useMemo(
+    () =>
+      sideModelRows(
+        groupedSplit,
+        shownId,
+        mainModelTag,
+        tooLongContext,
+        hostProviders,
+        basePicker.byValue,
+      ),
+    [groupedSplit, shownId, mainModelTag, tooLongContext, hostProviders, basePicker.byValue],
+  )
   const rowSources = groupedSplit.sources
   // Room the favorites leave goes to the models used last, never to ones the user has not picked.
   const showsPins = Boolean(shownPins.some((id) => groupedModels.some((row) => row.id === id)))
@@ -2436,11 +2452,13 @@ export const AgentModelPicker = memo(function AgentModelPicker({
         currentHasReasoning: currentReasoning,
       })
       const modelEntry = provider.models.find((m) => m.id === decoded.modelId)
-      void rememberAgentModelSelection(hostId, shownId, {
-        kind: 'provider',
-        providerId: provider.id,
-        model: decoded.modelId,
-      })
+      if (rememberSelection) {
+        void rememberAgentModelSelection(hostId, shownId, {
+          kind: 'provider',
+          providerId: provider.id,
+          model: decoded.modelId,
+        })
+      }
       onPickProvider?.(
         shownId,
         {
@@ -2456,8 +2474,9 @@ export const AgentModelPicker = memo(function AgentModelPicker({
     }
     // Remember switching back to official only when this agent already uses providers (preserves zero-intrusion passthrough).
     if (
-      shownProviderConfig.defaultSelection?.kind === 'provider' ||
-      shownProviderConfig.bindings.length > 0
+      rememberSelection &&
+      (shownProviderConfig.defaultSelection?.kind === 'provider' ||
+        shownProviderConfig.bindings.length > 0)
     ) {
       void rememberAgentModelSelection(hostId, shownId, {
         kind: 'official',

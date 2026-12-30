@@ -114,7 +114,8 @@ import { JsonFile, type JsonFileOptions, type LogFn, type Migration } from './st
 import { LAST_TURN_REASONS } from './sessions/last-turn-reasons'
 import { movedChatFields, type MovedBotChat } from './sessions/moved-chat-record'
 import { withoutCommands } from './sessions/prompt-sender'
-import { sideRecordOf, type SideRecord } from './sessions/side-record'
+import { earlierOf, sideRecordOf, type EarlierAgent, type SideRecord } from './sessions/side-record'
+export type { EarlierAgent }
 import { isTurnOrigin, type TurnOrigin } from './turn-origin'
 import { UnreadableEntries, type UnreadableEntry } from './unreadable'
 import { isVersion } from './versions'
@@ -523,21 +524,6 @@ export interface PendingCarry {
   fallbackValues?: Record<string, string | boolean>
   /** Server-authoritative permission ceiling enforced when the takeover opens (from tool switches). */
   maxRank?: ModeRank
-}
-
-/** An agent that had a session before another took it over, and its own session for it. */
-export interface EarlierAgent {
-  agentId: AgentId
-  /** Its own session id; empty once it no longer resumes, as in a fork. */
-  acpSessionId: string
-  configDir?: string
-  /**
-   * Model API provider the native session ran under; `null` for the agent's official/native
-   * provider, and omitted on legacy records written before this field existed.
-   */
-  provider?: SessionProviderView | null
-  /** The takeover entry that ended its turns, so it has seen every entry before it. */
-  endedAt: string
 }
 
 export interface SessionsFile {
@@ -1308,36 +1294,6 @@ function botRefOf(value: unknown): { bot?: BotSessionRef } {
   }
 }
 
-function earlierProviderOf(value: unknown): { provider?: SessionProviderView | null } {
-  if (value === null) return { provider: null }
-  return sessionProviderOf(value)
-}
-
-/** The earlier agents a session lists; one that does not read is dropped, not the session. */
-function earlierOf(value: unknown): { earlier?: EarlierAgent[] } {
-  if (!Array.isArray(value)) return {}
-  const earlier = value.flatMap((item): EarlierAgent[] =>
-    isRecord(item) &&
-    isAgentId(item.agentId) &&
-    isString(item.acpSessionId) &&
-    isString(item.endedAt) &&
-    item.endedAt !== ''
-      ? [
-          {
-            agentId: item.agentId as AgentId,
-            acpSessionId: item.acpSessionId,
-            ...(isString(item.configDir) && item.configDir !== ''
-              ? { configDir: item.configDir }
-              : {}),
-            ...earlierProviderOf(item.provider),
-            endedAt: item.endedAt,
-          },
-        ]
-      : [],
-  )
-  return earlier.length > 0 ? { earlier } : {}
-}
-
 function configValuesOf(value: unknown): { config?: Record<string, string | boolean> } {
   if (!isRecord(value)) return {}
   const config = Object.fromEntries(
@@ -1847,7 +1803,7 @@ export function parseSessionsFile(
       ...(isString(item.configDir) && item.configDir !== '' ? { configDir: item.configDir } : {}),
       ...pullRequestsOf(item.pullRequests),
       ...dismissedReferencesOf(item.dismissedReferences),
-      ...earlierOf(item.earlier),
+      ...earlierOf(item.earlier, sessionProviderOf),
       ...carryOf(item.carry),
       ...worktreeOf(item.worktree),
       ...agentWorktreeOf(item.agentWorktree),
