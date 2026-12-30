@@ -4,7 +4,6 @@ import { isPreviewableHtmlPath } from '@shared/html-preview'
 import type { ClientForwardTunnel } from '@shared/remote/transfers'
 import { toast } from '@renderer/components/ui/toast'
 import { errorMessage, hostAt } from '@renderer/lib/host'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
 import { isWeb, platform } from '@renderer/lib/platform'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
@@ -53,11 +52,8 @@ export function useHtmlPreview(sessionId: string | null, folder: string | null):
 }
 
 /** The page's address; `path` is relative to the session's folder. */
-async function pageUrl(sessionId: string, path: string, folder?: string | null): Promise<string> {
-  const summary = useSessionsStore.getState().byId[sessionId]
-  const hostId = folder ? hostOfPath(folder) : summary ? hostOfSession(summary) : null
+async function remotePageUrl(hostId: string, sessionId: string, path: string): Promise<string> {
   const rawUrl = await hostAt(hostId, 'files.preview', { sessionId, path })
-  if (hostId === null) return rawUrl
   const parsed = URL.parse(rawUrl)
   if (!parsed) return rawUrl
   const remotePort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80))
@@ -70,7 +66,14 @@ async function pageUrl(sessionId: string, path: string, folder?: string | null):
 
 export async function previewHtml(sessionId: string, path: string): Promise<void> {
   try {
-    const url = await pageUrl(sessionId, path)
+    const summary = useSessionsStore.getState().byId[sessionId]
+    if (!summary || summary.archivedAt !== null || isWeb) return
+    const hostId = hostOfSession(summary)
+    if (hostId === null) {
+      await window.kettu.shell.previewHtml(sessionId, path)
+      return
+    }
+    const url = await remotePageUrl(hostId, sessionId, path)
     // Main hands the address of a window the page opens to the default browser.
     window.open(url, '_blank', 'noreferrer')
   } catch (error) {

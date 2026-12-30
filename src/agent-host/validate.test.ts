@@ -12,3 +12,17 @@ describe('sessions.sideAccess', () => {
     expect(() => validate({ sessionId: 's', access })).toThrow()
   })
 })
+
+describe('files.preview', () => {
+  const validate = createValidators('darwin')['files.preview']
+  const request = { sessionId: 's', path: 'page.html' }
+
+  it('only accepts a boolean file URL preference and discards a caller-supplied root', () => {
+    expect(validate(request)).toEqual(request)
+    expect(validate({ ...request, preferFile: true, root: '/' })).toEqual({
+      ...request,
+      preferFile: true,
+    })
+    expect(() => validate({ ...request, preferFile: 'true' })).toThrow()
+  })
+})

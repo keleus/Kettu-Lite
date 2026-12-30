@@ -354,7 +354,7 @@
   },
   "shell": {
     "previewPage": "Preview this local page in your browser?",
-    "previewScope": "For {{minutes}} minutes this page can read scripts, styles, images, fonts, audio and video in this folder and its subfolders. Only open pages you trust.",
+    "previewScope": "Simple pages open directly. If needed, a local server lets the page load scripts, styles, images, fonts, audio and video from this folder and its subfolders for {{minutes}} minutes. Only open pages you trust.",
     "openOutside": "Open this file in its default app?",
     "open": "Open",
     "cancel": "Cancel",

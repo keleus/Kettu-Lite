@@ -411,6 +411,7 @@ describe('mayUse', () => {
       'themes:install-marketplace',
       'shell:open-file',
       'shell:open-outside',
+      'shell:preview-html',
       'editors:open-default',
       'terminal-host:connect',
       'host-sessions:connect',
@@ -468,6 +469,7 @@ describe('mayUse', () => {
       'hosts:status',
       'shell:open-file',
       'shell:open-outside',
+      'shell:preview-html',
       'terminal-host:connect',
       'remote-desktop:connect',
       'tray:open',
@@ -1096,6 +1098,40 @@ describe('restart IPC boundaries', () => {
   })
 })
 
+describe('session HTML preview boundary', () => {
+  it('accepts only relative HTML page names before contacting the host', async () => {
+    const { previewSessionHtml } = await import('./html-preview')
+    const connectMain = vi.fn(() => null)
+    for (const path of [
+      null,
+      {},
+      '../page.html',
+      '/page.html',
+      'file:///page.html',
+      '.git/index.html',
+      'run.cmd',
+    ]) {
+      await expect(previewSessionHtml({ connectMain }, 's', path)).rejects.toThrow()
+    }
+    expect(connectMain).not.toHaveBeenCalled()
+  })
+
+  it('never launches a non-page file or a non-loopback preview address', async () => {
+    const { openBrowserPreview } = await import('./html-preview')
+    const launch = vi.fn(async () => {})
+    for (const address of [
+      'file:///tmp/run.cmd',
+      'file://host/tmp/page.html',
+      'javascript:alert(1)',
+      'https://example.com:8888/',
+      'http://127.0.0.1:8888@example.com/',
+    ]) {
+      await expect(openBrowserPreview(async () => address, launch)).rejects.toThrow()
+    }
+    expect(launch).not.toHaveBeenCalled()
+  })
+})
+
 describe('local file opens from outside the session folder', () => {
   it('requires approval and limits the page to the chosen HTML and local static assets', async () => {
     const { mkdtemp, realpath, rm, symlink, writeFile } = await import('node:fs/promises')
@@ -1123,8 +1159,13 @@ describe('local file opens from outside the session folder', () => {
       expect(approve).toHaveBeenCalledWith(page, true)
       expect(launch).not.toHaveBeenCalled()
       approve.mockResolvedValue(true)
+      const { pathToFileURL } = await import('node:url')
       close = await open(page, true)
-      const url = launch.mock.calls[0]![0]
+      expect(close).toBeUndefined()
+      expect(launch).toHaveBeenCalledWith(pathToFileURL(page).href)
+      await writeFile(page, '<script type="module" src="main.js"></script>')
+      close = await open(page, true)
+      const url = launch.mock.calls[1]![0]
       expect(new URL(url).hostname).toBe('127.0.0.1')
       expect((await fetch(url)).status).toBe(200)
       expect((await fetch(url, { method: 'POST' })).status).toBe(405)

@@ -1600,7 +1600,12 @@ export function projectsValidators(
     },
     'files.preview': (params) => {
       const o = fields(params)
-      return { sessionId: sessionId(o), path: relativePath(o, 'path', platform) }
+      const preferFile = optionalFlag(o, 'preferFile')
+      return {
+        sessionId: sessionId(o),
+        path: relativePath(o, 'path', platform),
+        ...(preferFile === undefined ? {} : { preferFile }),
+      }
     },
     'fs.roots': none,
     'fs.listDir': (params) => {

@@ -1,12 +1,12 @@
-// A session's HTML files served read-only on the loopback address, so Kettu's browser shows a page
-// with the styles, scripts and pictures it loads while `file:` stays closed to it.
+// Local browser previews can skip the read-only loopback server for self-contained pages.
 
 import { randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
+import { open, realpath, stat } from 'node:fs/promises'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { artifactFileType } from '@shared/artifact-files'
 import {
   checkPreviewRelativePath,
@@ -15,6 +15,7 @@ import {
   type HtmlPreviewBlockReason,
 } from '@shared/html-preview'
 import type { Platform } from '@shared/platform'
+import { isPlainLocalPath } from '@shared/reply-file-link'
 import { HostError, invalidParams, notFound } from './errors'
 import { t } from './i18n'
 import { statOutsidePath } from './outside-path'
@@ -33,6 +34,25 @@ const HOST = '127.0.0.1'
 /** Any port: a port tunnel to a remote host's preview passes on the Host of its own local port. */
 const HOST_HEADER = /^127\.0\.0\.1:\d{1,5}$/
 const TOKEN_BYTES = 24
+const MAX_INSPECTION_BYTES = 512 * 1024
+
+// Classic inline scripts, relative styles and images work from disk. Treat scripts we cannot
+// inspect and APIs that often require a same-origin server conservatively.
+const HTTP_DEPENDENCY =
+  /<script\b[^<>]*\s(?:src\s*=|type\s*=\s*["']?(?:module|importmap)\b)|\bmodulepreload\b|\b(?:fetch|import|Worker|SharedWorker|XMLHttpRequest|EventSource)\s*\(|\bserviceWorker\b/i
+
+async function canOpenFromDisk(file: string, size: number): Promise<boolean> {
+  if (size > MAX_INSPECTION_BYTES) return false
+  const handle = await open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(size + 1)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    if (bytesRead !== size || buffer.subarray(0, size).includes(0)) return false
+    return !HTTP_DEPENDENCY.test(buffer.toString('utf8', 0, size))
+  } finally {
+    await handle.close()
+  }
+}
 
 // No CORS header, so another site's page reads nothing; the token stays out of Referer headers.
 const HEADERS = {
@@ -43,7 +63,7 @@ const HEADERS = {
 } as const
 
 type ResolveResult =
-  | { ok: true; real: string; size: number }
+  | { ok: true; real: string; size: number; direct: boolean }
   | { ok: false; reason: HtmlPreviewBlockReason | 'not-found' }
 
 function refusedError(reason: HtmlPreviewBlockReason, relativePath: string): HostError {
@@ -79,8 +99,8 @@ export class HtmlPreviews {
 
   constructor(private readonly deps: HtmlPreviewsDeps) {}
 
-  /** The address of an HTML file of the session's folder; the server starts on the first. */
-  async url(sessionId: string, relativePath: string): Promise<string> {
+  /** Only a local desktop browser may opt into a file URL. All other callers get HTTP. */
+  async url(sessionId: string, relativePath: string, preferFile = false): Promise<string> {
     const folder = this.deps.folderOf(sessionId)
     if (folder === null) throw notFound(t('session.notFound'))
     const checked = checkPreviewRelativePath(relativePath, this.deps.platform)
@@ -95,6 +115,14 @@ export class HtmlPreviews {
         throw notFound(t('files.notExist', { path: relativePath }))
       }
       throw refusedError(resolved.reason, relativePath)
+    }
+    if (
+      preferFile &&
+      resolved.direct &&
+      isPlainLocalPath(resolved.real, this.deps.platform) &&
+      (await canOpenFromDisk(resolved.real, resolved.size).catch(() => false))
+    ) {
+      return pathToFileURL(resolved.real).href
     }
     const port = await this.start()
     let token = this.bySession.get(sessionId)
@@ -242,12 +270,15 @@ export class HtmlPreviews {
     const realSegments = paths.relative(root, real).split(paths.sep)
     const checked = checkPreviewSegments(realSegments, platform)
     if (!checked.ok) return checked
-    if (localPage) {
-      if (root !== paths.dirname(localPage) || real !== paths.join(root, ...segments))
-        return { ok: false, reason: 'outside' }
+    const linked = real !== paths.join(root, ...segments)
+    if (localPage && (root !== paths.dirname(localPage) || linked)) {
+      return { ok: false, reason: 'outside' }
     }
     const info = await stat(real).catch(() => null)
-    return info?.isFile() ? { ok: true, real, size: info.size } : { ok: false, reason: 'not-found' }
+    if (!info?.isFile()) return { ok: false, reason: 'not-found' }
+    // Serving a symlink through HTTP preserves the link's base for relative assets.
+    const direct = !linked && (platform === 'win32' || (info.mode & 0o111) === 0)
+    return { ok: true, real, size: info.size, direct }
   }
 }
 

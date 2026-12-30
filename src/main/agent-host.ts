@@ -771,8 +771,7 @@ export class AgentHost {
   }
 
   /**
-   * A port of main's own, served as a window's, for the notch island; null while the host is not
-   * running. Main calls only the island's methods on it.
+   * A local port for main's own requests, served as a window's. Null while the host is not running.
    */
   connectMain(events?: readonly string[]): MessagePortMain | null {
     if (this.host.state !== 'ready') return null

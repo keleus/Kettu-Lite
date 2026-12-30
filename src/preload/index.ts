@@ -503,6 +503,7 @@ const api: DesktopApi = {
   shell: {
     showDataFolder: () => invoke('shell:show-data-folder'),
     showItem: (path, withinRoot) => invoke('shell:show-item', path, withinRoot),
+    previewHtml: (sessionId, path) => invoke('shell:preview-html', sessionId, path),
     openOutside: (path, browser) => invoke('shell:open-outside', path, browser),
     locateItem: (path) => invoke('shell:locate-item', path),
     openFile: (path, withinRoot) => invoke('shell:open-file', path, withinRoot),

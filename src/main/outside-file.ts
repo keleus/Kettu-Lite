@@ -1,10 +1,11 @@
 import { basename, dirname } from 'node:path'
-import { dialog, shell, type BrowserWindow } from 'electron'
+import { dialog, type BrowserWindow } from 'electron'
 import { isPreviewableHtmlPath } from '@shared/html-preview'
 import type { Platform } from '@shared/platform'
 import { isPlainLocalPath } from '@shared/reply-file-link'
 import { HtmlPreviews } from '../agent-host/html-preview'
 import { statOutsidePath } from '../agent-host/outside-path'
+import { openBrowserPreview } from './html-preview'
 import { t } from './i18n'
 import { openLocalFile, resolveLocalFile } from './open-file'
 
@@ -44,7 +45,7 @@ export async function openOutsideFile(
   target: unknown,
   browser: unknown,
   approve: (resolved: string, browser: boolean) => Promise<boolean>,
-  launch = (url: string) => shell.openExternal(url),
+  launch?: (url: string) => Promise<void>,
 ): Promise<(() => void) | undefined> {
   const platform = process.platform as Platform
   if (
@@ -79,7 +80,11 @@ export async function openOutsideFile(
     log: (_, message) => console.warn(message),
   })
   try {
-    await launch(await pages.url('page', name))
+    const mode = await openBrowserPreview(
+      (preferFile) => pages.url('page', name, preferFile),
+      launch,
+    )
+    if (mode === 'file') return
     return () => void pages.stop()
   } catch (error) {
     await pages.stop()

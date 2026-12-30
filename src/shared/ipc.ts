@@ -591,6 +591,7 @@ export interface IpcInvokeContract
   'report:record': { args: [on: boolean]; result: ReportRecording | null }
   'shell:show-data-folder': { args: []; result: void }
   'shell:show-item': { args: [path: string, withinRoot?: string]; result: void }
+  'shell:preview-html': { args: [sessionId: string, path: string]; result: void }
   'shell:open-outside': { args: [path: string, browser: boolean]; result: void }
   'shell:locate-item': { args: [path: string]; result: void }
   'shell:open-file': { args: [path: string, withinRoot?: string]; result: void }
@@ -1967,7 +1968,9 @@ export interface KettuApi
      * checking that it still exists. Never opens it.
      */
     locateItem(path: string): Promise<void>
-    /** Confirm the full path before serving a local page or opening the default application. */
+    /** Resolve a relative HTML path through the active local session before opening the browser. */
+    previewHtml(sessionId: string, path: string): Promise<void>
+    /** Confirm the full path before previewing a local page or opening the default application. */
     openOutside(path: string, browser: boolean): Promise<void>
     /** Opens an existing local regular file in the system's default app; optional `withinRoot` enforces canonical containment. */
     openFile(path: string, withinRoot?: string): Promise<void>

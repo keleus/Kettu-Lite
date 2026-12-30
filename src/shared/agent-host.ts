@@ -4554,9 +4554,11 @@ export interface HostContract
     params: { projectPath: string; paths: string[]; permanently?: boolean }
     result: void
   }
-  // The address at which the agent host serves an HTML file of the session's folder, read-only on
-  // the loopback address, for Kettu's browser (or a paired desktop client forwarding that port).
-  'files.preview': { params: { sessionId: string; path: string }; result: string }
+  // A read-only loopback URL, or a file URL when requested by the local desktop for a static page.
+  'files.preview': {
+    params: { sessionId: string; path: string; preferFile?: boolean }
+    result: string
+  }
   // Host-wide filesystem browsing and editing outside project roots (for local windows and paired
   // owner devices). Paths may be absolute or `~`/`~/...`.
   'fs.roots': { params: void; result: HostFsRootsResult }

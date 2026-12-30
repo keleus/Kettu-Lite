@@ -172,8 +172,8 @@ function FileChip({
           type="button"
           data-file-ref=""
           data-folder-ref={folder ? '' : undefined}
-          data-icon-gap-start={!page ? iconGapStart : undefined}
-          data-icon-gap-end={!page ? iconGapEnd : undefined}
+          data-icon-gap-start={!previewPage ? iconGapStart : undefined}
+          data-icon-gap-end={!previewPage ? iconGapEnd : undefined}
           title={hoverOpen || menuOpen ? undefined : target}
           aria-label={t(
             previewPage ? 'link.openInBrowser' : markdown ? 'link.preview' : 'link.open',
@@ -256,7 +256,7 @@ function FileChip({
       </ContextMenuContent>
     </ContextMenu>
   )
-  if (!page) return chip
+  if (!previewPage) return chip
   return (
     <PageLink
       chip={chip}
@@ -469,6 +469,7 @@ export function OutsideFileLink({
   const page = local && HTML_PREVIEW_EXTENSION.test(path)
   const preview = local && !page && canPreviewOutside(path)
   const range = normalizeLineRange(file.line, file.endLine)
+  const previewPage = page && range === null
   const lineLabel = formatLineRange(range)
   const showIn = t('preview.showIn', { name: fileManagerName() })
   const copy = () => copyFilePathText(path)
@@ -480,7 +481,7 @@ export function OutsideFileLink({
     ? t('tree.copyPath')
     : folder
       ? showIn
-      : page && !range
+      : previewPage
         ? t('htmlPreview.inDefault')
         : preview || page
           ? t('preview.inSidePanel')
@@ -494,8 +495,8 @@ export function OutsideFileLink({
             type="button"
             data-file-ref=""
             data-folder-ref={folder ? '' : undefined}
-            data-icon-gap-start={!page ? iconGapStart : undefined}
-            data-icon-gap-end={!page ? iconGapEnd : undefined}
+            data-icon-gap-start={!previewPage ? iconGapStart : undefined}
+            data-icon-gap-end={!previewPage ? iconGapEnd : undefined}
             title={`${formatFileTarget(path, range)}\n${t('link.outside')}`}
             aria-label={`${action}: ${path} (${t('link.outside')})`}
             onClick={(event) => {
@@ -551,7 +552,7 @@ export function OutsideFileLink({
       </ContextMenuContent>
     </ContextMenu>
   )
-  return page ? (
+  return previewPage ? (
     <PageLink
       chip={chip}
       preview={browser}

@@ -741,6 +741,7 @@ export class AgentHost {
       this.sessions.archiveInactive(sessionId, idleMs, wanted),
     log: (level, message) => this.diagnostics.log(level, message),
   })
+  private readonly mainPorts = new Set<string>()
   private readonly htmlPreviews: HtmlPreviews
   private gitUnsubscribe: (() => void)[] = []
   /** Ports keeping a project's git status live, by path key. */
@@ -5509,7 +5510,9 @@ export class AgentHost {
       channel.close()
       return ''
     }
-    return this.hub.add(channel, device, events, windowId)
+    const portId = this.hub.add(channel, device, events, windowId)
+    if (windowId === -1 && !device) this.mainPorts.add(portId)
+    return portId
   }
 
   /** 按窗口设置补丁节流间隔，恢复可见（0ms）时立即冲刷积压补丁。 */
@@ -5523,6 +5526,7 @@ export class AgentHost {
   }
 
   private portClosed(portId: string): void {
+    this.mainPorts.delete(portId)
     this.load.portClosed(portId)
     this.mcpDrafts.delete(portId)
     this.pluginProjectAdds.portClosed()
@@ -11514,7 +11518,8 @@ export class AgentHost {
         ),
       'files.delete': ({ projectPath, paths, permanently }) =>
         this.filesCall(projectPath, (root) => this.files.delete(root, paths, permanently === true)),
-      'files.preview': ({ sessionId, path }) => this.htmlPreviews.url(sessionId, path),
+      'files.preview': ({ sessionId, path, preferFile }, { portId }) =>
+        this.htmlPreviews.url(sessionId, path, preferFile && this.mainPorts.has(portId)),
       'fs.roots': () => this.hostFs.roots(),
       'fs.listDir': ({ path, includeHidden, limit }) =>
         this.hostFs.listDir({

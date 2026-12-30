@@ -149,6 +149,7 @@ import { registerConfigSyncIpc, type ConfigSyncIpcHost } from './sync/ipc'
 import { registerCaretIpc } from './caret-ipc'
 import { registerUnreadFilesIpc } from './unread-files-ipc'
 import { notifyTest, previewNotificationSound } from './notifications'
+import { previewSessionHtml } from './html-preview'
 import { requestOutsideFile } from './outside-file'
 import { locateOutsideItem, openLocalFile, showLocalItem } from './open-file'
 import { requestComputerPermission } from './computer-use'
@@ -1444,6 +1445,9 @@ export function registerIpcHandlers({
     }
     shell.showItemInFolder(absolutePath(target))
   })
+  handle('shell:preview-html', 2, (_, id, path) =>
+    previewSessionHtml(agentHost, sessionId(id), path),
+  )
   handle('shell:open-outside', 2, ({ window }, target, browser) =>
     requestOutsideFile(window, target, browser),
   )
