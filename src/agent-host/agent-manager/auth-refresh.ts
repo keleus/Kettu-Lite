@@ -163,7 +163,7 @@ export async function readStandaloneCliLimits(slot: Slot, host: CliLimitsProbeHo
       host.signedOut(slot)
       return
     }
-    // 先写入已读到的账号信息，即使后续配额接口失败也不至于账号区一直空白。
+    // A failed limit lookup must not hide a known account.
     if (status.account && !throughGateway(slot)) {
       host.setAccount(slot, status.account)
     }
@@ -209,7 +209,7 @@ export async function readStandaloneCliLimits(slot: Slot, host: CliLimitsProbeHo
       host.signedOut(slot)
       return
     }
-    // 先写入已读到的账号身份，即使后续配额接口失败或套餐无正数额度也不拖垮已登录状态。
+    // Keep the identity even when usage fails or the plan has no positive quota.
     if (status.account && !throughGateway(slot)) {
       host.setAccount(slot, status.account)
     }
@@ -318,7 +318,7 @@ export async function syncGlmSignIn(
 }
 
 /**
- * 零解密探测 ZCode 的 OAuth/个人配置登录态，并在多账号隔离目录首次登录前排他初始化受管密钥文件。
+ * Read ZCode sign-in state without decrypting it. Initialize isolated keys exclusively.
  */
 export async function syncZCodeSignIn(
   host: LocalKeySignInHost,

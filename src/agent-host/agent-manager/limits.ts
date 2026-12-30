@@ -575,7 +575,7 @@ export class UsageLimits {
         this.host.emit(slot)
         return
       } else if ((!force && neverSignedIn) || cleared) {
-        // 后台或配额浮层刷新到从未登录的闲置实例（或刚移除自定义网关）时，先做无副作用 CLI 探测：
+        // Probe idle accounts without launching an agent for background refreshes.
         // 已登录订阅或配了自定义网关则自动补齐；未登录则静默跳过，避免拉起 SDK 并误弹侧边栏「需要登录」。
         await this.host.readClaudeAuthStatus(slot, { force: cleared, reportSignedOut: false })
         if (claudeWithoutSubscription(slot)) {
@@ -668,7 +668,7 @@ export class UsageLimits {
       return
     }
     if (slot.def.id === 'codex' && probePlan && wasRunning && connection.readAuthStatus) {
-      // 强制刷新已运行实例时刷新令牌以同步套餐变更；冷启/重启实例已在 launch() 读取最新凭据。
+      // A fresh process already read the credentials. Only force a refresh on reuse.
       try {
         await connection.readAuthStatus({ force: true })
       } catch (error) {

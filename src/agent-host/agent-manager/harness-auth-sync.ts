@@ -315,7 +315,7 @@ export function openCodeConnectedAccountsKey(providers: readonly AgentProvider[]
   return entries.join('|')
 }
 
-/** 解析当前 Grok CLI 去掉 ACP 启动参数后的命令、基础参数与环境变量。 */
+/** Resolve the Grok command and environment without ACP arguments. */
 export function grokCliBase(
   host: GrokCliHost,
   slot: Slot,
@@ -335,8 +335,8 @@ export function grokCliBase(
 }
 
 /**
- * 带缓存、在途去重与超时保护地调用 `grok whoami`（缺邮箱或套餐时回退 `grok about`），
- * 用于在 `_x.ai/auth/info` 缺少邮箱时补全真实邮箱与订阅等级。
+ * Cache and coalesce bounded Grok identity probes. Fall back to grok about
+ * when the auth endpoint and grok whoami omit the email or plan.
  */
 export async function readGrokCliIdentity(
   host: GrokCliHost,
@@ -410,8 +410,8 @@ export async function readGrokCliIdentity(
 }
 
 /**
- * 当新版 Grok（如 2.0 / 1.0.104 Cursor 统一构建）移除 `_x.ai/billing` 时，回退调用
- * `grok usage --json`（并在必要时再试纯文本 `grok usage`）读取套餐与用量。
+ * Some Grok builds omit the billing endpoint. Try grok usage with JSON
+ * first and fall back to plain text.
  */
 export async function readGrokCliUsage(
   host: GrokCliHost,
@@ -449,7 +449,7 @@ export async function readGrokCliUsage(
     const input = toUsageInput(jsonRun)
     const parsed = parseGrokCliUsage(input, now)
     if (parsed.kind !== 'unavailable') return parsed
-    // 若命令明确说明当前路由/后台不支持 `grok usage`，无需重复再跑一次纯文本命令。
+    // Skip the text retry if this route has no usage command.
     if (
       /can't show your plan's usage|can't report usage yet/i.test(
         `${input.stdout}\n${input.stderr}`,

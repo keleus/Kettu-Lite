@@ -234,7 +234,7 @@ async function readRuntimeAuth(dataDir: string, region: MiniMaxRegion): Promise<
   }
 }
 
-/** 检查 0.8.x 共享 OAuth 状态文件是否已明确标记为登出（anonymous），并返回其修改时间。 */
+/** Return the timestamp of an explicit anonymous state in the 0.8.x OAuth file. */
 async function readSharedOAuthSignedOut(namespaceDir: string): Promise<number | null> {
   const file = path.join(namespaceDir, 'auth-state.json')
   try {
@@ -316,7 +316,7 @@ async function readRegionAccount(
     readSharedOAuth(dataDir, region, now),
   ])
   if (oauth.kind === 'signed_out') {
-    // 0.8.x 明确登出记录不早于旧版 0.7.x 凭据时，不再回退复活旧版 local-runtime.auth.json。
+    // A newer logout must take precedence over stale 0.7.x credentials.
     if (runtime.kind !== 'found' || oauth.mtimeMs >= runtime.credential.mtimeMs) {
       return { kind: 'missing' }
     }

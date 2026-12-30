@@ -42,36 +42,16 @@ import type {
   McpTerminalTarget,
 } from './mcp-terminal'
 import type {
-  DetectedSource,
-  MigratedBot,
-  MigratedBotMemory,
-  MigratedBotRoutine,
-  MigratedProject,
-  MigratedRepoInitScript,
-  MigratedSession,
-  MigratedTranscriptTurn,
-  MigrationApplyOptions,
   MigrationApplyParams,
-  MigrationApplyPhase,
   MigrationApplyResult,
   MigrationCacheStatus,
   MigrationCancelApplyParams,
   MigrationCancelScanParams,
   MigrationDetectResult,
-  MigrationImportTier,
   MigrationInspectOfflineParams,
   MigrationPlanPreview,
-  MigrationPlanV1,
-  MigrationPreviewSummary,
   MigrationProgressEvent,
-  MigrationProgressStage,
   MigrationScanParams,
-  MigrationSourceId,
-  MigrationWarning,
-  MigratorBundleInfo,
-  MigratorReleaseManifest,
-  SkippedItem,
-  SkippedItemCategory,
 } from './migration-contract'
 export type {
   DetectedSource,
@@ -104,7 +84,7 @@ export type {
   MigratorReleaseManifest,
   SkippedItem,
   SkippedItemCategory,
-}
+} from './migration-contract'
 import type { DiagramEmbedContract, DiagramExportPictures } from './diagram-embed'
 import type { DshHarnessDiagnostics } from './dsh-diagnostics'
 export type * from './dsh-diagnostics'

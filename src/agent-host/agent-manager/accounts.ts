@@ -29,7 +29,7 @@ interface AccountSnapshot {
   /** OpenCode 已连接服务商的结构化身份快照；本进程尚未完成首次读取或非 OpenCode 时为 null。 */
   openCodeProviders: readonly OpenCodeProviderSnapshot[] | null
   isOpenCode: boolean
-  /** Pi 已探测到的模型供应商快照；非 Pi 或尚未探测时为 null。 */
+  /** Pi's last provider snapshot, or null before discovery. */
   modelProvidersKey: string | null
 }
 

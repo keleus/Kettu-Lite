@@ -1049,8 +1049,8 @@ export class CodexConnection implements AgentConnection {
   }
 
   /**
-   * 主动向运行中的 app-server 读取当前认证状态：显式强制刷新时传 `refreshToken: true`
-   * 以同步同账号的订阅套餐变更（注：外部直接改写 `auth.json` 需重启 app-server 才能重载）。
+   * Force token renewal to detect a plan change on the same account.
+   * An external auth.json edit still requires an app-server restart.
    */
   async readAuthStatus(options?: { force?: boolean }): Promise<void> {
     if (options?.force) {
@@ -1069,7 +1069,7 @@ export class CodexConnection implements AgentConnection {
     await this.refreshAccount()
   }
 
-  /** 带超时保护地发起 `account/read`，防止慢代理或 OAuth 刷新挂起拖慢账号与限额刷新。 */
+  /** Bound account reads so a slow proxy cannot stall quota updates. */
   private async requestAccountRead(
     refreshToken: boolean,
     timeoutMs: number,
@@ -1099,7 +1099,7 @@ export class CodexConnection implements AgentConnection {
     }
   }
 
-  /** 执行 `account/read`；开启令牌刷新失败或超时时自动回退到缓存凭据，避免断网、慢代理或外置凭据时卡死或丢失账号态。 */
+  /** Fall back to cached credentials if token renewal fails or times out. */
   private async readAccountRpc(refreshToken: boolean): Promise<GetAccountResponse> {
     if (!refreshToken) {
       return this.call<GetAccountResponse>('account/read', { refreshToken: false })

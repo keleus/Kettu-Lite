@@ -419,13 +419,13 @@ export class Slot {
   codexOptionsFingerprint: string | null = null
   /** 当前运行中的 Codex app-server 启动前捕获的配置与 model_catalog_json 指纹。 */
   codexRuntimeFingerprint: string | null = null
-  /** 当前运行中的 Codex app-server 启动或认证时捕获的语义凭据键（忽略同账号令牌轮换）。 */
+  /** Identity at launch or sign-in, stable across token rotations. */
   codexRuntimeAuthKey: string | null = null
-  /** 当前运行中的 Codex app-server 对应的原始凭据哈希，仅在凭据失效后识别同账号重新登录。 */
+  /** Detect a new login to the same account after credential expiry. */
   codexRuntimeAuthCredHash: string | null = null
-  /** 最近一次从本地 auth.json 观测到的凭据哈希，用于在无运行进程时识别失效凭据的外部更新。 */
+  /** Last on-disk credential hash, available even without a running process. */
   codexLastAuthCredHash: string | null = null
-  /** 外部目录或凭据变更时因有运行中会话而延后重启 Codex app-server 的标记。 */
+  /** A busy turn deferred the restart needed for a config or account change. */
   codexRestartPending = false
   /** 标记 Codex 缓存模型列表已脏，需要在空闲重启后重新读取。 */
   codexOptionsDirty = false

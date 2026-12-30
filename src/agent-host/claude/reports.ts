@@ -86,7 +86,7 @@ export function mergeClaudeSettings(
   return merged
 }
 
-/** 读取并合并目录内的用户级 `settings.json` 与 `settings.local.json`，与 Claude Code 生效优先级一致。 */
+/** Merge user settings in Claude Code's precedence order. */
 export async function readClaudeSettingsDir(
   folder: string,
   platform: Platform = process.platform,

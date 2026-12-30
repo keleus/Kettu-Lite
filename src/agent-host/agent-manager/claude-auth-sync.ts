@@ -148,8 +148,8 @@ export function claudeAuthWatchTargets(options: {
 
 /**
  * Detects a Claude Code account configured directly via env or user `settings.json` /
- * `settings.local.json` (custom gateway, API key, or cloud provider) — and clears stale
- * gateway/configured overrides when removed — without requiring the SDK or spawning a subprocess.
+ * `settings.local.json` (custom gateway, API key, or cloud provider) and clears stale
+ * gateway/configured overrides when removed without requiring the SDK or spawning a subprocess.
  */
 export async function syncClaudeConfiguredAccount(
   host: ClaudeAuthSyncHost,
@@ -308,7 +308,7 @@ export async function readClaudeAuthStatusOnce(
   )
   const configured = configuredClaudeAccount(env, settings, host.platform)
   if (configured) {
-    // 生效配置已明确指向第三方 API / API Key / 云厂商，直接应用，避免 CLI 漏读 settings.local.json 误报未登录。
+    // The CLI can miss settings.local.json. Honor the effective provider configuration.
     slot.claudeAuthStatusReadAt = Date.now()
     const account = slot.account
     if (
@@ -370,8 +370,8 @@ export async function readClaudeAuthStatusOnce(
     }
     return
   }
-  // 显式账号刷新或登录后回调（claudeAuthStatusReportSignedOut）测得有效订阅时，必须把此前卡在 required 的状态恢复为 signed-in；
-  // 静默探测保持谨慎，避免用本地未失效缓存覆盖刚被服务端拒绝的会话状态。
+  // Explicit sign-in or refresh can clear a previous authentication failure.
+  // A silent probe may still see cached credentials the server rejected.
   const recoverRequired = slot.signIn === 'required' && slot.claudeAuthStatusReportSignedOut
   const staleTokenIdentity =
     usesOAuthToken &&
