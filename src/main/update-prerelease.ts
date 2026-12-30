@@ -1,80 +1,76 @@
-// Beta also follows signed Lite promotions. Older unsuffixed stable tags are not Lite releases.
-import {
-  STABLE_RELEASE_VERSION,
-  compareReleaseVersions,
-  GITHUB_RELEASES_LIST_API_URL,
-  RELEASES_URL,
-} from '@shared/updates'
+import { compareReleaseVersions, RELEASES_URL } from '@shared/updates'
 import { readBody } from './read-body'
 import { normalizeEtag } from './release-notes-cache'
 
-const LIST_URL = `${GITHUB_RELEASES_LIST_API_URL}?per_page=30`
-const MAX_PAGE_BYTES = 6 * 1024 * 1024
-const TAG = /^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?)$/
+export const RELEASES_ATOM_URL = RELEASES_URL + '.atom'
+const MAX_FEED_BYTES = 6 * 1024 * 1024
+// Atom does not identify prereleases. Early Lite betas omitted the final ".lite".
+const LITE_VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-lite|-beta\.\d{1,9}(?:\.lite)?)$/
 
 export interface PrereleaseCache {
   etag: string | null
   version: string | null
 }
 
-function highestBetaCandidate(items: unknown[]): string | null {
-  let highest: string | null = null
-  for (const item of items) {
-    if (!item || typeof item !== 'object') continue
-    const { draft, prerelease, tag_name: tag, html_url: link } = item as Record<string, unknown>
-    if (draft !== false || typeof tag !== 'string' || tag.length > 65) continue
-    if (link !== undefined && link !== `${RELEASES_URL}/tag/${tag}`) continue
-    const version = TAG.exec(tag)?.[1]
-    if (!version) continue
-    const stableLite =
-      prerelease === false && version.endsWith('-lite') && STABLE_RELEASE_VERSION.test(version)
-    if (prerelease !== true && !stableLite) continue
-    if (!highest || compareReleaseVersions(version, highest) > 0) highest = version
+type FetchReleases = (url: string, init: RequestInit) => Promise<Response>
+
+// Only use the published tag links for discovery. Assets still require a pinned signature.
+export async function liteReleaseVersions(
+  fetcher: FetchReleases,
+  cache?: PrereleaseCache,
+  manual = false,
+): Promise<string[]> {
+  const headers: Record<string, string> = { Accept: 'application/atom+xml' }
+  if (manual) {
+    headers['Cache-Control'] = 'no-cache'
+    headers.Pragma = 'no-cache'
+  } else if (cache?.etag && cache.version) {
+    headers['If-None-Match'] = cache.etag
   }
-  return highest
+  const response = await fetcher(RELEASES_ATOM_URL, {
+    cache: 'no-store',
+    redirect: 'error',
+    headers,
+  })
+  if (response.status === 304 && headers['If-None-Match'] && cache?.version) {
+    return [cache.version]
+  }
+  if (response.status !== 200) {
+    void response.body?.cancel()
+    throw new Error(`GitHub release feed answered HTTP ${response.status}`)
+  }
+  const data = await readBody(response, MAX_FEED_BYTES)
+  if (!data) throw new Error('GitHub release feed is too large')
+  const xml = data.toString('utf8').trim()
+  if (!/^(?:<\?xml [^<>]*\?>\s*)?<feed(?:\s[^<>]*)?>/.test(xml) || !xml.endsWith('</feed>')) {
+    throw new Error('Invalid GitHub release feed')
+  }
+  const versions = new Set<string>()
+  const prefix = RELEASES_URL + '/tag/v'
+  for (const entry of xml.split('<entry>').slice(1)) {
+    const end = entry.indexOf('</entry>')
+    if (end < 0) throw new Error('Incomplete GitHub release feed')
+    for (const [link] of entry.slice(0, end).matchAll(/<link\s[^<>]*>/g)) {
+      if (!/\srel="alternate"/.test(link)) continue
+      const href = /\shref="([^"]+)"/.exec(link)?.[1]
+      if (!href?.startsWith(prefix)) continue
+      const version = href.slice(prefix.length)
+      if (LITE_VERSION.test(version)) versions.add(version)
+    }
+  }
+  const sorted = [...versions].sort((a, b) => compareReleaseVersions(b, a))
+  if (!sorted.length) throw new Error('No Lite releases in GitHub release feed')
+  if (cache) {
+    cache.etag = normalizeEtag(response.headers.get('etag'))
+    cache.version = sorted[0]!
+  }
+  return sorted
 }
 
 export async function latestBetaChannelVersion(
-  fetcher: (url: string, init: RequestInit) => Promise<Response>,
+  fetcher: FetchReleases,
   cache?: PrereleaseCache,
-  refreshAt?: number,
-): Promise<string | null> {
-  for (let page = 1; page <= 5; page++) {
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    }
-    // An explicit desktop check must not reuse the last list through Chromium or a proxy.
-    let url = page === 1 ? LIST_URL : `${LIST_URL}&page=${page}`
-    if (refreshAt !== undefined) {
-      url += `&noCache=${refreshAt.toString(32)}`
-      headers['Cache-Control'] = 'no-cache'
-    } else if (page === 1 && cache?.etag) headers['If-None-Match'] = cache.etag
-    const response = await fetcher(url, {
-      cache: 'no-store',
-      redirect: 'error',
-      headers,
-    })
-    if (response.status === 304 && refreshAt === undefined && page === 1 && cache?.etag) {
-      void response.body?.cancel()
-      return cache.version
-    }
-    if (!response.ok) {
-      void response.body?.cancel()
-      throw new Error(`GitHub Releases answered HTTP ${response.status}`)
-    }
-    const data = await readBody(response, MAX_PAGE_BYTES)
-    if (!data) throw new Error('GitHub Releases response is too large')
-    const items: unknown = JSON.parse(data.toString('utf8'))
-    if (!Array.isArray(items)) throw new Error('Invalid GitHub Releases list')
-    const version = highestBetaCandidate(items)
-    if (version || !response.headers.get('link')?.includes('rel="next"')) {
-      if (cache) {
-        cache.etag = page === 1 ? normalizeEtag(response.headers.get('etag')) : null
-        cache.version = version
-      }
-      return version
-    }
-  }
-  return null
+  manual = false,
+): Promise<string> {
+  return (await liteReleaseVersions(fetcher, cache, manual))[0]!
 }

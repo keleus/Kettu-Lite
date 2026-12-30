@@ -8,6 +8,7 @@ import {
   WechatIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
+import { isConfirmedUpToDate } from '@shared/fleet-updates'
 import type { AppInfo } from '@shared/ipc'
 import { bugIssueUrl, FEATURE_ISSUE_URL } from '@shared/report'
 import type { SettingsFile } from '@shared/settings'
@@ -56,7 +57,7 @@ import {
   Skel,
 } from './controls'
 import { BlockLine, FlashMark, PageHeader, RowText } from './rows'
-import { componentNote } from '@renderer/features/updates/app-updates'
+import { componentNote, updateErrorDetail } from '@renderer/features/updates/app-updates'
 import { useApply } from './use-apply'
 import { useCloudOffHere } from './use-cloud-off-here'
 import { useGitHubOnly } from './use-github-only'
@@ -226,7 +227,7 @@ export function UpdateRow({
   let action: ReactNode = null
   switch (state.kind) {
     case 'idle':
-      if (justChecked || state.checkedAt) {
+      if (isConfirmedUpToDate(status)) {
         title = (
           <>
             {justChecked && !status.discardedInstallsOnQuit && (
@@ -358,7 +359,7 @@ export function UpdateRow({
       detail = github ? (
         t('about.updates.githubUnreachableDetail')
       ) : (
-        <span data-selectable="">{state.message}</span>
+        <span data-selectable="">{updateErrorDetail(state.message)}</span>
       )
       action = (
         <SetButton onClick={() => run(checkForUpdates)}>{t('about.updates.tryAgain')}</SetButton>

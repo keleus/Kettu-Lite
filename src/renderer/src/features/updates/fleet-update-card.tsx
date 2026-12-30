@@ -5,7 +5,6 @@
 
 import { useContext, useEffect, useState } from 'react'
 import { ComputerTerminal01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { componentNote } from '@renderer/features/updates/app-updates'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -19,10 +18,8 @@ import {
 import {
   canAnswerUpdateConfirmation,
   containerManualUpdateCommand,
-  isActionableManualSkipReason,
   isManualDaemonSkipReason,
   type FleetNodeSnapshot,
-  type FleetSummary,
 } from '@shared/fleet-updates'
 import { harnessOf } from '@shared/thread'
 import { Icon } from '@renderer/components/affect/app-shell'
@@ -80,13 +77,8 @@ import {
   useFleetUpdatesStore,
 } from '@renderer/stores/fleet-updates'
 import { useIsLocalBetaBuild } from '@renderer/stores/updates'
-import { BetaChannelPill } from './beta-badges'
-import {
-  deriveFleetViewModel,
-  fleetErrorCause,
-  fleetWaitingText,
-  type FleetTaskItem,
-} from './fleet-view-model'
+import { FleetNodeLabel } from './fleet-node-label'
+import { deriveFleetViewModel, fleetErrorCause, type FleetTaskItem } from './fleet-view-model'
 import {
   forgetFleetHarnessUpdate,
   requestFleetHarnessUpdates,
@@ -111,114 +103,6 @@ export type ActiveFleetDialog =
 
 function nodeKeyOf(node: FleetNodeSnapshot): string {
   return node.id ?? '__self__'
-}
-
-function nodeVersionTransition(node: FleetNodeSnapshot): string {
-  if (node.phase === 'updated' && node.updatedFrom && node.updatedFrom !== node.currentVersion) {
-    return `${node.updatedFrom} → ${node.currentVersion}`
-  }
-  if (node.targetVersion && node.targetVersion !== node.currentVersion) {
-    return `${node.currentVersion} → ${node.targetVersion}`
-  }
-  return node.currentVersion
-}
-
-function nodeTone(node: FleetNodeSnapshot): 'bad' | 'warn' | 'new' | null {
-  if (node.phase === 'failed' || (node.phase === 'awaiting_confirmation' && Boolean(node.error))) {
-    return 'bad'
-  }
-  if (
-    node.phase === 'awaiting_confirmation' ||
-    node.phase === 'awaiting_host' ||
-    (node.phase === 'restarting' && node.restartTimedOut) ||
-    isActionableManualSkipReason(node.skipReason)
-  ) {
-    return 'warn'
-  }
-  if (node.phase === 'ready' || node.phase === 'ready_self_hold') return 'new'
-  return null
-}
-
-function nodeSubtext(
-  node: FleetNodeSnapshot,
-  t: TFunction<'updates'>,
-  summary: Pick<FleetSummary, 'shouldHoldSelfRestart' | 'selfRestartHoldHosts'>,
-): string {
-  switch (node.phase) {
-    case 'available':
-      return node.status?.components
-        ? componentNote(node.status.components)
-        : t('fleet.nodeAvailable')
-    case 'checking':
-      return t('fleet.nodeChecking')
-    case 'downloading':
-      return t('fleet.nodeDownloading', {
-        version: node.targetVersion ?? '',
-        percent: node.progress ?? 0,
-      })
-    case 'ready':
-      if (node.status?.components) return componentNote(node.status.components)
-      return t('fleet.nodeReady', { version: node.targetVersion ?? '' })
-    case 'ready_self_hold':
-      if (node.status?.components)
-        return componentNote(node.status.components, summary.shouldHoldSelfRestart)
-      if (!summary.shouldHoldSelfRestart) {
-        return t('fleet.nodeReady', { version: node.targetVersion ?? '' })
-      }
-      return summary.selfRestartHoldHosts.length > 0
-        ? t('fleet.nodeReadySelfHoldHosts', {
-            version: node.targetVersion ?? '',
-            hosts: summary.selfRestartHoldHosts.join(t('fleet.hostSeparator')),
-          })
-        : t('fleet.nodeReadySelfHold', { version: node.targetVersion ?? '' })
-    case 'waiting_idle':
-      return fleetWaitingText(node, t)
-    case 'awaiting_confirmation':
-      if (node.error) return fleetErrorCause(node.error, t)
-      return node.unsavedFiles > 0
-        ? t('fleet.taskUnsavedSub')
-        : node.backgroundTerminals > 0
-          ? node.systemdCgroupKill
-            ? t('fleet.taskBackgroundCgroupSub')
-            : t('fleet.taskBackgroundSub')
-          : node.busyTerminals > 0 || node.terminalDetails.length > 0
-            ? t('fleet.taskBusyTerminalsSub')
-            : t('fleet.taskBusySub')
-    case 'awaiting_host': {
-      const host = node.isSelf ? t('fleet.thisComputer') : node.name
-      const hc = node.hostConfirmation
-      if (hc?.kind === 'windows_system' || hc?.platform === 'win32') {
-        return t('fleet.taskAuthWindows', { host })
-      }
-      if (hc?.kind === 'macos_authorization' || hc?.platform === 'darwin') {
-        return t('fleet.taskAuthMac', { host })
-      }
-      return t('fleet.taskAuthGeneric', { host })
-    }
-    case 'restarting': {
-      const host = node.isSelf ? t('fleet.thisComputer') : node.name
-      return node.restartTimedOut ? t('fleet.taskTimeoutSub', { host }) : t('fleet.nodeRestarting')
-    }
-    case 'updated':
-      return node.updatedFrom
-        ? t('fleet.nodeUpdatedFrom', { from: node.updatedFrom, to: node.currentVersion })
-        : t('fleet.nodeUpdated', { version: node.currentVersion })
-    case 'failed':
-      return fleetErrorCause(node.error, t)
-    case 'unknown':
-      return t('fleet.nodeUnknown')
-    case 'skipped':
-      if (node.skipReason === 'container') return t('fleet.nodeContainer')
-      if (node.skipReason === 'foreground') return t('fleet.nodeForeground')
-      if (node.skipReason === 'old_daemon') return t('fleet.nodeOldDaemon')
-      if (node.skipReason === 'link_only') return t('fleet.nodeLinkOnly')
-      if (node.skipReason === 'development') return t('fleet.nodeDev')
-      if (node.skipReason === 'package_manager') return t('fleet.nodePackageManager')
-      if (node.skipReason === 'offline') return t('fleet.nodeOffline')
-      return t('fleet.nodeUpToDate')
-    default:
-      return t('fleet.nodeUpToDate')
-  }
 }
 
 function harnessSubtext(item: FleetHarnessItem, t: TFunction<'updates'>): string {
@@ -469,8 +353,6 @@ export function FleetUpdateCard() {
             {groups.kettuNodes.map((node) => {
               const key = nodeKeyOf(node)
               const busy = Boolean(pendingActions[key])
-              const hostLabel = node.isSelf ? t('fleet.thisComputer') : node.name
-              const tone = nodeTone(node)
               const isManualDaemon = isManualDaemonSkipReason(node.skipReason)
               const isForeground = node.phase === 'failed' && node.error === 'update_foreground'
               const inlineCommand =
@@ -486,32 +368,11 @@ export function FleetUpdateCard() {
                 <div className="k-row" key={`kettu:${key}`}>
                   <div className="k-fleet-node">
                     <div className="k-fleet-node-line">
-                      <div className="ui-sg-label k-fleet-node-label">
-                        <b className="k-fleet-node-title">
-                          {tone && <span className="k-dot" data-tone={tone} aria-hidden="true" />}
-                          <span className="truncate">{hostLabel}</span>
-                          <span className="k-fleet-ver">{nodeVersionTransition(node)}</span>
-                          {(node.isSelf ? isLocalBeta : node.status?.channel === 'beta') && (
-                            <BetaChannelPill />
-                          )}
-                        </b>
-                        {node.phase === 'downloading' ? (
-                          <span className="k-meter">
-                            <Bar
-                              className="k-meter__bar k-meter__bar--long"
-                              value={node.progress ?? 0}
-                              least={4}
-                              label={t('fleet.nodeDownloading', {
-                                version: node.targetVersion ?? '',
-                                percent: node.progress ?? 0,
-                              })}
-                            />
-                            <span className="k-num">{node.progress ?? 0}%</span>
-                          </span>
-                        ) : (
-                          <small>{nodeSubtext(node, t, fleet.summary)}</small>
-                        )}
-                      </div>
+                      <FleetNodeLabel
+                        node={node}
+                        summary={fleet.summary}
+                        beta={node.isSelf ? isLocalBeta : node.status?.channel === 'beta'}
+                      />
                       <div className="ui-sg-control k-fleet-actions">
                         {node.phase === 'available' && (
                           <SetButton

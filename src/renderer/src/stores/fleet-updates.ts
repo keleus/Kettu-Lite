@@ -40,6 +40,7 @@ import {
   FLEET_RESTART_TIMEOUT_MS,
   FLEET_WORK_CHECK_FAILED_ERROR,
   fleetLatestForChannel,
+  isConfirmedUpToDate,
   isConfirmationOutcomeSatisfied,
   isRestartSessionExpired,
   isStaleRemoteUpdateStatus,
@@ -696,6 +697,11 @@ function setLocalError(key: string, message: string | null): void {
     const next = { ...s.localErrors }
     if (message === null) delete next[key]
     else next[key] = message
+    if (message !== null && s.completed[key]) {
+      const completed = { ...s.completed }
+      delete completed[key]
+      return { localErrors: next, completed }
+    }
     return { localErrors: next }
   })
 }
@@ -742,6 +748,17 @@ function recordCompleted(hostId: string, fromVersion: string, toVersion: string)
 function applyRemoteUpdateStatus(hostId: string, status: UpdateStatus): void {
   const prev = useFleetUpdatesStore.getState()
   const prevStatus = prev.remoteStatuses[hostId] ?? null
+  // The reply to updates.download can arrive behind progress events for the same request.
+  if (
+    status.requestId &&
+    status.requestId === prevStatus?.requestId &&
+    status.state.kind === 'downloading' &&
+    prevStatus.state.kind === 'downloading' &&
+    status.state.version === prevStatus.state.version &&
+    (status.progress ?? status.state.percent) < (prevStatus.progress ?? prevStatus.state.percent)
+  ) {
+    return
+  }
 
   // Reject stale or out-of-order confirmation snapshots whose requestId was already consumed.
   if (status.phase === 'awaiting_confirmation' && status.confirmation) {
@@ -897,7 +914,7 @@ function applyRemoteUpdateStatus(hostId: string, status: UpdateStatus): void {
       prevStatus?.state.kind === 'downloading' ||
       prevStatus?.state.kind === 'checking'
     if (
-      status.state.kind === 'idle' &&
+      isConfirmedUpToDate(status) &&
       wasStarting &&
       compareFleetVersions(status.current, prevStatus?.current) <= 0
     ) {
@@ -918,9 +935,14 @@ function applyRemoteUpdateStatus(hostId: string, status: UpdateStatus): void {
 
   useFleetUpdatesStore.setState((s) => {
     const nextErrors = { ...s.localErrors }
+    const sameCheck =
+      prevStatus?.state.kind === 'idle' &&
+      status.state.kind === 'idle' &&
+      prevStatus.current === status.current &&
+      prevStatus.state.checkedAt === status.state.checkedAt
     if (stalledError) {
       nextErrors[hostId] = stalledError
-    } else if (!preserveLocalError && !keepSameConfirmationError && status.state.kind !== 'error') {
+    } else if (!sameCheck && !preserveLocalError && !keepSameConfirmationError) {
       delete nextErrors[hostId]
     }
     const existingIdle = s.checkedIdleTargets[hostId]
@@ -934,7 +956,16 @@ function applyRemoteUpdateStatus(hostId: string, status: UpdateStatus): void {
       nextCheckedIdle = { ...s.checkedIdleTargets }
       delete nextCheckedIdle[hostId]
     }
+    let completed = s.completed
+    if (
+      completed[hostId] &&
+      (status.state.kind !== 'idle' || status.phase === 'failed' || status.outcome)
+    ) {
+      completed = { ...completed }
+      delete completed[hostId]
+    }
     return {
+      completed,
       remoteStatuses: { ...s.remoteStatuses, [hostId]: status },
       localErrors: nextErrors,
       ...(nextCheckedIdle !== s.checkedIdleTargets ? { checkedIdleTargets: nextCheckedIdle } : {}),
@@ -1085,7 +1116,7 @@ function confirmedIdleVersionOf(hostId: string, status: UpdateStatus | null): st
 
 function recordCheckedIdleResult(hostId: string, status: UpdateStatus): void {
   const channel = updateChannelOf(status)
-  if (status.state.kind === 'idle') {
+  if (isConfirmedUpToDate(status)) {
     const latest = fleetLatestForChannel(latestKnownFleetVersionByChannel(), channel)
     if (latest && compareFleetVersions(latest, status.current) > 0) {
       useFleetUpdatesStore.setState((s) => ({
@@ -1273,8 +1304,13 @@ export async function syncRemoteHostUpdates(
         autoRestartedVersions.delete(hostId)
       }
       if (info.updates) {
-        const status = await adminCall(hostId, 'updates.status')
-        applyRemoteUpdateStatus(hostId, status)
+        const before = useFleetUpdatesStore.getState().remoteStatuses[hostId]
+        const snapshot = await adminCall(hostId, 'updates.status')
+        // A live event received during the read takes precedence over its older snapshot.
+        const latest = useFleetUpdatesStore.getState().remoteStatuses[hostId]
+        if (latest === before) applyRemoteUpdateStatus(hostId, snapshot)
+        const status = useFleetUpdatesStore.getState().remoteStatuses[hostId]
+        if (!status) return
         const now = Date.now()
         const latestByChannel = latestKnownFleetVersionByChannel()
         if (
@@ -1286,18 +1322,17 @@ export async function syncRemoteHostUpdates(
             (options?.forceCheck || canAutoCheckRemoteHost(hostId, status, now)))
         ) {
           recordAutoCheck(hostId, status, now)
-          try {
-            const checked = await adminCall(hostId, 'updates.check')
-            applyRemoteUpdateStatus(hostId, checked)
-            recordCheckedIdleResult(hostId, checked)
-          } catch {
-            // Keep the already-read status; manual checks or a later reconnect can retry.
-          }
+          const checked = await adminCall(hostId, 'updates.check')
+          applyRemoteUpdateStatus(hostId, checked)
+          recordCheckedIdleResult(hostId, checked)
         }
       }
       void evaluateAutoUpdateSshHosts(hostId)
-    } catch {
-      // Host may have disconnected mid-read; connection events will retry when it returns.
+    } catch (error) {
+      const fleet = useFleetUpdatesStore.getState()
+      if (!fleet.restartSessions[hostId] && !fleet.localErrors[hostId]) {
+        setLocalError(hostId, errorMessage(error))
+      }
     }
   })().finally(() => {
     if (syncingHostInfo.get(hostId) === run) syncingHostInfo.delete(hostId)
@@ -1327,10 +1362,12 @@ export async function checkFleetNode(hostId: string): Promise<void> {
   setPending(key, 'checking')
   setLocalError(key, null)
   useFleetUpdatesStore.setState((s) => {
-    if (!(key in s.batchSkipped)) return s
+    if (!(key in s.batchSkipped) && !s.completed[key]) return s
     const next = { ...s.batchSkipped }
+    const completed = { ...s.completed }
     delete next[key]
-    return { batchSkipped: next }
+    delete completed[key]
+    return { batchSkipped: next, completed }
   })
   try {
     const info = await adminCall(hostId, 'host.info')
@@ -1778,10 +1815,11 @@ export function initFleetUpdates(): () => void {
       ) {
         dismissSshUpdate(host.id)
       }
+      // Hot updates advance the running version without refreshing the connection handshake.
       const versionChanged =
         Boolean(host.version) &&
-        ((info !== undefined && info.version !== host.version) ||
-          (remoteStatus !== null && remoteStatus.current !== host.version))
+        ((info !== undefined && compareFleetVersions(host.version, info.version) > 0) ||
+          (remoteStatus !== null && compareFleetVersions(host.version, remoteStatus.current) > 0))
       const needsCheck =
         Boolean(info?.updates) &&
         (!remoteStatus ||
@@ -1970,6 +2008,7 @@ export async function checkAllFleetUpdates(): Promise<void> {
   persistDismissedTaskIds([])
   useFleetUpdatesStore.setState({
     checkingAll: true,
+    completed: {},
     dismissedVersion: null,
     dismissedTaskIds: [],
     checkedIdleTargets: {},
@@ -1979,6 +2018,7 @@ export async function checkAllFleetUpdates(): Promise<void> {
     const online = hosts.filter((h) => h.connection.state === 'online')
 
     const checkedIdleStatuses: Array<{ hostId: string; status: UpdateStatus }> = []
+    setLocalError(SELF_KEY, null)
     const tasks: Promise<unknown>[] = [
       checkForUpdates().catch((error: unknown) => {
         setLocalError(SELF_KEY, errorMessage(error))
@@ -2238,7 +2278,7 @@ export async function updateFleetNode(
       }
       if (checked.state.kind !== 'available') {
         if (!options.joinBatch) {
-          if (checked.state.kind === 'idle') notifyRemoteNoUpdate(hostId, checked)
+          if (isConfirmedUpToDate(checked)) notifyRemoteNoUpdate(hostId, checked)
           else if (checked.state.kind === 'off') notifyRemoteUnavailable(hostId, 'unsupported')
         }
         return
@@ -2630,6 +2670,22 @@ export async function cancelFleetBatch(): Promise<void> {
 
 /** Retries one failed host without touching hosts that already succeeded. */
 export async function retryFleetNode(hostId: string | null): Promise<void> {
+  const key = hostKey(hostId)
+  const fleet = useFleetUpdatesStore.getState()
+  const status = hostId === null ? useUpdatesStore.getState().status : fleet.remoteStatuses[hostId]
+  if (
+    status?.outcome?.code === 'check_failed' ||
+    (status?.state.kind === 'error' && !status.outcome && !status.state.move) ||
+    ((status?.state.kind === 'idle' ||
+      status?.state.kind === 'checking' ||
+      (!status && (hostId === null || fleet.hostInfos[hostId]?.updates !== false))) &&
+      fleet.localErrors[key])
+  ) {
+    if (hostId !== null) return checkFleetNode(hostId)
+    setLocalError(key, null)
+    await checkForUpdates().catch((error: unknown) => setLocalError(key, errorMessage(error)))
+    return
+  }
   // An install that failed left its download ready, so only the restart is left to try again.
   if (hostId === null && useUpdatesStore.getState().status?.state.kind === 'ready') {
     await updateFleetNode(null)

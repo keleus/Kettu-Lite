@@ -378,6 +378,21 @@ export type RemoteUpdateTriggerOutcome =
   | { kind: 'unsupported' }
   | { kind: 'failed'; error: string }
 
+function idleWithoutError(status: UpdateStatus): boolean {
+  return (
+    status.state.kind === 'idle' && (!status.phase || status.phase === 'idle') && !status.outcome
+  )
+}
+
+/** An idle updater also represents startup and resets, before any release was read. */
+export function isConfirmedUpToDate(status: UpdateStatus): boolean {
+  return (
+    idleWithoutError(status) &&
+    status.state.kind === 'idle' &&
+    Number.isFinite(status.state.checkedAt)
+  )
+}
+
 /**
  * Classifies the `UpdateStatus` returned by a remote host after `updates.download` so callers
  * never treat a silent rejection or channel-empty `idle` response as a no-op.
@@ -407,7 +422,7 @@ export function evaluateRemoteUpdateResponse(
   ) {
     return { kind: 'manual_link' }
   }
-  if (status.state.kind === 'idle') return { kind: 'up_to_date' }
+  if (isConfirmedUpToDate(status)) return { kind: 'up_to_date' }
   if (status.state.kind === 'error') {
     return { kind: 'failed', error: status.state.message || FLEET_UPDATE_NOT_STARTED_ERROR }
   }
@@ -746,7 +761,7 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
     !isSelf && hostInfo?.version && compareFleetVersions(liveVersion, hostInfo.version) > 0,
   )
   const effectiveStatus = staleStatus ? null : status
-  const effectiveLocalError = staleStatus || staleHostInfo ? null : localError
+  const effectiveLocalError = staleStatus || (staleHostInfo && !status) ? null : localError
 
   const nodeUpdateChannel = updateChannelOf(effectiveStatus)
   const effectiveFleetLatest =
@@ -839,7 +854,12 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
         inPrimaryList: true,
       }
     }
-    if (evaluation.kind === 'completed') {
+    if (
+      evaluation.kind === 'completed' &&
+      connection?.state === 'online' &&
+      !localError &&
+      (!effectiveStatus || idleWithoutError(effectiveStatus))
+    ) {
       return {
         ...base,
         channel,
@@ -877,11 +897,15 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
     }
   }
 
-  // 2. Recently completed batch update (verified after reconnect or self-restart).
-  // Drop stale completion snapshots once the host advances to a newer version out-of-band.
+  // A completed restart only describes that operation. New checks and failures take priority.
   if (
     completedToVersion &&
-    (!liveVersion || compareFleetVersions(liveVersion, completedToVersion) <= 0)
+    !localError &&
+    (isSelf || connection?.state === 'online') &&
+    effectiveCurrent === completedToVersion &&
+    (effectiveStatus
+      ? idleWithoutError(effectiveStatus)
+      : hostInfo?.updates === false && !sshUpdate)
   ) {
     return {
       ...base,
@@ -1105,14 +1129,10 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
   // 6. Status not yet loaded from host (or stale pre-upgrade snapshot dropped).
   if (!effectiveStatus) {
     if (effectiveLocalError) {
-      const trailsFleet = Boolean(
-        effectiveFleetLatest && compareFleetVersions(effectiveFleetLatest, effectiveCurrent) > 0,
-      )
       return {
         ...base,
         channel,
         phase: 'failed',
-        targetVersion: base.targetVersion ?? (trailsFleet ? effectiveFleetLatest : null),
         error: effectiveLocalError,
         canTrigger: false,
         inPrimaryList: true,
@@ -1146,7 +1166,10 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
     }
   }
   if (
-    effectiveStatus.mode === 'link' ||
+    (effectiveStatus.mode === 'link' &&
+      effectiveStatus.state.kind !== 'error' &&
+      effectiveStatus.state.kind !== 'idle' &&
+      effectiveStatus.state.kind !== 'checking') ||
     (effectiveStatus.state.kind === 'available' && effectiveStatus.state.mode === 'link')
   ) {
     const rawVer = targetVersionOf(effectiveStatus)
@@ -1235,6 +1258,9 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
   // 9. Base updater states.
   switch (effectiveStatus.state.kind) {
     case 'checking':
+      if (effectiveLocalError) {
+        return { ...base, channel, phase: 'failed', canTrigger: false, inPrimaryList: true }
+      }
       return {
         ...base,
         channel,
@@ -1394,22 +1420,6 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
     case 'error': {
       const viaSelf = isLocalWsl && failedToReachReleases(effectiveStatus)
       const checkFailed = viaSelf && effectiveStatus.outcome?.code === 'check_failed'
-      if (
-        checkFailed &&
-        selfVersion &&
-        !isDevPlaceholderVersion(selfVersion) &&
-        compareFleetVersions(selfVersion, effectiveCurrent) === 0
-      ) {
-        return {
-          ...base,
-          channel,
-          phase: 'uptodate',
-          error: null,
-          skipReason: 'uptodate',
-          canTrigger: false,
-          inPrimaryList: false,
-        }
-      }
       const selfTarget =
         viaSelf &&
         effectiveSelfVersion &&
@@ -1429,11 +1439,7 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
           inPrimaryList: true,
         }
       }
-      const trailsFleet = Boolean(
-        effectiveFleetLatest && compareFleetVersions(effectiveFleetLatest, effectiveCurrent) > 0,
-      )
-      const fallbackTarget =
-        selfTarget ?? base.targetVersion ?? (trailsFleet ? effectiveFleetLatest : null)
+      const fallbackTarget = selfTarget ?? base.targetVersion
       if (batchSkipped) {
         return {
           ...base,
@@ -1449,39 +1455,27 @@ export function deriveFleetNode(input: FleetNodeInput): FleetNodeSnapshot {
         channel,
         phase: 'failed',
         targetVersion: fallbackTarget,
-        error:
-          (selfTarget && effectiveLocalError) ||
-          effectiveStatus.state.message ||
-          effectiveLocalError ||
-          'Update failed',
+        error: effectiveLocalError || effectiveStatus.state.message || 'Update failed',
         canTrigger: true,
         inPrimaryList: true,
       }
     }
     case 'idle': {
-      if (effectiveLocalError && !batchSkipped) {
+      if (effectiveLocalError || phase === 'failed' || effectiveStatus.outcome?.kind === 'failed') {
         return {
           ...base,
           channel,
-          phase: 'failed',
-          targetVersion: base.targetVersion,
-          error: effectiveLocalError,
-          canTrigger: true,
-          inPrimaryList: true,
+          phase: batchSkipped ? 'skipped' : 'failed',
+          error:
+            effectiveLocalError ??
+            effectiveStatus.outcome?.message ??
+            effectiveStatus.outcome?.code ??
+            null,
+          canTrigger: !batchSkipped,
+          inPrimaryList: !batchSkipped,
         }
       }
-      if (effectiveStatus.updatedFrom && inBatch) {
-        return {
-          ...base,
-          channel,
-          phase: 'updated',
-          progress: 100,
-          updatedFrom: effectiveStatus.updatedFrom,
-          canTrigger: false,
-          inPrimaryList: true,
-        }
-      }
-      if (!isSelf && effectiveStatus.state.checkedAt === null) {
+      if (!isConfirmedUpToDate(effectiveStatus)) {
         return {
           ...base,
           channel,

@@ -3,7 +3,7 @@ import type { CancellationToken, Provider } from 'electron-updater'
 import { describe, expect, it, vi } from 'vitest'
 import type { UpdateChannel } from '@shared/updates'
 import type { Logger } from './log'
-import { sourcesProvider } from './update-provider'
+import { isLiteUpdaterRequest, sourcesProvider } from './update-provider'
 import { GITHUB_SOURCE, type SourceRun } from './update-sources'
 
 const releaseKeys = vi.hoisted(() => [] as string[])
@@ -26,9 +26,17 @@ const NAME = 'latest-mac.yml'
 const KETTU = 'https://download.kettu.sh'
 const GITHUB = GITHUB_SOURCE.url
 
-const PRERELEASES = 'https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=30'
-const PRE_VERSION = '0.2.3-beta.12'
-const PRE = { tag_name: 'v' + PRE_VERSION, draft: false, prerelease: true }
+const PRERELEASES = GITHUB + '.atom'
+const PRE_VERSION = '0.2.3-beta.12.lite'
+
+function feed(versions: string[], etag?: string): Response {
+  const entries = versions.map(
+    (v) => `<entry><link rel="alternate" type="text/html" href="${GITHUB}/tag/v${v}"/></entry>`,
+  )
+  return new Response(`<feed xmlns="http://www.w3.org/2005/Atom">${entries.join('')}</feed>`, {
+    headers: etag ? { etag } : {},
+  })
+}
 
 function updateFile(version: string): Buffer {
   return Buffer.from(
@@ -153,6 +161,12 @@ async function check(current: string, files: Map<string, Buffer>, options: Check
 }
 
 describe('Lite release requests', () => {
+  it('only adds the exact Lite Atom endpoint to the desktop updater session', () => {
+    expect(isLiteUpdaterRequest(GITHUB + '.atom')).toBe(true)
+    expect(isLiteUpdaterRequest(GITHUB + '.atom/extra')).toBe(false)
+    expect(isLiteUpdaterRequest('https://github.com/KettuAI/Kettu/releases.atom')).toBe(false)
+  })
+
   it('uses only Lite for the manifest, its signature and the installation package', async () => {
     const lite = 'https://github.com/keleus/Kettu-Lite/releases'
     const files = served({ [lite]: '0.1.23', [KETTU]: '9.9.9' })
@@ -176,32 +190,12 @@ describe('signed Lite feed', () => {
   })
 
   it.each([undefined, 404])(
-    'recognizes an empty stable feed with HTTP error style %s',
+    'fails a missing stable manifest with HTTP error style %s',
     async (bareHttpStatus) => {
-      const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
-        bareHttpStatus,
-        fetch: async (url, init) => {
-          expect(url).toBe(GITHUB + '/latest')
-          expect(init.redirect).toBe('manual')
-          expect(init.method).toBe('HEAD')
-          return Response.redirect(GITHUB)
-        },
-      })
-      expect(await harness.runCheck()).toMatchObject({ version: '0.1.20', downloads: [] })
-      expect(harness.asked.map(({ url }) => url.split('?')[0])).toEqual([
-        `${GITHUB}/latest/download/${NAME}`,
-      ])
-    },
-  )
-
-  it.each([GITHUB + '/tag/v0.1.21', 'https://github.com/KettuAI/Kettu/releases'])(
-    'reports a missing manifest for a nonempty or moved repository (%s)',
-    async (location) => {
-      const harness = createProviderHarness('0.1.20', new Map(), {
-        bareHttpStatus: 404,
-        fetch: async () => Response.redirect(location),
-      })
+      const fetch = vi.fn(async () => Response.redirect(GITHUB))
+      const harness = createProviderHarness('0.1.20', new Map(), { bareHttpStatus, fetch })
       await expect(harness.runCheck()).rejects.toMatchObject({ githubUnreachable: false })
+      expect(fetch).not.toHaveBeenCalled()
     },
   )
 
@@ -213,26 +207,32 @@ describe('signed Lite feed', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it.each([403, 429])(
-    'respects a GitHub API rate limit (%s) without trying stable',
+  it.each([304, 403, 429, 503])(
+    'rejects HTTP %s without a validated feed cache',
     async (status) => {
-      const fetch = vi.fn(
-        async () => new Response(null, { status, headers: { 'retry-after': '45' } }),
-      )
-      const harness = createProviderHarness('0.1.20', served({ [GITHUB]: '9.9.9' }), {
-        channel: 'beta',
-        fetch,
-      })
-      for (let i = 0; i < 2; i++) {
-        await expect(harness.runCheck()).rejects.toMatchObject({
-          githubUnreachable: false,
-          message: expect.stringMatching(/rate limit/i),
-        })
-      }
+      const fetch = vi.fn(async () => new Response(null, { status }))
+      const harness = createProviderHarness('0.1.20', new Map(), { channel: 'beta', fetch })
+      await expect(harness.runCheck()).rejects.toThrow(String(status))
       expect(fetch).toHaveBeenCalledTimes(1)
       expect(harness.asked).toHaveLength(0)
     },
   )
+
+  it.each([
+    '<feed/>',
+    '<feed><entry><link rel="alternate" href="' + GITHUB + '/tag/v0.3.0-lite"/></entry>',
+    '<feed><entry><link rel="alternate" href="https://github.com/other/repo/releases/tag/v0.3.0-lite"/></entry></feed>',
+    '<feed><entry><link rel="alternate" href="' +
+      GITHUB +
+      '/tag/v0.3.0-lite/extra"/></entry></feed>',
+  ])('rejects an unusable feed (%s)', async (body) => {
+    const harness = createProviderHarness('0.1.20', new Map(), {
+      channel: 'beta',
+      fetch: async () => new Response(body),
+    })
+    await expect(harness.runCheck()).rejects.toThrow()
+    expect(harness.asked).toHaveLength(0)
+  })
 
   it('does not fall back when GitHub is unreachable', async () => {
     const harness = createProviderHarness('0.1.20', served({ [KETTU]: '9.9.9' }), {
@@ -281,7 +281,7 @@ describe('signed Lite feed', () => {
     const files = served({ [GITHUB]: beta })
     const next = await check('0.1.113-beta.4', files, {
       channel: 'beta',
-      fetch: async () => Response.json([{ ...PRE, tag_name: 'v' + beta }]),
+      fetch: async () => feed([beta]),
     })
     expect(next.downloads).toEqual([`${GITHUB}/download/v${beta}/Kettu-${beta}.zip`])
     await expect(check('0.1.113-beta.4', files)).rejects.toThrow()
@@ -295,12 +295,7 @@ describe('signed Lite feed', () => {
     const files = served({ [GITHUB]: stable })
     const options = {
       channel: 'beta' as const,
-      fetch: async () =>
-        Response.json([
-          { ...PRE, tag_name: 'v' + beta },
-          { ...PRE, tag_name: 'v' + stable, prerelease: false },
-          { ...PRE, tag_name: 'v0.3.0-lite', prerelease: false, draft: true },
-        ]),
+      fetch: async () => feed([beta, stable]),
     }
     const result = await check(beta, files, options)
     expect(result.downloads).toEqual([`${GITHUB}/download/v${stable}/Kettu-${stable}.zip`])
@@ -317,7 +312,7 @@ describe('signed Lite feed', () => {
     files.set(`${GITHUB}/download/v${PRE_VERSION}/${NAME}.sig`, Buffer.from('invalid'))
     const harness = createProviderHarness('0.1.20', files, {
       channel: 'beta',
-      fetch: async () => Response.json([PRE]),
+      fetch: async () => feed([PRE_VERSION]),
     })
     await expect(harness.runCheck()).rejects.toThrow()
     expect(harness.asked.map(({ url }) => url)).toEqual([
@@ -326,39 +321,13 @@ describe('signed Lite feed', () => {
     ])
   })
 
-  it('ignores drafts, mislabeled versions and other repositories on the beta channel', async () => {
+  it('does not infer a Lite promotion from numeric tags or malformed paths', async () => {
     const harness = createProviderHarness('0.1.20', served({ [GITHUB]: PRE_VERSION }), {
       channel: 'beta',
-      fetch: async (url) => {
-        expect(url).toBe(PRERELEASES)
-        return Response.json([
-          { ...PRE, draft: true },
-          { ...PRE, prerelease: false },
-          { ...PRE, tag_name: 'v0.1.6/../../x' },
-          {
-            ...PRE,
-            tag_name: 'v0.1.8',
-            html_url: 'https://github.com/KettuAI/Kettu/releases/tag/v0.1.8',
-          },
-        ])
-      },
+      fetch: async () => feed(['0.3.0', '0.4.0-beta.1.lite/../../x']),
     })
-    const result = await harness.runCheck()
-    expect(result.version).toBe('0.1.20')
-    expect(result.downloads).toEqual([])
+    await expect(harness.runCheck()).rejects.toThrow()
     expect(harness.asked).toHaveLength(0)
-  })
-
-  it('accepts a numeric tag only if GitHub marks the release as a prerelease', async () => {
-    const result = await check('0.1.20', served({ [GITHUB]: '0.2.1' }), {
-      channel: 'beta',
-      fetch: async () =>
-        Response.json([
-          { ...PRE, tag_name: 'v0.2.1' },
-          { ...PRE, tag_name: 'v0.2.2', prerelease: false },
-        ]),
-    })
-    expect(result.version).toBe('0.2.1')
   })
 
   it('refreshes the beta list on a manual check and still requires a signed manifest', async () => {
@@ -370,11 +339,12 @@ describe('signed Lite feed', () => {
       channel: 'beta',
       manual: () => manual,
       fetch: async (url, init) => {
-        if (!manual) return Response.json([PRE], { headers: { etag: 'W/"old"' } })
-        expect(url).toBe(`${PRERELEASES}&noCache=${(1_700_000_000_000).toString(32)}`)
+        expect(url).toBe(PRERELEASES)
+        if (!manual) return feed([PRE_VERSION], 'W/"old"')
+        expect(new Headers(init.headers).get('cache-control')).toBe('no-cache')
         expect(new Headers(init.headers).has('if-none-match')).toBe(false)
         expect(init.cache).toBe('no-store')
-        return Response.json([{ ...PRE, tag_name: 'v' + newer }])
+        return feed([newer])
       },
     })
     expect((await harness.runCheck()).version).toBe(PRE_VERSION)
@@ -396,15 +366,7 @@ describe('signed Lite feed', () => {
         expect(url).toBe(PRERELEASES)
         if (new Headers(init.headers).get('if-none-match') === 'W/"run-12"')
           return new Response(null, { status: 304 })
-        return Response.json(
-          [
-            { ...PRE, tag_name: 'v0.2.2-lite', prerelease: false },
-            { ...PRE, draft: true, tag_name: 'v8.0.0' },
-            PRE,
-            { ...PRE, tag_name: 'v0.2.3-beta.10' },
-          ],
-          { headers: { etag: 'W/"run-12"' } },
-        )
+        return feed(['0.2.2-lite', '8.0.0', PRE_VERSION, '0.2.3-beta.9.lite'], 'W/"run-12"')
       },
     })
     const result = await harness.runCheck()

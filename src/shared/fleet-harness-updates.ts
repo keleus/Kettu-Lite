@@ -174,7 +174,7 @@ export interface FleetCombinedView {
   totalScope: number
 }
 
-export type FleetCardPhase = 'available' | 'updating' | 'attention' | 'done'
+export type FleetCardPhase = 'unchecked' | 'available' | 'updating' | 'attention' | 'done'
 
 export interface FleetCardGroups {
   /** Kettu client nodes to list in the Kettu group (actionable, active, manual-trailing, or unchecked). */
@@ -333,7 +333,7 @@ export function deriveFleetCardGroups(
 ): FleetCardGroups {
   const kettuNodes = clients.nodes.filter((node) => {
     if (node.inPrimaryList) return true
-    if (node.phase === 'unknown') return true
+    if (node.phase === 'unknown' || node.phase === 'checking') return true
     if (
       (isActionableManualSkipReason(node.skipReason) ||
         node.skipReason === 'development' ||
@@ -366,7 +366,7 @@ export function deriveFleetCardGroups(
  * announce, so ProtectedSurface unmounts completely and releases its reserved footer height.
  */
 export function shouldMountFleetSidebarSurface(input: FleetSidebarSurfaceInput): boolean {
-  if (input.dismissed || !input.shouldShowSidebar) return false
+  if (input.dismissed || !input.shouldShowSidebar || input.viewState === 'unchecked') return false
   if (input.viewState === 'attention') return input.taskCount > 0
   if (input.viewState === 'done') return input.totalUpdated > 0
   if (input.viewState === 'available') return input.programCount > 0

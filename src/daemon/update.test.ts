@@ -22,13 +22,12 @@ import { keyPair, releasesFetch, signedFiles, type TestPlace } from './testing/r
 
 const DOWNLOADS = 'https://mirror.example'
 
-const PRERELEASES = 'https://api.github.com/repos/keleus/Kettu-Lite/releases?per_page=30'
-const PRERELEASES_BODY = JSON.stringify([
-  { tag_name: 'v0.2.4', prerelease: false, draft: false },
-  { tag_name: 'v0.2.5', prerelease: true, draft: true },
-  { tag_name: 'v0.2.2-beta.12', prerelease: true, draft: false },
-  { tag_name: 'v0.2.2-beta.9', prerelease: true, draft: false },
-])
+const PRERELEASES = RELEASES + '.atom'
+const PRERELEASES_BODY = `<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry><link rel="alternate" href="${RELEASES}/tag/v0.2.4"/></entry>
+  <entry><link rel="alternate" href="${RELEASES}/tag/v0.2.2-beta.12"/></entry>
+  <entry><link rel="alternate" href="${RELEASES}/tag/v0.2.2-beta.9"/></entry>
+</feed>`
 
 const release = keyPair()
 const stranger = keyPair()
@@ -82,19 +81,18 @@ describe('kettu update', () => {
     }
   })
 
-  it('treats an empty channel as no update without switching channels', async () => {
+  it('rejects an empty channel without claiming the daemon is up to date', async () => {
     for (const channel of ['beta', 'stable'] as const) {
       const urls: string[] = []
       const t = run({}, [RELEASES], {
         channel,
         fetch: async (url) => {
           urls.push(String(url))
-          return channel === 'stable'
-            ? Response.redirect(RELEASES)
-            : Response.json([{ draft: false, prerelease: false, tag_name: 'v1.2.3' }])
+          return channel === 'stable' ? Response.redirect(RELEASES) : new Response('<feed/>')
         },
       })
-      expect(await t.done).toBe(0)
+      await expect(t.done).rejects.toThrow()
+      expect(t.out()).not.toContain('up to date')
       expect(t.installs).toEqual([])
       expect(urls).toEqual([channel === 'stable' ? RELEASES + '/latest' : PRERELEASES])
     }
@@ -337,15 +335,15 @@ describe('kettu update', () => {
   it('verifies a published prerelease on the beta channel and sends the cached ETag', async () => {
     const betaFiles = signed(release.privateKey, '0.2.2-beta.12')
     const baseFetch = releasesFetch({ [RELEASES]: { latest: '0.1.0', files: betaFiles } })
-    const apiHeaders: Array<string | null> = []
-    let apiCalls = 0
+    const feedHeaders: Array<string | null> = []
+    let feedCalls = 0
     const customFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
       if (url === PRERELEASES) {
-        apiCalls++
+        feedCalls++
         const headers = new Headers(init?.headers)
-        apiHeaders.push(headers.get('if-none-match'))
-        if (apiCalls === 1) {
+        feedHeaders.push(headers.get('if-none-match'))
+        if (feedCalls === 1) {
           return new Response(PRERELEASES_BODY, {
             status: 200,
             headers: { etag: '"daemon-beta-1"' },
@@ -380,7 +378,7 @@ describe('kettu update', () => {
       args: ['--version', '0.2.2-beta.12'],
       env: { [CHECKSUMS_ENV]: SUMS },
     })
-    expect(apiHeaders[0]).toBeNull()
+    expect(feedHeaders[0]).toBeNull()
     expect(cache).toEqual({ etag: '"daemon-beta-1"', version: '0.2.2-beta.12' })
 
     // Second check sends If-None-Match and reuses cached version on 304.
@@ -399,7 +397,7 @@ describe('kettu update', () => {
       write: () => {},
     })
     expect(code2).toBe(0)
-    expect(apiHeaders[1]).toBe('"daemon-beta-1"')
+    expect(feedHeaders[1]).toBe('"daemon-beta-1"')
 
     // Tampered install script is rejected identically in GitHub-only beta mode.
     const tamperedFiles = signed(release.privateKey, '0.2.2-beta.12')
@@ -560,14 +558,14 @@ describe('kettu update', () => {
     const base = releasesFetch({
       [DOWNLOADS]: { latest: '0.1.0', betaLatest: '0.2.2', files: {} },
     })
-    const apiHeaders: Array<string | null> = []
-    let apiCalls = 0
+    const feedHeaders: Array<string | null> = []
+    let feedCalls = 0
     const customFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input)
       if (url === PRERELEASES) {
-        apiCalls++
-        apiHeaders.push(new Headers(init?.headers).get('if-none-match'))
-        if (apiCalls === 1) {
+        feedCalls++
+        feedHeaders.push(new Headers(init?.headers).get('if-none-match'))
+        if (feedCalls === 1) {
           return new Response(PRERELEASES_BODY, { status: 200, headers: { etag: '"beta-etag-1"' } })
         }
         return new Response(null, { status: 304, headers: { etag: '"beta-etag-1"' } })
@@ -593,7 +591,7 @@ describe('kettu update', () => {
       })
       expect(code).toBe(0)
     }
-    expect(apiHeaders).toEqual([null, '"beta-etag-1"'])
+    expect(feedHeaders).toEqual([null, '"beta-etag-1"'])
     expect(cache).toEqual({ etag: '"beta-etag-1"', version: '0.2.2-beta.12' })
   })
 })

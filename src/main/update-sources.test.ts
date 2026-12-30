@@ -71,6 +71,7 @@ describe('Lite release origin', () => {
     ])
       expect(isLiteReleaseRequest(url), url).toBe(true)
     for (const url of [
+      'https://github.com/keleus/Kettu-Lite/releases.atom',
       'https://github.com/KettuAI/Kettu/releases/latest/download/latest.yml',
       'https://api.github.com/repos/KettuAI/Kettu/releases',
       'https://api.github.com/repos/KettuAI/Kettu/actions/runs/123/artifacts?per_page=100',

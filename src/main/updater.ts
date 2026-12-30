@@ -8,7 +8,6 @@ import type { Platform } from '@shared/platform'
 import { localDay } from '@shared/remote/relay-report'
 import { isOnboardingModeSelected, type SettingsFile } from '@shared/settings'
 import {
-  GITHUB_RELEASES_LIST_API_URL,
   LOCAL_UPDATE_INITIATOR,
   MAX_RELEASE_NOTES_RANGE_COUNT,
   isAdjacentPatchUpgrade,
@@ -16,7 +15,6 @@ import {
   isUpdateSkipped,
   normalizeReleaseVersion,
   skipTarget,
-  releaseApiUrl,
   releaseUrl,
   updateConfirmationChoices,
   type ReleaseHighlightRequestOptions,
@@ -51,23 +49,17 @@ import {
   RELEASE_NOTES_CACHE_FILE,
   RELEASE_NOTES_MAX_BYTES,
   ReleaseNotesCache,
-  normalizeEtag,
   normalizePublishedAt,
-  safeReleaseHtmlUrl,
   toReleaseNotes,
   type CachedReleaseNotesEntry,
 } from './release-notes-cache'
 import {
-  GitHubRateLimit,
-  RELEASE_NOTES_LIST_MAX_BYTES,
-  RELEASE_NOTES_LIST_PER_PAGE,
   buildReleaseNotesRange,
-  listReleasesInRange,
   readReleaseManifests,
   unreadPatchVersions,
-  type GitHubReleasesPage,
 } from './release-notes-range'
 import type { SettingsSection } from './settings-schema'
+import { liteReleaseVersions } from './update-prerelease'
 import { readBody } from './read-body'
 import { cleanupStaleUpdateCache, updaterCacheDir } from './update-cache'
 import {
@@ -95,7 +87,6 @@ import { DESKTOP_RESUME_DIR_NAME } from './update-range-resume'
 import {
   BUILT_IN_SOURCES,
   GITHUB_SOURCE,
-  isLiteReleaseRequest,
   fetchReleaseAsset,
   type SourceRun,
   SourcesFailed,
@@ -229,16 +220,8 @@ const RELEASE_NOTES_RANGE_TIMEOUT_MS = 8_000
 const RELEASE_NOTES_MANIFEST_PROBE_TIMEOUT_MS = 5_000
 const RELEASE_NOTES_SIGNATURE_MAX_BYTES = 4096
 const RELEASE_NOTES_RANGE_MAX_LIMIT = 30
-/** Conditional GitHub API revalidation window for cached API responses carrying an ETag. */
 const RELEASE_NOTES_REVALIDATE_MS = 24 * 60 * 60 * 1000
-/** GitHub Releases 第 1 页内存缓存有效期（10 分钟），连续开关弹窗无需重复拉取。 */
-const RELEASE_NOTES_LIST_TTL_MS = 10 * 60 * 1000
 const RELEASE_NOTES_UTF8 = new TextDecoder('utf-8', { fatal: false })
-
-interface CachedGitHubReleasesPage extends GitHubReleasesPage {
-  fetchedAt: number
-  etag: string | null
-}
 
 interface CachedReleaseNotesRangeEntry {
   fetchedAt: number
@@ -249,17 +232,6 @@ function manifestFileName(platform: Platform, arch: string): string {
   if (platform === 'darwin') return 'latest-mac.yml'
   if (platform === 'win32') return 'latest.yml'
   return arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml'
-}
-
-class GitHubReleaseNotesError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-    options?: ErrorOptions,
-  ) {
-    super(message, options)
-    this.name = 'GitHubReleaseNotesError'
-  }
 }
 
 export type { ReleaseNotesRangeRequestOptions, ReleaseNotesRequestOptions }
@@ -291,11 +263,6 @@ function extractRawReleaseNotes(notes: unknown): string | null {
   const trimmed = text.trim()
   if (!trimmed || looksLikeHtmlFragment(trimmed)) return null
   return trimmed
-}
-
-function isAbortTimeoutError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  return error.name === 'TimeoutError' || error.name === 'AbortError'
 }
 
 /** Subset of electron-updater's NsisUpdater internals read on Windows for host confirmation flow. */
@@ -390,7 +357,7 @@ export interface UpdaterDeps {
   checkWindowsLockedFiles?: (
     options: DetectWindowsLockedFilesOptions,
   ) => Promise<WindowsLockedFilesCheckResult>
-  /** Proxy-aware fetch used to load release notes from signed update manifests or GitHub API. */
+  /** Proxy-aware fetch used to load release notes from GitHub Releases. */
   fetchReleaseNotes?: (url: string, init: RequestInit) => Promise<Response>
   /** Path to the persisted per-version release notes cache file; defaults to userData. */
   releaseNotesCachePath?: string
@@ -430,7 +397,6 @@ export class Updater {
   /** Resolved electron-updater instance, so shutdown hooks can update it synchronously. */
   private loadedUpdater: AppUpdater | null = null
   private manual = false
-  private lastCheckedAt: number | null = null
   private lastAvailable: string | null = null
   private lastFiles: readonly UpdateFileInfo[] = []
   /** The sources of the last check that found an update; a download moves along them. */
@@ -517,9 +483,6 @@ export class Updater {
   private readonly releaseNotesRangePending = new Map<string, Promise<ReleaseNotesRange>>()
   /** 完整跨版本区间结果的内存快照缓存，避免重复请求同一历史区间。 */
   private readonly releaseNotesRangeCache = new Map<string, CachedReleaseNotesRangeEntry>()
-  /** GitHub Releases 第 1 页列表缓存（带 ETag 条件请求）。 */
-  private githubReleasesPage1Cache: CachedGitHubReleasesPage | null = null
-  private readonly githubRateLimit = new GitHubRateLimit(() => this.now())
   /** Last observed machine-local release channel for detecting channel switches. */
   private lastChannel: UpdateChannel
   /** Release channel from which the current available/downloading/ready update originated. */
@@ -585,11 +548,10 @@ export class Updater {
       log,
     })
     this.mode = updateMode(this.platform, import.meta.env.MAIN_VITE_UPDATE_MODE)
-    this.lastCheckedAt = this.stableUpToDateToday()?.at ?? null
     this.status = this.compose({
       state: offReason(app.isPackaged, this.platform, process.env) ?? {
         kind: 'idle',
-        checkedAt: this.lastCheckedAt,
+        checkedAt: this.stableUpToDateToday()?.at ?? null,
       },
       mode: this.mode,
       readOnly: false,
@@ -1736,12 +1698,7 @@ export class Updater {
     await this.releaseNotesCache.flush()
   }
 
-  /**
-   * Returns Markdown release notes for `rawVersion`: serves from the persisted per-version cache
-   * first, then queries the Lite repository through the
-   * GitHub Releases API with conditional `If-None-Match` ETag support, and degrades gracefully to
-   * signed release manifests or cached notes if GitHub rate-limits or is unreachable.
-   */
+  /** Use the signed Markdown published with the installer, including the cached copy offline. */
   async releaseNotes(
     rawVersion: unknown,
     options?: ReleaseNotesRequestOptions,
@@ -1779,12 +1736,6 @@ export class Updater {
     return this.releaseNotesHighlightLoader.load(rawVersion, options)
   }
 
-  /**
-   * 聚合获取 `(fromVersion, toVersion]` 区间内的发布日志（按版本号倒序排列，最新在前）。
-   * - 单版本或相邻单个 patch 升级直接复用单版本缓存与高可用链路，零多余请求；
-   * - 跨多版本优先通过一次 GitHub Releases 列表请求批量拉取并写入本地缓存；
-   * - 遇到离线、限流或网络异常时，自动回退至本地持久化缓存、目标版本高可用链路与有限签名镜像补齐，绝不阻断展示。
-   */
   async releaseNotesRange(
     rawToVersion: unknown,
     options?: ReleaseNotesRangeRequestOptions,
@@ -1853,247 +1804,67 @@ export class Updater {
     limit: number,
     revalidate: boolean,
   ): Promise<ReleaseNotesRange> {
-    const listed = await listReleasesInRange(fromVersion, toVersion, limit, (page) =>
-      this.fetchGitHubReleasesListPage(page, revalidate),
-    )
-    const byVersion = listed.releases
-    const targetListed = byVersion.has(toVersion)
-    const nothingListed = byVersion.size === 0
-    // 批量写入持久化缓存，便于后续离线查看或打开单版详情时瞬间命中。
-    for (const item of byVersion.values()) {
-      const existing = this.releaseNotesCache.getSync(item.version)
-      if (!existing || existing.body !== item.body || !existing.publishedAt) {
-        void this.releaseNotesCache.set({
-          ...item,
-          etag: existing?.body === item.body ? (existing.etag ?? null) : null,
-          source: 'github',
-        })
-      }
-    }
+    const fetcher = this.deps.fetchReleaseNotes ?? fetch
+    const versions = await liteReleaseVersions(
+      (url, init) =>
+        fetcher(url, {
+          ...init,
+          headers: {
+            ...init.headers,
+            'User-Agent': updaterUserAgent(app.getVersion(), this.platform, this.arch),
+          },
+          signal: AbortSignal.timeout(RELEASE_NOTES_RANGE_TIMEOUT_MS),
+        }),
+      undefined,
+      revalidate,
+    ).catch((error: unknown) => {
+      log.warn(`Could not list Lite releases: ${errorMessage(error)}`)
+      return []
+    })
 
-    if (listed.error) {
-      log.warn(
-        `Could not load release range ${fromVersion} -> ${toVersion} from GitHub list; filling ${byVersion.size} listed release(s) from cache and signed manifests: ${errorMessage(listed.error)}`,
-      )
-      const cachedEntries = await this.releaseNotesCache.listInRange(fromVersion, toVersion)
-      for (const entry of cachedEntries) {
-        if (!byVersion.has(entry.version)) byVersion.set(entry.version, toReleaseNotes(entry))
-      }
+    const byVersion = new Map<string, ReleaseNotes>()
+    for (const entry of await this.releaseNotesCache.listInRange(fromVersion, toVersion)) {
+      byVersion.set(entry.version, toReleaseNotes(entry))
     }
-
-    // 若列表尚未包含目标版本（例如缓存延迟或刚发布），补拉单版目标说明兜底。
-    let targetError: unknown = null
-    if (!byVersion.has(toVersion) || (revalidate && !targetListed)) {
-      try {
-        const target = await this.releaseNotes(
-          toVersion,
-          revalidate ? { revalidate: true } : undefined,
-        )
-        byVersion.set(target.version, target)
-      } catch (error) {
-        targetError = error
-      }
-    }
-
-    let missing: string[] | null = byVersion.has(toVersion) ? [] : [toVersion]
-    if (listed.truncated && nothingListed) missing = null
-    if (listed.error || listed.tooLong.size > 0) {
-      // After a failed page any version of the range may be missing, else only those too long.
-      const unread = (): string[] | null =>
-        listed.error
-          ? unreadPatchVersions(fromVersion, toVersion, listed.oldestSeen, listed.tooLong, (v) =>
-              byVersion.has(v),
-            )
-          : [...listed.tooLong]
-              .filter((version) => !byVersion.has(version))
-              .sort((a, b) => compareVersions(b, a))
-      const wanted = unread() ?? [...listed.tooLong].filter((v) => !byVersion.has(v))
-      const filled = await readReleaseManifests(
-        wanted.filter((version) => version !== toVersion),
+    const includeBeta = isPrereleaseVersion(toVersion)
+    const wanted = new Set(
+      versions.filter(
         (version) =>
-          this.fetchSignedManifestReleaseNotes(
-            version,
-            RELEASE_NOTES_MANIFEST_PROBE_TIMEOUT_MS,
-            revalidate,
-          ),
-        (next, found) =>
-          [...byVersion.keys(), ...found.map((item) => item.version)].filter(
-            (version) => compareVersions(version, next) > 0,
-          ).length >= limit,
-      )
-      for (const item of filled) byVersion.set(item.version, item)
-      const left = unread()
-      missing = left && missing ? [...new Set([...missing, ...left])] : null
-    }
-
-    if (byVersion.size === 0) {
-      throw (
-        targetError ??
-        listed.error ??
-        new Error(t('updater.releaseNotesNotFound', { version: toVersion }))
-      )
-    }
-    return buildReleaseNotesRange(
-      fromVersion,
-      toVersion,
-      limit,
-      byVersion,
-      missing,
-      listed.truncated,
+          (includeBeta || !isPrereleaseVersion(version)) &&
+          compareVersions(version, fromVersion) > 0 &&
+          compareVersions(version, toVersion) <= 0,
+      ),
     )
-  }
-
-  /** Fails without a request while GitHub's rate limit lasts. */
-  private assertGitHubNotRateLimited(): void {
-    const status = this.githubRateLimit.active()
-    if (status === null) return
-    throw new GitHubReleaseNotesError(t('updater.releaseNotesRateLimited', { status }), status)
-  }
-
-  private async fetchGitHubReleasesListPage(
-    page: number,
-    revalidate: boolean,
-  ): Promise<GitHubReleasesPage> {
-    const cachedPage1 = page === 1 ? this.githubReleasesPage1Cache : null
-    if (
-      page === 1 &&
-      cachedPage1 &&
-      !revalidate &&
-      this.now() - cachedPage1.fetchedAt < RELEASE_NOTES_LIST_TTL_MS
-    ) {
-      return cachedPage1
-    }
-
-    this.assertGitHubNotRateLimited()
-    const url = `${GITHUB_RELEASES_LIST_API_URL}?per_page=${RELEASE_NOTES_LIST_PER_PAGE}&page=${page}`
-    const fetcher = this.deps.fetchReleaseNotes ?? ((target, init) => fetch(target, init))
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': updaterUserAgent(app.getVersion(), this.platform, this.arch),
-      'X-GitHub-Api-Version': '2022-11-28',
-    }
-    if (page === 1 && cachedPage1?.etag && !revalidate) {
-      headers['If-None-Match'] = cachedPage1.etag
-    }
-    if (revalidate) {
-      headers['Cache-Control'] = 'no-cache'
-      headers['Pragma'] = 'no-cache'
-    }
-
-    let response: Response
-    try {
-      response = await fetcher(url, {
-        headers,
-        redirect: 'error',
-        signal: AbortSignal.timeout(RELEASE_NOTES_RANGE_TIMEOUT_MS),
-      })
-    } catch (error) {
-      if (isAbortTimeoutError(error)) {
-        throw new GitHubReleaseNotesError(t('updater.releaseNotesTimeout'), undefined, {
-          cause: error,
-        })
-      }
-      const reason = errorMessage(error)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesFailed', { reason }), undefined, {
-        cause: error,
-      })
-    }
-
-    if (response.status === 304 && page === 1 && cachedPage1) {
-      void response.body?.cancel()
-      const nextEtag = normalizeEtag(response.headers.get('etag')) ?? cachedPage1.etag
-      this.githubReleasesPage1Cache = {
-        ...cachedPage1,
-        etag: nextEtag,
-        fetchedAt: this.now(),
-      }
-      return cachedPage1
-    }
-
-    if (!response.ok) {
-      void response.body?.cancel()
-      if (response.status === 403 || response.status === 429) {
-        this.githubRateLimit.note(response)
-        throw new GitHubReleaseNotesError(
-          t('updater.releaseNotesRateLimited', { status: response.status }),
-          response.status,
-        )
-      }
-      throw new GitHubReleaseNotesError(
-        t('updater.releaseNotesHttpError', { status: response.status }),
-        response.status,
-      )
-    }
-
-    let bytes: Buffer | null
-    try {
-      bytes = await readBody(response, RELEASE_NOTES_LIST_MAX_BYTES)
-    } catch (error) {
-      if (isAbortTimeoutError(error)) {
-        throw new GitHubReleaseNotesError(t('updater.releaseNotesTimeout'), undefined, {
-          cause: error,
-        })
-      }
-      const reason = errorMessage(error)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesFailed', { reason }), undefined, {
-        cause: error,
-      })
-    }
-    if (!bytes) {
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesTooLarge'))
-    }
-
-    let payload: unknown
-    try {
-      payload = JSON.parse(RELEASE_NOTES_UTF8.decode(bytes))
-    } catch (error) {
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesInvalid'), undefined, {
-        cause: error,
-      })
-    }
-    if (!Array.isArray(payload)) {
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesInvalid'))
-    }
-
-    const items: ReleaseNotes[] = []
-    const versions: string[] = []
-    const tooLong: string[] = []
-    for (const rawItem of payload) {
-      if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) continue
-      const record = rawItem as Record<string, unknown>
-      if (record.draft === true) continue
-      const version = normalizeReleaseVersion(record.tag_name)
-      if (!version) continue
-      versions.push(version)
-      // GitHub `prerelease` 标记为 true 但 tag 不含 `-` 时也视为预发布跳过。
-      if (record.prerelease === true && !isPrereleaseVersion(version)) continue
-      const rawBody = typeof record.body === 'string' ? record.body.trim() : ''
-      if (Buffer.byteLength(rawBody, 'utf8') > RELEASE_NOTES_MAX_BYTES) {
-        tooLong.push(version)
-        continue
-      }
-      items.push({
-        version,
-        publishedAt: normalizePublishedAt(record.published_at),
-        body: rawBody,
-        htmlUrl: safeReleaseHtmlUrl(record.html_url, version),
-      })
-    }
-
-    const hasMore =
-      payload.length >= RELEASE_NOTES_LIST_PER_PAGE ||
-      /\brel="next"/.test(response.headers.get('link') ?? '')
-    if (page === 1) {
-      this.githubReleasesPage1Cache = {
-        fetchedAt: this.now(),
-        etag: normalizeEtag(response.headers.get('etag')),
-        items,
-        versions,
-        tooLong,
-        hasMore,
-      }
-    }
-    return { items, versions, tooLong, hasMore }
+    // Atom only lists recent releases. Recover older patch notes when the range is bounded.
+    const coversStart = versions.some((v) => compareVersions(v, fromVersion) <= 0)
+    const older = coversStart
+      ? []
+      : unreadPatchVersions(fromVersion, toVersion, versions.at(-1) ?? null)
+    for (const version of older ?? []) wanted.add(version)
+    wanted.add(toVersion)
+    const unread = [...wanted]
+      .filter((version) => revalidate || !byVersion.has(version))
+      .sort((a, b) => compareVersions(b, a))
+    const found = await readReleaseManifests(
+      unread,
+      (version) =>
+        version === toVersion
+          ? this.releaseNotes(version, { revalidate })
+          : this.fetchSignedManifestReleaseNotes(
+              version,
+              RELEASE_NOTES_MANIFEST_PROBE_TIMEOUT_MS,
+              revalidate,
+            ),
+      (next, loaded) =>
+        [...new Set([...byVersion.keys(), ...loaded.map((item) => item.version)])].filter(
+          (v) => compareVersions(v, next) > 0,
+        ).length >= limit,
+    )
+    for (const item of found) byVersion.set(item.version, item)
+    if (byVersion.size === 0)
+      throw new Error(t('updater.releaseNotesNotFound', { version: toVersion }))
+    const missing = older === null ? null : [...wanted].filter((v) => !byVersion.has(v))
+    return buildReleaseNotesRange(fromVersion, toVersion, limit, byVersion, missing, false)
   }
 
   private shouldRevalidateReleaseNotes(entry: CachedReleaseNotesEntry): boolean {
@@ -2105,37 +1876,14 @@ export class Updater {
     if (cached && !revalidate && !this.shouldRevalidateReleaseNotes(cached)) {
       return toReleaseNotes(cached)
     }
-    return this.loadReleaseNotes(version, cached, revalidate)
-  }
-
-  private async loadReleaseNotes(
-    version: string,
-    cached: CachedReleaseNotesEntry | undefined,
-    noCache: boolean,
-  ): Promise<ReleaseNotes> {
-    if (cached) {
-      try {
-        return await this.fetchGitHubReleaseNotes(version, cached, noCache)
-      } catch (error) {
-        log.warn(
-          `Could not revalidate release notes for v${version}; using cached copy: ${errorMessage(error)}`,
-        )
-        return toReleaseNotes(cached)
-      }
-    }
-
-    try {
-      return await this.fetchGitHubReleaseNotes(version, undefined, noCache)
-    } catch (error) {
-      // GitHub's API and release assets have separate availability and rate limits.
-      const fallback = await this.fetchSignedManifestReleaseNotes(
-        version,
-        RELEASE_NOTES_TIMEOUT_MS,
-        noCache,
-      )
-      if (fallback) return fallback
-      throw error
-    }
+    const notes = await this.fetchSignedManifestReleaseNotes(
+      version,
+      RELEASE_NOTES_TIMEOUT_MS,
+      revalidate,
+    )
+    if (notes) return notes
+    if (cached) return toReleaseNotes(cached)
+    throw new Error(t('updater.releaseNotesNotFound', { version }))
   }
 
   private cacheUpdaterReleaseNotes(
@@ -2257,129 +2005,6 @@ export class Updater {
       log.debug(`Could not read body from ${url}: ${errorMessage(error)}`)
       return null
     }
-  }
-
-  private async fetchGitHubReleaseNotes(
-    version: string,
-    cached: CachedReleaseNotesEntry | undefined,
-    noCache = false,
-  ): Promise<ReleaseNotes> {
-    this.assertGitHubNotRateLimited()
-    const url = releaseApiUrl(version)
-    const fetcher = this.deps.fetchReleaseNotes ?? ((target, init) => fetch(target, init))
-    const headers: Record<string, string> = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': updaterUserAgent(app.getVersion(), this.platform, this.arch),
-      'X-GitHub-Api-Version': '2022-11-28',
-    }
-    if (cached?.etag) {
-      headers['If-None-Match'] = cached.etag
-    }
-    if (noCache) {
-      headers['Cache-Control'] = 'no-cache'
-      headers['Pragma'] = 'no-cache'
-    }
-
-    let response: Response
-    try {
-      response = await fetcher(url, {
-        headers,
-        redirect: 'error',
-        signal: AbortSignal.timeout(RELEASE_NOTES_TIMEOUT_MS),
-      })
-    } catch (error) {
-      if (isAbortTimeoutError(error)) {
-        log.warn(`Timed out loading release notes for v${version}`)
-        throw new GitHubReleaseNotesError(t('updater.releaseNotesTimeout'), undefined, {
-          cause: error,
-        })
-      }
-      const reason = errorMessage(error)
-      log.warn(`Could not fetch release notes for v${version}: ${reason}`)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesFailed', { reason }), undefined, {
-        cause: error,
-      })
-    }
-
-    if (response.status === 304 && cached) {
-      void response.body?.cancel()
-      const responseEtag = normalizeEtag(response.headers.get('etag'))
-      const updated = await this.releaseNotesCache.touch(version, {
-        etag: responseEtag ?? cached.etag,
-      })
-      return toReleaseNotes(updated ?? cached)
-    }
-
-    if (!response.ok) {
-      void response.body?.cancel()
-      log.warn(`GitHub release notes for v${version} answered HTTP ${response.status}`)
-      if (response.status === 404) {
-        throw new GitHubReleaseNotesError(
-          t('updater.releaseNotesNotFound', { version }),
-          response.status,
-        )
-      }
-      if (response.status === 403 || response.status === 429) {
-        this.githubRateLimit.note(response)
-        throw new GitHubReleaseNotesError(
-          t('updater.releaseNotesRateLimited', { status: response.status }),
-          response.status,
-        )
-      }
-      throw new GitHubReleaseNotesError(
-        t('updater.releaseNotesHttpError', { status: response.status }),
-        response.status,
-      )
-    }
-
-    let bytes: Buffer | null
-    try {
-      bytes = await readBody(response, RELEASE_NOTES_MAX_BYTES)
-    } catch (error) {
-      if (isAbortTimeoutError(error)) {
-        throw new GitHubReleaseNotesError(t('updater.releaseNotesTimeout'), undefined, {
-          cause: error,
-        })
-      }
-      const reason = errorMessage(error)
-      log.warn(`Could not read release notes body for v${version}: ${reason}`)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesFailed', { reason }), undefined, {
-        cause: error,
-      })
-    }
-    if (!bytes) {
-      log.warn(`Release notes response for v${version} exceeded ${RELEASE_NOTES_MAX_BYTES} bytes`)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesTooLarge'))
-    }
-
-    let payload: unknown
-    try {
-      payload = JSON.parse(RELEASE_NOTES_UTF8.decode(bytes))
-    } catch (error) {
-      log.warn(`Invalid JSON in release notes response for v${version}`)
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesInvalid'), undefined, {
-        cause: error,
-      })
-    }
-    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-      throw new GitHubReleaseNotesError(t('updater.releaseNotesInvalid'))
-    }
-    const record = payload as Record<string, unknown>
-    const rawBody = typeof record.body === 'string' ? record.body.trim() : ''
-    const publishedAt = normalizePublishedAt(record.published_at)
-    const etag = normalizeEtag(response.headers.get('etag'))
-    const entry: ReleaseNotes = {
-      version,
-      publishedAt,
-      body: rawBody,
-      htmlUrl: safeReleaseHtmlUrl(record.html_url, version),
-    }
-    await this.releaseNotesCache.set({
-      ...entry,
-      etag,
-      source: 'github',
-    })
-    return entry
   }
 
   /** The last step of a restart to update, after the hosts stopped and files were flushed. */
@@ -2824,7 +2449,7 @@ export class Updater {
     this.updater ??= Promise.all([loadAutoUpdater(), import('./update-provider')]).then(
       async ([
         { autoUpdater, CancellationToken, CancellationError, Provider },
-        { sourcesProvider },
+        { sourcesProvider, isLiteUpdaterRequest },
       ]) => {
         // Automatic downloads depend on where the app runs.
         await this.located
@@ -2834,7 +2459,7 @@ export class Updater {
         const current = app.getVersion()
         // electron-updater owns this separate partition, including differential downloads.
         autoUpdater.netSession?.webRequest?.onBeforeRequest(({ url }, respond) => {
-          respond({ cancel: !isLiteReleaseRequest(url) })
+          respond({ cancel: !isLiteUpdaterRequest(url) })
         })
         guardUpdaterHttpExecutor(autoUpdater, log, {
           resumeDir: join(updaterCacheDir(process.platform), DESKTOP_RESUME_DIR_NAME),
@@ -2855,7 +2480,6 @@ export class Updater {
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
             manual: () => this.manual,
             now: this.now,
-            githubRateLimit: this.githubRateLimit,
             fetch:
               this.deps.fetchReleaseNotes ??
               ((url, init) =>
@@ -2922,8 +2546,7 @@ export class Updater {
           }
           this.recordCheck(this.status.current)
           this.lastAvailable = null
-          this.lastCheckedAt = Date.now()
-          this.dispatch({ type: 'not-available', at: this.lastCheckedAt, clearReady })
+          this.dispatch({ type: 'not-available', at: this.now(), clearReady })
         })
         autoUpdater.on('download-progress', (progress) => {
           if (
@@ -3588,7 +3211,6 @@ export class Updater {
         this.deps.settings(),
         event.type === 'available' ? event.version : null,
       ),
-      lastCheckedAt: this.lastCheckedAt,
       lastAvailable: this.lastAvailable,
     })
     let lifecycleChanged = false
@@ -3632,6 +3254,9 @@ export class Updater {
       case 'error':
       case 'load-failed':
         if (event.manual || state.kind === 'error') {
+          if (!this.downloadActive && this.updateChannel() === 'stable') {
+            this.deps.appState.update({ stableCheck: null })
+          }
           this.acceptedPhase = false
           this.hostConfirmation = null
           this.restartingPhase = false
@@ -3647,7 +3272,7 @@ export class Updater {
         }
         break
       case 'checking':
-        if (event.manual && this.outcome !== null) {
+        if ((event.manual || this.outcome?.code === 'check_failed') && this.outcome !== null) {
           this.outcome = null
           lifecycleChanged = true
         }

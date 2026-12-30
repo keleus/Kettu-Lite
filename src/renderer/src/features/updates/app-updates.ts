@@ -6,6 +6,11 @@ import {
 } from '@shared/updates'
 import { i18n } from '@renderer/lib/i18n'
 
+export function updateErrorDetail(message: string): string {
+  const failure = /^GitHub release feed answered HTTP (\d{3})$/.exec(message)
+  return failure ? i18n.t('updates:fleet.releaseFeedError', { status: failure[1] }) : message
+}
+
 export function componentNote(parts: UpdateComponent[], waiting = false): string {
   if (!Array.isArray(parts) || !parts.length) return i18n.t('updates:app.noRestart')
   const items: string[] = []
@@ -125,7 +130,13 @@ export function appUpdateNotice(
         }
       : { kind: 'link', version: state.version, ...(beta ? { beta: true } : {}) }
   }
-  if (status.updatedFrom && !updatedSeen)
+  if (
+    status.updatedFrom &&
+    !updatedSeen &&
+    state.kind === 'idle' &&
+    (!status.phase || status.phase === 'idle') &&
+    !status.outcome
+  )
     return {
       kind: 'updated',
       version: status.current,

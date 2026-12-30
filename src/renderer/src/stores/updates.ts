@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isConfirmedUpToDate } from '@shared/fleet-updates'
 import type { FleetHarnessBatchEntry } from '@shared/fleet-harness-updates'
 import { createUpdateListRegistry } from '@shared/open-updates'
 import type { AgentId } from '@shared/thread'
@@ -19,6 +20,7 @@ import {
   type ReleaseNotesRange,
   type UpdateStatus,
 } from '@shared/updates'
+import { errorMessage } from '@renderer/lib/host'
 import { readJson, writeJson } from '@renderer/lib/storage'
 
 /** A harness update asked for in the batch the update card follows, with how it ended so far. */
@@ -330,12 +332,31 @@ export async function restartFromReleaseNotes(): Promise<void> {
 }
 
 export async function checkForUpdates(): Promise<void> {
-  const status = await window.kettu.updates.check()
+  clearTimeout(justCheckedTimer)
+  useUpdatesStore.setState({ justChecked: false })
+  const status = await window.kettu.updates.check().catch((error: unknown) => {
+    const current = useUpdatesStore.getState().status
+    if (current && (current.state.kind === 'idle' || current.state.kind === 'checking')) {
+      useUpdatesStore.setState({
+        status: {
+          ...current,
+          phase: 'failed',
+          outcome: {
+            kind: 'failed',
+            code: 'check_failed',
+            at: Date.now(),
+            message: errorMessage(error),
+          },
+          state: { kind: 'error', message: errorMessage(error), manual: true },
+        },
+      })
+    }
+    throw error
+  })
   useUpdatesStore.setState({ status })
   clearReleaseNotesCache()
   releaseNotesRevalidatePending = true
-  if (status.state.kind === 'idle') {
-    clearTimeout(justCheckedTimer)
+  if (isConfirmedUpToDate(status)) {
     useUpdatesStore.setState({ justChecked: true })
     justCheckedTimer = setTimeout(() => useUpdatesStore.setState({ justChecked: false }), 4000)
   }

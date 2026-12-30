@@ -3,7 +3,7 @@
 
 import type { TFunction } from 'i18next'
 import { i18n } from '@renderer/lib/i18n'
-import { componentCard, componentNote } from './app-updates'
+import { componentCard, componentNote, updateErrorDetail } from './app-updates'
 import {
   deriveBrowserExtensionUpdateOffer,
   type BrowserExtensionDownloadTarget,
@@ -11,6 +11,7 @@ import {
 import {
   fleetHarnessHostKey,
   fleetTaskRowId,
+  type FleetCardPhase,
   type FleetHarnessItem,
   type FleetHarnessRoute,
 } from '@shared/fleet-harness-updates'
@@ -34,7 +35,7 @@ import { mediumAgo } from '@renderer/lib/format'
 import type { FleetSidebarState } from '@renderer/stores/fleet-updates'
 import { manualUpdateText } from './manual-update'
 
-export type FleetCardState = 'available' | 'updating' | 'attention' | 'done'
+export type FleetCardState = FleetCardPhase
 
 export interface FleetProgramDetail {
   id: 'kettu' | 'browser-extension' | HarnessId
@@ -144,7 +145,7 @@ export function fleetErrorCause(error: string | null | undefined, t: TFunction<'
   if (error === FLEET_CHANNEL_MISMATCH_ERROR) return t('fleet.failedCauseChannelMismatch')
   if (error === FLEET_HOST_BUSY_ERROR) return t('fleet.failedCauseHostBusy')
   if (error === FLEET_WORK_CHECK_FAILED_ERROR) return t('fleet.failedCauseWorkCheck')
-  return error
+  return updateErrorDetail(error)
 }
 
 /** What a client waiting to restart waits for, naming background processes when there are any. */
@@ -320,6 +321,12 @@ function buildTasks(
   for (const node of summary.primaryNodes) {
     if (node.phase !== 'failed') continue
     const host = hostLabelOf(node.isSelf, node.name, t)
+    const failedCheck =
+      node.status?.outcome?.code === 'check_failed' ||
+      (!node.status && node.channel === 'remote-admin') ||
+      (node.status?.state.kind === 'error' && !node.status.outcome && !node.status.state.move) ||
+      node.status?.state.kind === 'checking' ||
+      node.status?.state.kind === 'idle'
     const isForeground = node.error === 'update_foreground'
     const cause = fleetErrorCause(node.error, t)
     const id = `fail-client:${hostKeyOf(node.id)}`
@@ -328,11 +335,15 @@ function buildTasks(
       tone: 'bad',
       hostLabel: host,
       hostId: node.id,
-      title: t('fleet.taskFailedTitle', { name: 'Kettu', host }),
-      sub: formatFailedSub(cause, node.currentVersion, t),
-      cardTitle: isForeground
-        ? t('fleet.cardSingleOldDaemonTitle', { host })
-        : t('fleet.cardSingleFailedTitle', { host }),
+      title: failedCheck
+        ? t('fleet.checkFailed', { host })
+        : t('fleet.taskFailedTitle', { name: 'Kettu', host }),
+      sub: failedCheck ? cause : formatFailedSub(cause, node.currentVersion, t),
+      cardTitle: failedCheck
+        ? t('fleet.checkFailed', { host })
+        : isForeground
+          ? t('fleet.cardSingleOldDaemonTitle', { host })
+          : t('fleet.cardSingleFailedTitle', { host }),
       cardSub: cleanCause(cause) || t('fleet.failedCauseGeneric'),
       cardActionLabel: isForeground ? t('fleet.viewCommand') : t('harness.retry'),
       directOnCard: !isForeground,
@@ -829,7 +840,8 @@ export function deriveFleetViewModel(
 ): FleetViewModel {
   const { now, t } = options
   const { summary, combined, lastCheckedAt } = fleet
-  const checking = summary.overallPhase === 'checking'
+  const checking =
+    summary.overallPhase === 'checking' || summary.nodes.some((n) => n.phase === 'checking')
   const selfNode = summary.primaryNodes.find((n) => n.isSelf) ?? null
   const selfRestartHeld = Boolean(
     fleet.batchActive && selfNode?.phase === 'ready_self_hold' && summary.shouldHoldSelfRestart,
@@ -954,17 +966,28 @@ export function deriveFleetViewModel(
     1,
     summary.nodes.filter((n) => n.isSelf || n.channel !== 'offline').length,
   )
+  const unchecked =
+    checking ||
+    summary.nodes.some(
+      (node) =>
+        node.phase === 'unknown' || (node.phase === 'skipped' && node.skipReason !== 'offline'),
+    )
+  const title = checking
+    ? t('fleet.nodeChecking')
+    : unchecked
+      ? t('fleet.titleUnchecked')
+      : t('fleet.titleDone')
   const sub =
-    lastCheckedAt !== null
+    !unchecked && lastCheckedAt !== null
       ? t('fleet.subDone', { count: onlineCount, time: mediumAgo(lastCheckedAt, now) })
       : t('fleet.subDoneNoTime', { count: onlineCount })
 
   return {
-    state: 'done',
+    state: unchecked ? 'unchecked' : 'done',
     checking,
-    title: t('fleet.titleDone'),
+    title,
     sub,
-    sidebarTitle: t('fleet.titleDone'),
+    sidebarTitle: title,
     sidebarSub: sub,
     sidebarDotTone: null,
     updatingAside: null,

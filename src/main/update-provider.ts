@@ -14,13 +14,17 @@ import { parse } from 'yaml'
 import type { ComponentUpdates } from './components/updates'
 import { t, tEnglish } from './i18n'
 import type { Logger } from './log'
-import { GitHubRateLimit } from './release-notes-range'
-import { latestBetaChannelVersion, type PrereleaseCache } from './update-prerelease'
+import {
+  latestBetaChannelVersion,
+  RELEASES_ATOM_URL,
+  type PrereleaseCache,
+} from './update-prerelease'
 import type { DownloadFile } from './update-dmg'
 import { compareVersions, errorMessage } from './update-state'
 import {
   BUILT_IN_SOURCES,
   GITHUB_SOURCE,
+  isLiteReleaseRequest,
   latestFileUrl,
   releaseFileUrl,
   SourceRun,
@@ -28,6 +32,11 @@ import {
   verifyUpdateFile,
   type UpdateSource,
 } from './update-sources'
+
+// Only the desktop updater session needs the feed. Keep it out of asset redirect targets.
+export function isLiteUpdaterRequest(url: string): boolean {
+  return url === RELEASES_ATOM_URL || isLiteReleaseRequest(url)
+}
 
 // An update file is a few kilobytes.
 const MAX_SMALL_FILE = 256 * 1024
@@ -42,7 +51,6 @@ export interface FeedDeps {
   channel?(): UpdateChannel
   manual?(): boolean
   now?(): number
-  githubRateLimit?: GitHubRateLimit
   /** Proxy-aware fetch for GitHub Beta channel discovery. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** A check found the update on `run.current`; downloads start there. */
@@ -62,7 +70,6 @@ class SourceError extends Error {
     message: string,
     readonly reached: boolean,
     log = message,
-    readonly statusCode?: number,
   ) {
     super(message)
     this.log = log
@@ -98,11 +105,6 @@ function httpStatus(error: unknown): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
-function rateLimited(status: number): SourceError {
-  const key = 'updater.releaseNotesRateLimited'
-  return new SourceError(t(key, { status }), true, tEnglish(key, { status }), status)
-}
-
 function isFileInfo(value: unknown): value is UpdateFileInfo {
   if (typeof value !== 'object' || value === null) return false
   const { url, sha512 } = value as Record<string, unknown>
@@ -134,7 +136,6 @@ export function sourcesProvider(
   deps: FeedDeps,
 ) {
   const { log } = deps
-  const limit = deps.githubRateLimit ?? new GitHubRateLimit(deps.now ?? Date.now)
   const betaCache: PrereleaseCache = { etag: null, version: null }
 
   return class SourcesProvider extends Base<UpdateInfo> {
@@ -178,10 +179,7 @@ export function sourcesProvider(
         const info = await this.readUpdateFile(name, timeoutMs, deps.channel?.() === 'beta')
         // Electron compares against the installed shell. An applied component release may
         // already be newer than it, even after a channel change.
-        if (
-          !info ||
-          (deps.components && compareVersions(info.version, deps.components.version) <= 0)
-        )
+        if (deps.components && compareVersions(info.version, deps.components.version) <= 0)
           return { version: deps.current, files: [], path: '', sha512: '', releaseDate: '' }
         // electron-updater rejects downgrades. Never arm a download for an older manifest.
         if (compareVersions(info.version, deps.current) >= 0) {
@@ -227,46 +225,19 @@ export function sourcesProvider(
       name: string,
       timeoutMs: number,
       beta: boolean,
-    ): Promise<UpdateInfo | null> {
+    ): Promise<UpdateInfo> {
       const source = GITHUB_SOURCE
       let file: Buffer
       let version: string
       if (beta) {
-        const limited = limit.active()
-        if (limited) throw rateLimited(limited)
-        const candidate = await latestBetaChannelVersion(
-          async (url, init) => {
-            const response = await this.fetchMetadata(url, init, timeoutMs)
-            if (response.status === 403 || response.status === 429) {
-              void response.body?.cancel()
-              limit.note(response)
-              throw rateLimited(response.status)
-            }
-            return response
-          },
+        version = await latestBetaChannelVersion(
+          (url, init) => this.fetchMetadata(url, init, timeoutMs),
           betaCache,
-          deps.manual?.() ? (deps.now ?? Date.now)() : undefined,
+          deps.manual?.(),
         )
-        if (!candidate) return null
-        version = candidate
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)
       } else {
-        try {
-          file = await this.fetchSmall(latestFileUrl(source, name), timeoutMs, { noCache: true })
-        } catch (error) {
-          // With no stable release GitHub redirects /latest to the release index.
-          // Keep stable checks independent of the anonymous API quota.
-          if (error instanceof SourceError && error.statusCode === 404) {
-            const latest = await this.fetchMetadata(
-              source.url + '/latest',
-              { method: 'HEAD', redirect: 'manual' },
-              timeoutMs,
-            )
-            void latest.body?.cancel()
-            if (latest.status === 302 && latest.headers.get('location') === source.url) return null
-          }
-          throw error
-        }
+        file = await this.fetchSmall(latestFileUrl(source, name), timeoutMs, { noCache: true })
         version = readUpdateInfo(file, name).version
       }
       const signature = await this.fetchSmall(
@@ -328,7 +299,7 @@ export function sourcesProvider(
         if (error instanceof SourceError) throw error
         // An HTTP status, such as 404 for a release from before signing, means it was reached.
         const status = httpStatus(error)
-        throw new SourceError(errorMessage(error), status !== undefined, undefined, status)
+        throw new SourceError(errorMessage(error), status !== undefined)
       } finally {
         clearTimeout(timer)
         token.dispose()

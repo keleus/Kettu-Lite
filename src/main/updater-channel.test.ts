@@ -148,7 +148,8 @@ vi.mock('./auto-updater', () => ({
   }),
 }))
 
-vi.mock('./update-provider', () => ({
+vi.mock('./update-provider', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./update-provider')>()),
   sourcesProvider: (_provider: unknown, _token: unknown, deps: { channel: () => Channel }) => {
     mockState.feedChannel = deps.channel
     return class {}
@@ -257,6 +258,30 @@ describe('switching the update channel (#10805)', () => {
     void updater.check()
     await settle()
   }
+
+  it('reports a failed automatic check after a success and clears the failure on retry', async () => {
+    const { updater } = start('beta')
+    updater.start()
+    const manual = updater.check()
+    ;(await feedAt(0)).answer(null)
+    expect((await manual).state.kind).toBe('idle')
+    await vi.advanceTimersByTimeAsync(30_000)
+    ;(await feedAt(1)).fail(new Error('No release feed'))
+    await waitUntil(() =>
+      expect(updater.getStatus()).toMatchObject({
+        phase: 'failed',
+        state: { kind: 'error', manual: false, message: 'No release feed' },
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(LONG)
+    ;(await feedAt(2)).answer(null)
+    await waitUntil(() =>
+      expect(updater.getStatus()).toMatchObject({
+        phase: 'idle',
+        state: { kind: 'idle', checkedAt: expect.any(Number) },
+      }),
+    )
+  })
 
   it('drops the result of a check the switch interrupted and checks the new channel', async () => {
     const { updater, state, switchTo } = start('beta')

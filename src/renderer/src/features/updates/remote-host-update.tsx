@@ -130,6 +130,8 @@ export function PairedHostKettuRow({ host }: { host: HostStatus }) {
     description = `${currentVersion} · ${t('fleet.nodeDev')}`
   } else if (skipReason === 'package_manager') {
     description = `${currentVersion} · ${t('fleet.nodePackageManager')}`
+  } else if (phase === 'skipped') {
+    description = t('review.skipped')
   } else if (phase === 'unknown') {
     description = currentVersion
       ? `${currentVersion} · ${t('fleet.nodeUnknown')}`

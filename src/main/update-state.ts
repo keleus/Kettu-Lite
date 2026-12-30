@@ -110,7 +110,6 @@ export type UpdaterEvent =
 export interface TransitionContext {
   mode: UpdateMode
   autoDownload: boolean // electron-updater starts the download itself after a check
-  lastCheckedAt: number | null
   /** The version found last, to fall back to after a failed automatic download. */
   lastAvailable: string | null
 }
@@ -179,21 +178,23 @@ export function nextState(
       // Only Update moves the app, so its failure is always the user's to see.
       return { kind: 'error', message: event.message, manual: true, move: true }
     case 'error':
-      if (event.manual) {
+      if (
+        event.manual ||
+        state.kind === 'idle' ||
+        (state.kind === 'checking' && !context.lastAvailable)
+      ) {
         return event.githubUnreachable
-          ? { kind: 'error', message: event.message, manual: true, githubUnreachable: true }
-          : { kind: 'error', message: event.message, manual: true }
+          ? { kind: 'error', message: event.message, manual: event.manual, githubUnreachable: true }
+          : { kind: 'error', message: event.message, manual: event.manual }
       }
       // A failure after the download was ready, as Squirrel.Mac's check of it, leaves nothing to
       // install, so Restart goes; the next check tries again.
       if (state.kind === 'ready') return { kind: 'error', message: event.message, manual: false }
-      // Automatic failures are only logged and retried at the next check, so the state falls
-      // back to what was known before.
+      // A previously verified offer can still be downloaded after an automatic failure.
       if (state.kind === 'downloading') return available(state.version, context)
-      if (state.kind !== 'checking') return state
-      return context.lastAvailable
-        ? available(context.lastAvailable, context)
-        : { kind: 'idle', checkedAt: context.lastCheckedAt }
+      if (state.kind === 'checking' && context.lastAvailable)
+        return available(context.lastAvailable, context)
+      return state
     case 'load-failed':
       // Without electron-updater no check can run, so even an automatic one shows it.
       return { kind: 'error', message: event.message, manual: event.manual }

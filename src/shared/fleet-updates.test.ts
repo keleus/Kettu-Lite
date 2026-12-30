@@ -130,6 +130,86 @@ describe('needsRemoteUpdateCheck', () => {
 })
 
 describe('deriveFleetNode paired remote version comparison', () => {
+  it('never reuses a completed update after a failed check or disconnect', () => {
+    const input = makeRemoteInput({
+      completedFromVersion: '0.1.64',
+      completedToVersion: '0.1.65',
+      inBatch: true,
+    })
+    expect(
+      deriveFleetNode({
+        ...input,
+        status: makeStatus({
+          updatedFrom: '0.1.64',
+          phase: 'failed',
+          state: { kind: 'idle', checkedAt: NOW },
+        }),
+      }).phase,
+    ).toBe('failed')
+    expect(deriveFleetNode({ ...input, connection: { state: 'offline' } }).skipReason).toBe(
+      'offline',
+    )
+    expect(deriveFleetNode({ ...input, status: null }).phase).toBe('unknown')
+    expect(
+      deriveFleetNode({
+        ...input,
+        status: makeStatus({
+          mode: 'link',
+          state: { kind: 'error', message: 'HTTP 403', manual: true },
+        }),
+      }).phase,
+    ).toBe('failed')
+  })
+
+  it('does not infer a release from a peer after a failed check, even on matching WSL versions', () => {
+    const status = makeStatus({
+      phase: 'failed',
+      outcome: { kind: 'failed', code: 'check_failed', at: NOW },
+      state: { kind: 'error', message: 'HTTP 503', manual: true },
+    })
+    for (const isLocalWsl of [true, false]) {
+      expect(
+        deriveFleetNode(makeRemoteInput({ isLocalWsl, selfVersion: status.current, status })),
+      ).toMatchObject({ phase: 'failed', targetVersion: null, error: 'HTTP 503' })
+    }
+    expect(evaluateRemoteUpdateResponse(makeStatus())).toMatchObject({ kind: 'failed' })
+  })
+
+  it('requires a completed check on this computer as well as on a paired host', () => {
+    expect(
+      deriveFleetNode(makeRemoteInput({ isSelf: true, id: null, connection: null, hostInfo: null }))
+        .phase,
+    ).toBe('unknown')
+    expect(
+      deriveFleetNode(
+        makeRemoteInput({ inBatch: true, status: makeStatus({ updatedFrom: '0.1.64' }) }),
+      ).phase,
+    ).toBe('unknown')
+  })
+
+  it('shows a second download over an earlier completion while the connection version lags', () => {
+    const current = '0.2.0-beta.1.lite'
+    const version = '0.2.0-lite'
+    const node = deriveFleetNode(
+      makeRemoteInput({
+        completedFromVersion: '0.1.113-beta.9.lite',
+        completedToVersion: current,
+        status: makeStatus({
+          current,
+          channel: 'beta',
+          phase: 'downloading',
+          state: { kind: 'downloading', version, percent: 42, manual: true },
+        }),
+      }),
+    )
+    expect(node).toMatchObject({
+      phase: 'downloading',
+      currentVersion: current,
+      targetVersion: version,
+      progress: 42,
+    })
+  })
+
   it('keeps an unchecked idle paired remote host as unknown instead of fabricating available from fleetLatestVersion', () => {
     const node = deriveFleetNode(
       makeRemoteInput({

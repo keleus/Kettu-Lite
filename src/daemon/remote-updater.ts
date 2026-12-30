@@ -1409,10 +1409,6 @@ export class DaemonUpdater implements AdminUpdates {
           fetch: this.deps.fetch,
           signal,
         })
-        if (!version) {
-          notNewer ??= this.deps.version
-          continue
-        }
         if (!isNewer(version, this.deps.version)) {
           if (!notNewer || isNewer(version, notNewer)) notNewer = version
           continue

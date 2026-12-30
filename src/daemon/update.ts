@@ -192,9 +192,9 @@ export async function latestVersion(deps: Releases) {
     const response = await request(deps, url, { redirect: 'manual' })
     location = response.headers.get('location')
     void response.body?.cancel()
-    // With no stable release GitHub sends /latest to the release index.
-    if (deps.releases === RELEASES && (response.status === 404 || location === RELEASES))
-      return null
+    if (![301, 302, 303, 307, 308].includes(response.status)) {
+      throw new UpdateError(`Expected a release redirect, received HTTP ${response.status}`)
+    }
     if (location) {
       const target = URL.parse(location, url)
       location = target?.href.startsWith(`${deps.releases}/tag/v`) ? target.href : null
@@ -235,10 +235,6 @@ export async function latestRelease(
     if (deps.signal?.aborted) throw deps.signal.reason
     try {
       const version = await latestVersion({ ...deps, releases })
-      if (!version) {
-        notNewer ??= deps.version
-        continue
-      }
       if (!isNewer(version, deps.version)) {
         if (!notNewer || isNewer(version, notNewer)) notNewer = version
         const next = deps.releases[index + 1]
