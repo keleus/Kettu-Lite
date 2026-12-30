@@ -433,7 +433,7 @@ export function buildIslandSnapshot(input: BuildIslandSnapshotInput): IslandSnap
     const subagentCounts = runningSubagentCounts(host.sessions.values())
 
     for (const summary of host.sessions.values()) {
-      if (isBotSession(summary)) {
+      if (isBotSession(summary, host.sessions)) {
         botRunning ||= botIsRunning(summary, subagentCounts)
         continue
       }

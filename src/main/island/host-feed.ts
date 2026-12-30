@@ -293,8 +293,8 @@ export class HostFeed {
   }
 
   private follow(summary: SessionSummary): void {
-    const count = isBotSession(summary) ? 0 : summary.permissionCount
-    if (count === 0) {
+    const count = summary.permissionCount
+    if (count === 0 || isBotSession(summary, this.sessions)) {
       this.readAt.delete(summary.id)
       this.reading.delete(summary.id)
       if (this.requests.delete(summary.id)) this.deps.changed()

@@ -1070,8 +1070,7 @@ struct SessionRow: View {
         .padding(.leading, 24)
       }
     }
-    .padding(.leading, row.parent?.kind == "session" ? 24 : Metrics.bodyInset)
-    .padding(.trailing, Metrics.bodyInset)
+    .padding(.horizontal, Metrics.bodyInset)
     .padding(.top, oneLine ? 0 : 8)
     .padding(.bottom, oneLine ? 0 : 9)
     .frame(height: oneLine ? 34 : nil)

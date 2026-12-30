@@ -482,8 +482,9 @@ export class IslandBridge {
     const front = 'front' in message ? message.front : undefined
     if (this.deps.windowFocused() && front?.any) return true
     if ('sessionId' in message && message.sessionId) {
-      const session = this.hosts.get(hostKey)?.feed.sessions.get(message.sessionId)
-      if (session && isBotSession(session)) return false
+      const sessions = this.hosts.get(hostKey)?.feed.sessions
+      const session = sessions?.get(message.sessionId)
+      if (sessions && session && isBotSession(session, sessions)) return false
     }
     // Flush deferred collapsed diffs or queued 50ms batches before emitting a pop so the helper's
     // grown banner and request auto-expand see the exact latest row metadata and pending requests.

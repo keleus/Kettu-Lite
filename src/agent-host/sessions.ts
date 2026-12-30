@@ -3188,6 +3188,7 @@ export class SessionManager {
   summary(sessionId: string): SessionSummary {
     const live = this.live.get(sessionId)
     const record = live?.record ?? this.recordOf(sessionId)
+    const starterId = record.startedBy ?? record.parentId
     const session = live?.thread.session
     const status: SessionStatus = session?.status ?? 'closed'
     const now = this.now()
@@ -3248,6 +3249,7 @@ export class SessionManager {
       routine: record.routine ?? null,
       task: record.task ?? null,
       bot: record.bot ?? null,
+      ...(starterId && this.underBot(starterId) ? { botDescendant: true as const } : {}),
       ...(record.movedChat ? { botMoved: true as const } : {}),
       ...this.sides.view(record),
       description: record.description,

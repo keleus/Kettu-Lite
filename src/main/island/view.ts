@@ -769,7 +769,7 @@ function buildRow(
     : summary.parentId
       ? {
           kind: 'session' as const,
-          title: parentSession && !isBotSession(parentSession) ? parentSession.title : null,
+          title: parentSession?.title ?? null,
         }
       : null
   const turnRuns = status === 'running'
@@ -897,7 +897,7 @@ export function buildView(
       : runningSubagentCounts(state.sessions.values())
     subagentCountsByHost.set(state, counts)
     for (const summary of state.sessions.values()) {
-      if (isBotSession(summary)) {
+      if (isBotSession(summary, state.sessions)) {
         botRunning ||= !state.host?.offline && botIsRunning(summary, counts)
       } else {
         owners.set(summary, state)

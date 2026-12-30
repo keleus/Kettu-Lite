@@ -7,8 +7,28 @@ import {
   waitsForBackground,
 } from '@shared/session-groups'
 
-export function isBotSession(summary: SessionSummary): boolean {
-  return summary.origin === 'bot_main' || summary.origin === 'bot_work'
+/** Older hosts lack botDescendant. Resolve their parent links within the same host only. */
+export function isBotSession(
+  summary: SessionSummary,
+  sessions: ReadonlyMap<string, SessionSummary>,
+): boolean {
+  let current: SessionSummary | undefined = summary
+  let seen: Set<string> | undefined
+  while (current) {
+    if (
+      current.origin === 'bot_main' ||
+      current.origin === 'bot_work' ||
+      current.bot ||
+      current.botDescendant
+    )
+      return true
+    if (!current.parentId) break
+    seen ??= new Set()
+    if (seen.has(current.id)) break
+    seen.add(current.id)
+    current = sessions.get(current.parentId)
+  }
+  return false
 }
 
 /** Match the island's running and background groups without exposing a Bot session. */
