@@ -22,6 +22,8 @@ const OPEN_FILE_MAX_CHARS = 4_096
 const POSIX_EXEC_MASK = 0o111
 
 export interface OpenLocalFileOptions {
+  /** After a confirmation, reject a file redirected to a different path. */
+  expectedPath?: string
   platform?: Platform
   env?: Env
   /** Optional root directory that the resolved realpath must lie strictly inside. */
@@ -98,11 +100,31 @@ export async function openLocalFile(
   target: unknown,
   options: OpenLocalFileOptions = {},
 ): Promise<void> {
+  const resolved = await resolveLocalFile(target, options)
+  const name = pathApiFor(options.platform ?? process.platform).basename(resolved)
+  if (options.expectedPath !== undefined && resolved !== options.expectedPath) {
+    throw new Error(t('shell.gone', { name }))
+  }
+  const openPathFn = options.openPath ?? ((file: string) => shell.openPath(file))
+  let failure: string
+  try {
+    failure = await openPathFn(resolved)
+  } catch (error) {
+    throw new Error(t('shell.openFailed', { name, reason: messageOf(error) }), { cause: error })
+  }
+  if (failure) {
+    throw new Error(t('shell.openFailed', { name, reason: failure }))
+  }
+}
+
+export async function resolveLocalFile(
+  target: unknown,
+  options: OpenLocalFileOptions = {},
+): Promise<string> {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const statFn = options.stat ?? stat
   const realpathFn = options.realpath ?? realpath
-  const openPathFn = options.openPath ?? ((file: string) => shell.openPath(file))
 
   const checked = validateLocalPath(target, platform, options.allowedWslDistros)
   const pathApi = pathApiFor(platform)
@@ -202,15 +224,7 @@ export async function openLocalFile(
     }
   }
 
-  let failure: string
-  try {
-    failure = await openPathFn(resolved)
-  } catch (error) {
-    throw new Error(t('shell.openFailed', { name, reason: messageOf(error) }), { cause: error })
-  }
-  if (failure) {
-    throw new Error(t('shell.openFailed', { name, reason: failure }))
-  }
+  return resolved
 }
 
 /**

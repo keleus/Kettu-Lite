@@ -21,7 +21,8 @@ import { onHost } from '@renderer/lib/host-paths'
 import { formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import type { DraftAttachment } from '@renderer/stores/attachments'
-import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
+import { openSessionFile } from '@renderer/features/files/session-file'
+import { ensureFiles, useFilesStore } from '@renderer/stores/files'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useGitStore } from '@renderer/stores/git'
 import {
@@ -395,13 +396,15 @@ export function usePromptChips({
           from: null,
         })
       } else {
-        void openAttachmentPath(attachment, projectPath)
+        void openAttachmentPath(attachment, projectPath, sessionId)
       }
       return
     }
     if (chip.path && chip.kind === 'file' && projectPath) {
-      openFile(projectPath, chip.path, chip.lines ? Number(chip.lines.split('–')[0]) : null, {
-        preview: true,
+      openSessionFile(sessionId, {
+        projectPath,
+        path: chip.path,
+        line: chip.lines ? Number(chip.lines.split('–')[0]) : null,
       })
     }
   }

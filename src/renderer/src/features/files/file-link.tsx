@@ -33,11 +33,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { SessionIdContext } from '@renderer/features/session/media/grants'
 import { ReplyContext } from '@renderer/features/session/markdown/live'
 import { BrowserIcon as DefaultBrowserIcon } from '@renderer/features/session/markdown/web-link'
-import { useSessionSidePanel } from '@renderer/features/shell/session-side-panel'
 import { useSideChat } from '@renderer/features/side-window/side-context'
 import { fileManagerName, isMod, isWeb } from '@renderer/lib/platform'
 import { openFile, revealFolder } from '@renderer/stores/files'
-import { openMarkdownPreview } from '@renderer/stores/markdown-preview'
 import { loadSiteIcons, useDefaultBrowser } from '@renderer/stores/site-icons'
 import {
   canDownloadFromProject,
@@ -58,7 +56,15 @@ import { FileHoverPreview } from './file-hover-preview'
 import { fileLinkActions, fileLinkClickTarget } from './file-link-actions'
 import { FileTypeIcon } from './file-type-icon'
 import { ProjectPathContext, type AgentFileRef, type FileRef, type OutsideFile } from './file-refs'
-import { isHtmlFile, previewHtml, useHtmlPreview } from './html-preview'
+import { HTML_PREVIEW_EXTENSION } from '@shared/html-preview'
+import { useHtmlPreview } from './html-preview'
+import {
+  canPreviewOutside,
+  openConfirmedFile,
+  openOutsideSessionFile,
+  openSessionFile,
+  sessionPage,
+} from './session-file'
 import {
   copyFilePathText,
   hostFilePath,
@@ -149,15 +155,13 @@ function FileChip({
       page.inBrowser()
       return
     }
-    if (destination === 'default-app') {
+    if (destination === 'default-app' || (folder && localFile)) {
       event.preventDefault()
-      // 文件夹无法通过默认应用打开，Mod+点击改为在系统文件管理器中定位显示。
       if (folder) showFileInManager(localFile!, localScope)
       else openFileInDefaultApp(localFile!, localScope)
       return
     }
     if (onOpen) onOpen()
-    else if (folder && localFile) showFileInManager(localFile, localScope)
   }
   const trigger = (
     <ContextMenuTrigger
@@ -193,7 +197,7 @@ function FileChip({
         customLabel
       ) : (
         <>
-          {nameOf(path)}
+          {nameOf(path.replaceAll('\\', '/'))}
           {lineLabel && <span className="text-tertiary">:{lineLabel}</span>}
         </>
       )}
@@ -254,6 +258,23 @@ function FileChip({
   )
   if (!page) return chip
   return (
+    <PageLink
+      chip={chip}
+      preview={page.inBrowser}
+      data-icon-gap-start={iconGapStart}
+      data-icon-gap-end={iconGapEnd}
+    />
+  )
+}
+
+function PageLink({
+  chip,
+  preview,
+  'data-icon-gap-start': iconGapStart,
+  'data-icon-gap-end': iconGapEnd,
+}: { chip: ReactNode; preview: () => void } & IconGapProps) {
+  const { t } = useTranslation('files')
+  return (
     <span className="ks-ref-page" data-icon-gap-start={iconGapStart} data-icon-gap-end={iconGapEnd}>
       {chip}
       <Tooltip>
@@ -264,7 +285,7 @@ function FileChip({
               type="button"
               className="ks-page-btn focus-ring"
               aria-label={t('htmlPreview.inDefault')}
-              onClick={page.inBrowser}
+              onClick={preview}
             />
           }
         >
@@ -334,17 +355,11 @@ export function FileLink({
   )
   const isFolder =
     file.folder === true || detectedFolderKey === targetKey || isDetectedDirectory(previewSource)
-  const previewable = !isFolder && !file.root && htmlPreviewAllowed && isHtmlFile(file.path)
+  const page = !isFolder && htmlPreviewAllowed ? sessionPage(sessionId, file) : null
   const rootOption = file.root ? { root: file.root } : undefined
   const folderOptions = {
     ...rootOption,
     ...(grantSessionId && { sessionId: grantSessionId }),
-  }
-  const openOptions = {
-    preview: true,
-    preferReader: true,
-    ...folderOptions,
-    ...(file.granted && { granted: true }),
   }
   return (
     <FileChip
@@ -360,11 +375,17 @@ export function FileLink({
       onOpen={
         isFolder
           ? () => revealFolder(file.projectPath, file.path, folderOptions)
-          : () => openFile(file.projectPath, file.path, file.line, openOptions)
+          : page
+            ? () =>
+                openFile(file.projectPath, file.path, file.line, {
+                  preview: true,
+                  ...folderOptions,
+                })
+            : () => openSessionFile(sessionId, file)
       }
       onOpenEntry={(entryPath, entryFolder) => {
         if (entryFolder) revealFolder(file.projectPath, entryPath, folderOptions)
-        else openFile(file.projectPath, entryPath, null, openOptions)
+        else openSessionFile(sessionId, { ...file, path: entryPath, folder: false, line: null })
       }}
       onDetectedFolder={() => setDetectedFolderKey(targetKey)}
       onDownload={
@@ -374,13 +395,7 @@ export function FileLink({
             : () => void downloadProjectFile(fileRoot, file.path)
           : null
       }
-      page={
-        previewable && sessionId
-          ? {
-              inBrowser: () => void previewHtml(sessionId, file.path),
-            }
-          : null
-      }
+      page={page ? { inBrowser: page } : null}
       data-icon-gap-start={iconGapStart}
       data-icon-gap-end={iconGapEnd}
     />
@@ -437,10 +452,7 @@ export function AgentFileLink({
   )
 }
 
-/**
- * Outside the session's folders a link locates the file or copies its remote path. For a local
- * Markdown file the reader can also ask the user to approve a single read of the full path.
- */
+// A local path from a reply always needs permission before opening outside the project.
 export function OutsideFileLink({
   file,
   label,
@@ -449,20 +461,31 @@ export function OutsideFileLink({
 }: { file: OutsideFile; label?: ReactNode } & IconGapProps) {
   const { t } = useTranslation('files')
   const { path, folder, remote } = file
-  const sessionId = useContext(ReplyContext)
-  const projectPath = useContext(ProjectPathContext)
-  const panel = useSessionSidePanel(sessionId)
+  const replyId = useContext(ReplyContext)
   const sideChat = useSideChat()
-  const preview =
-    !remote && !folder && isMarkdownPath(path) && sessionId && panel && projectPath && !sideChat
-      ? () => openMarkdownPreview(panel, sessionId, { projectPath, path, line: file.line })
-      : null
+  const sessionId = sideChat?.mainId ?? replyId
+  const projectPath = useContext(ProjectPathContext)
+  const local = !remote && !folder
+  const page = local && HTML_PREVIEW_EXTENSION.test(path)
+  const preview = local && !page && canPreviewOutside(path)
   const range = normalizeLineRange(file.line, file.endLine)
   const lineLabel = formatLineRange(range)
   const showIn = t('preview.showIn', { name: fileManagerName() })
   const copy = () => copyFilePathText(path)
   const locate = () => locateOutsideFile(path)
-  return (
+  const open = () => openOutsideSessionFile(sessionId, projectPath, path, file.line)
+  const browser = () => openConfirmedFile(path, true)
+  const source = () => openOutsideSessionFile(sessionId, projectPath, path, file.line, true)
+  const action = remote
+    ? t('tree.copyPath')
+    : folder
+      ? showIn
+      : page && !range
+        ? t('htmlPreview.inDefault')
+        : preview || page
+          ? t('preview.inSidePanel')
+          : t('preview.openWithDefault')
+  const chip = (
     <ContextMenu>
       <ContextMenuTrigger
         className="select-auto"
@@ -471,14 +494,15 @@ export function OutsideFileLink({
             type="button"
             data-file-ref=""
             data-folder-ref={folder ? '' : undefined}
-            data-icon-gap-start={iconGapStart}
-            data-icon-gap-end={iconGapEnd}
+            data-icon-gap-start={!page ? iconGapStart : undefined}
+            data-icon-gap-end={!page ? iconGapEnd : undefined}
             title={`${formatFileTarget(path, range)}\n${t('link.outside')}`}
-            aria-label={`${preview ? t('preview.inSidePanel') : remote ? t('tree.copyPath') : showIn}: ${path} (${t('link.outside')})`}
+            aria-label={`${action}: ${path} (${t('link.outside')})`}
             onClick={(event) => {
-              if (preview && !isMod(event)) preview()
-              else if (remote) copy()
-              else locate()
+              if (remote) copy()
+              else if (folder) locate()
+              else if (isMod(event)) openConfirmedFile(path)
+              else open()
             }}
           />
         }
@@ -491,7 +515,7 @@ export function OutsideFileLink({
           />
           {label ?? (
             <>
-              {nameOf(path)}
+              {nameOf(path.replaceAll('\\', '/'))}
               {lineLabel && <span className="text-tertiary">:{lineLabel}</span>}
             </>
           )}
@@ -500,10 +524,17 @@ export function OutsideFileLink({
       <ContextMenuContent className="min-w-56">
         <ContextMenuGroup>
           <ContextMenuLabel>{t('link.outside')}</ContextMenuLabel>
+          {page && <PageItems page={{ inBrowser: browser }} onOpen={source} />}
           {preview && (
-            <ContextMenuItem onClick={preview}>
+            <ContextMenuItem onClick={open}>
               <HugeiconsIcon icon={SidebarRightIcon} strokeWidth={1.9} aria-hidden />
-              {t('preview.inSidePanel')}
+              {action}
+            </ContextMenuItem>
+          )}
+          {local && (
+            <ContextMenuItem onClick={() => openConfirmedFile(path)}>
+              <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={1.9} aria-hidden />
+              {t('preview.openWithDefault')}
             </ContextMenuItem>
           )}
           {!remote && (
@@ -519,5 +550,15 @@ export function OutsideFileLink({
         </ContextMenuGroup>
       </ContextMenuContent>
     </ContextMenu>
+  )
+  return page ? (
+    <PageLink
+      chip={chip}
+      preview={browser}
+      data-icon-gap-start={iconGapStart}
+      data-icon-gap-end={iconGapEnd}
+    />
+  ) : (
+    chip
   )
 }

@@ -57,6 +57,8 @@ import {
   type SettledMarkdownSlice,
 } from '@shared/thought-disclosure'
 import { Kbd } from '@renderer/components/ui/kbd'
+import { HTML_PREVIEW_EXTENSION } from '@shared/html-preview'
+import { isMediaOrDocument } from '@renderer/features/files/session-file'
 import { AgentFileLink, FileLink, OutsideFileLink } from '@renderer/features/files/file-link'
 import {
   FileRefPendingEffect,
@@ -311,8 +313,21 @@ function LocalLinkFallback({
   href: string
 }) {
   const own = useAgentFileRef(local)
-  const outside = useOutsideFile(own ? null : local, true)
-  return renderLinkBody(props, raw, gap, local, href, null, own, outside)
+  // The agent folder reader is text-only. Local media and pages use the same explicit
+  // approval as other outside files, with the agent reader retained for remote hosts.
+  const asset =
+    own && !own.folder && (isMediaOrDocument(own.path) || HTML_PREVIEW_EXTENSION.test(own.path))
+  const outside = useOutsideFile(own && !asset ? null : local, true)
+  return renderLinkBody(
+    props,
+    raw,
+    gap,
+    local,
+    href,
+    null,
+    outside && !outside.remote ? null : own,
+    outside,
+  )
 }
 
 function StandaloneLink(props: ComponentProps<'a'> & ExtraProps & IconGapProps) {

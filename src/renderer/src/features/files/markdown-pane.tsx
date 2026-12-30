@@ -1,10 +1,14 @@
 import { useCallback, useId, useMemo, useState } from 'react'
-import { BookOpen01Icon, Copy01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Copy01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { isMarkdownPath } from '@shared/files'
+import { HTML_PREVIEW_EXTENSION } from '@shared/html-preview'
+import { TextCodePreview } from './file-hover-preview'
+import { normalizeLineRange } from './file-hover-model'
 import { extractMarkdownHeadings, MIN_TOC_HEADINGS } from '@shared/markdown-toc'
 import { emitAppEvent } from '@renderer/app/events'
 import { MarkdownTocTrigger } from '@renderer/components/markdown-toc'
+import { lazyPart } from '@renderer/components/lazy-part'
 import { Button } from '@renderer/components/ui/button'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { useCopied } from '@renderer/features/session/entries/use-copied'
@@ -22,6 +26,12 @@ import type { MarkdownTab } from '@renderer/stores/markdown-preview'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { changeDocs, docKey, shownDoc, useViewStore } from '@renderer/stores/view'
 import MarkdownReader from './markdown-reader'
+import { canPreviewOutside, openConfirmedFile } from './session-file'
+import { FileTypeIcon } from './file-type-icon'
+
+const OutsideMedia = lazyPart(() =>
+  import('./file-preview').then((module) => ({ default: module.OutsideMedia })),
+)
 
 /** A snapshot has no writable file, project media grant, or passage actions. */
 export default function MarkdownPane({
@@ -35,7 +45,30 @@ export default function MarkdownPane({
   if (tab?.kind !== 'markdown') return null
   return (
     <PaneBody key={tab.id} data-files-panel={docKey(tab)}>
-      {'path' in tab.content && tab.approvedText === undefined ? (
+      {'path' in tab.content &&
+      (tab.approvedMedia ||
+        (tab.approvedText !== undefined && HTML_PREVIEW_EXTENSION.test(tab.content.path))) ? (
+        <div className="kp-doc">
+          <PaneContext>
+            <span className="truncate text-xs" title={tab.content.path}>
+              {tab.content.path}
+            </span>
+          </PaneContext>
+          <div className="kp-doc__body flex flex-col">
+            {tab.approvedMedia ? (
+              <OutsideMedia path={tab.content.path} grant={tab.approvedMedia} />
+            ) : (
+              <TextCodePreview
+                path={tab.content.path}
+                text={tab.approvedText ?? ''}
+                range={normalizeLineRange(tab.content.line)}
+                contentKey={tab.id}
+                onOpen={null}
+              />
+            )}
+          </div>
+        </div>
+      ) : 'path' in tab.content && tab.approvedText === undefined ? (
         <OutsideDocument panel={panel} tab={tab} {...tab.content} />
       ) : (
         <Snapshot tab={tab} projectPath={projectPath} />
@@ -135,7 +168,7 @@ function OutsideDocument({
         !session.bot &&
         hostOfSession(session) === null &&
         sessionFolder(session) === projectPath &&
-        isMarkdownPath(path) &&
+        canPreviewOutside(path) &&
         shown?.kind === 'markdown' &&
         shown.id === tab.id
       )
@@ -147,9 +180,18 @@ function OutsideDocument({
       const file = await hostAt(null, 'files.statOutside', { projectPath, path })
       if (!file || file.kind !== 'file' || file.path !== path) throw new Error(t('preview.missing'))
       if (!active()) return
-      const result = await hostAt(null, 'fs.read', { path, asText: true })
+      const asText = isMarkdownPath(path) || HTML_PREVIEW_EXTENSION.test(path)
+      const result = await hostAt(null, 'fs.read', { path, asText })
       if (!active()) return
-      if (result.kind !== 'text') {
+      if (!asText && result.kind === 'media' && 'grant' in result) {
+        changeDocs(panel, (doc) =>
+          doc.kind === 'markdown' && doc.id === tab.id
+            ? { ...doc, approvedMedia: result.grant }
+            : doc,
+        )
+        return
+      }
+      if (!asText || result.kind !== 'text') {
         setError(t(result.kind === 'too-large' ? 'preview.tooLargeTitle' : 'preview.binaryTitle'))
         return
       }
@@ -165,7 +207,7 @@ function OutsideDocument({
   if (reading) return <Skeleton className="m-4 h-12" />
   return (
     <PaneEmpty
-      icon={<PaneIcon icon={BookOpen01Icon} size={24} />}
+      icon={<FileTypeIcon path={path} className="size-6" />}
       title={t('preview.outsideTitle')}
       text={<bdi className="whitespace-pre-wrap [overflow-wrap:anywhere]">{path}</bdi>}
     >
@@ -177,6 +219,11 @@ function OutsideDocument({
       <Button className="mt-3" size="sm" variant="outline" onClick={() => void read()}>
         {error ? t('common:actions.retry') : t('preview.readOnce')}
       </Button>
+      {error && (
+        <Button size="sm" variant="ghost" onClick={() => openConfirmedFile(path)}>
+          {t('preview.openWithDefault')}
+        </Button>
+      )}
     </PaneEmpty>
   )
 }

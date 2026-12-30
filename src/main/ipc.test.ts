@@ -410,6 +410,7 @@ describe('mayUse', () => {
       'themes:read-css',
       'themes:install-marketplace',
       'shell:open-file',
+      'shell:open-outside',
       'editors:open-default',
       'terminal-host:connect',
       'host-sessions:connect',
@@ -466,6 +467,7 @@ describe('mayUse', () => {
       'host-sessions:connect',
       'hosts:status',
       'shell:open-file',
+      'shell:open-outside',
       'terminal-host:connect',
       'remote-desktop:connect',
       'tray:open',
@@ -1091,5 +1093,52 @@ describe('restart IPC boundaries', () => {
     expect(restart).not.toHaveBeenCalled()
     trayRestartListener?.(eventFrom(panelContents))
     expect(restart).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('local file opens from outside the session folder', () => {
+  it('requires approval and limits the page to the chosen HTML and local static assets', async () => {
+    const { mkdtemp, realpath, rm, symlink, writeFile } = await import('node:fs/promises')
+    const { join } = await import('node:path')
+    const { tmpdir } = await import('node:os')
+    const { openOutsideFile } = await import('./outside-file')
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'kettu-outside-')))
+    const page = join(root, 'my page.html')
+    const approve = vi.fn(async () => false)
+    const launch = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const open = (path: unknown, browser: unknown) =>
+      openOutsideFile(path, browser, approve, launch)
+    let close: (() => void) | undefined
+    try {
+      await writeFile(page, '<link rel="stylesheet" href="main.css">')
+      await writeFile(join(root, 'main.css'), 'body {}')
+      await writeFile(join(root, 'other.html'), 'private')
+      await writeFile(join(root, 'secret.txt'), 'private')
+      await writeFile(join(root, 'run.cmd'), 'echo hello')
+      await expect(open(page, 'false')).rejects.toThrow()
+      await expect(open(join(root, 'run.cmd'), false)).rejects.toThrow()
+      await expect(open(join(root, 'secret.txt'), true)).rejects.toThrow()
+      expect(approve).not.toHaveBeenCalled()
+      await open(page, true)
+      expect(approve).toHaveBeenCalledWith(page, true)
+      expect(launch).not.toHaveBeenCalled()
+      approve.mockResolvedValue(true)
+      close = await open(page, true)
+      const url = launch.mock.calls[0]![0]
+      expect(new URL(url).hostname).toBe('127.0.0.1')
+      expect((await fetch(url)).status).toBe(200)
+      expect((await fetch(url, { method: 'POST' })).status).toBe(405)
+      expect(await (await fetch(new URL('main.css', url))).text()).toBe('body {}')
+      for (const name of ['other.html', 'secret.txt', '../main.css', '.git/main.css']) {
+        expect((await fetch(new URL(name, url))).status).toBe(404)
+      }
+      if (process.platform !== 'win32') {
+        await symlink('secret.txt', join(root, 'alias.css'))
+        expect((await fetch(new URL('alias.css', url))).status).toBe(404)
+      }
+    } finally {
+      close?.()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

@@ -1261,8 +1261,9 @@ function Body({
       <FileMedia
         // A file changed on disk starts over; a fresh grant for the same file does not.
         key={`${content.path}\0${mediaGrantVersion(content.grant)}`}
-        projectPath={projectPath}
-        file={file}
+        fileTarget={fileTarget}
+        tabPath={file.path}
+        renew={() => renewOpenFile(projectPath, file.path)}
         grant={content.grant}
         onPicture={onPicture}
       />
@@ -1529,19 +1530,67 @@ function FileDocument({
   grant: MediaGrant
   onPicture: (path: string, picture: Picture | null) => void
 }) {
+  const { actions } = usePassageSend(projectPath, panel, file)
+  return (
+    <DocumentPreview
+      fileTarget={resolveOpenFileTarget(projectPath, file)}
+      tabPath={file.path}
+      viewKey={[projectPath, panel, file.path].join('\0')}
+      renew={() => renewOpenFile(projectPath, file.path)}
+      actions={actions}
+      grant={grant}
+      onPicture={onPicture}
+    />
+  )
+}
+
+interface GrantedPreviewProps {
+  fileTarget: ResolvedOpenFileTarget
+  tabPath: string
+  grant: MediaGrant
+  onPicture: (path: string, picture: Picture | null) => void
+  renew?: () => void
+}
+
+/** An approved snapshot has no editor, passage actions or automatic re-read. */
+export function OutsideMedia({ path, grant }: { path: string; grant: MediaGrant }) {
+  const props = {
+    fileTarget: { root: '', path: path.replaceAll('\\', '/'), isAgent: false },
+    tabPath: path,
+    grant,
+    onPicture: ignorePicture,
+  }
+  return grant.kind === 'document' ? (
+    <DocumentPreview {...props} viewKey={grant.url} />
+  ) : (
+    <FileMedia {...props} />
+  )
+}
+
+function ignorePicture() {}
+
+function DocumentPreview({
+  fileTarget,
+  tabPath,
+  grant,
+  onPicture,
+  renew,
+  actions,
+  viewKey,
+}: GrantedPreviewProps & {
+  actions?: ReturnType<typeof usePassageSend>['actions']
+  viewKey: string
+}) {
   const { t } = useTranslation('files')
-  const fileTarget = resolveOpenFileTarget(projectPath, file)
   const { root: fileRoot, path: relPath } = fileTarget
-  const tabPath = file.path
-  const send = usePassageSend(projectPath, panel, file)
   const [renewed, setRenewed] = useState(false)
   const [failure, setFailure] = useState<'encrypted' | 'damaged' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const failed = (reason: DocumentFailure) => {
-    if (reason === 'unreadable' && !renewed) {
+    if (reason === 'unreadable' && !renewed && renew) {
       setRenewed(true)
-      renewOpenFile(projectPath, tabPath)
+      renew()
     } else setFailure(reason === 'encrypted' ? 'encrypted' : 'damaged')
   }
   const kind = documentKind(grant.mimeType)
@@ -1566,7 +1615,7 @@ function FileDocument({
         text={text}
       >
         <span className="mt-3 flex flex-wrap justify-center gap-1.5">
-          {canDownloadFromProject(fileRoot) && (
+          {renew && canDownloadFromProject(fileRoot) && (
             <button
               type="button"
               className="kp-btn"
@@ -1582,28 +1631,27 @@ function FileDocument({
     )
   }
   const stage = {
-    viewKey: `${projectPath}\0${panel}\0${tabPath}`,
+    viewKey,
     url: grant.url,
     name: nameOf(relPath),
     onFailed: failed,
   }
+  const body =
+    kind === 'pdf' ? (
+      <PdfStage {...stage} path={tabPath} onPicture={onPicture} />
+    ) : kind === 'word' ? (
+      <WordStage {...stage} path={tabPath} onPicture={onPicture} />
+    ) : kind === 'sheet' ? (
+      <SheetStage {...stage} />
+    ) : (
+      <PptxStage {...stage} />
+    )
   return (
     <PartBoundary fallback={<Lines />}>
-      {kind === 'pdf' && (
-        <SelectionActions {...send.actions}>
-          <PdfStage {...stage} path={tabPath} onPicture={onPicture} />
-        </SelectionActions>
-      )}
-      {kind === 'word' && (
-        <SelectionActions {...send.actions}>
-          <WordStage {...stage} path={tabPath} onPicture={onPicture} />
-        </SelectionActions>
-      )}
-      {kind === 'sheet' && <SheetStage {...stage} />}
-      {kind === 'slides' && (
-        <SelectionActions {...send.actions}>
-          <PptxStage {...stage} />
-        </SelectionActions>
+      {actions && kind !== 'sheet' ? (
+        <SelectionActions {...actions}>{body}</SelectionActions>
+      ) : (
+        body
       )}
     </PartBoundary>
   )
@@ -1659,21 +1707,9 @@ function failureText(
  * pans as it does in the viewer, over squares that show its transparency; a clip fitted to the
  * pane, and a sound, with Chromium's controls. Its pixel size, length and file size show under it.
  */
-function FileMedia({
-  projectPath,
-  file,
-  grant,
-  onPicture,
-}: {
-  projectPath: string
-  file: OpenFile
-  grant: MediaGrant
-  onPicture: (path: string, picture: Picture | null) => void
-}) {
+function FileMedia({ fileTarget, tabPath, grant, onPicture, renew }: GrantedPreviewProps) {
   const { t } = useTranslation('files')
-  const fileTarget = resolveOpenFileTarget(projectPath, file)
   const { root: fileRoot, path: relPath } = fileTarget
-  const tabPath = file.path
   const [size, setSize] = useState<Size | null>(
     grant.width && grant.height ? { width: grant.width, height: grant.height } : null,
   )
@@ -1686,10 +1722,10 @@ function FileMedia({
   const name = nameOf(relPath)
 
   const failed = (message: string | null) => {
-    if (renewed) setFailure({ message })
+    if (renewed || !renew) setFailure({ message })
     else {
       setRenewed(true)
-      renewOpenFile(projectPath, tabPath)
+      renew()
     }
   }
   if (failure || grant.tooLarge) {
@@ -1709,7 +1745,7 @@ function FileMedia({
         text={failure?.message ?? bytes(grant.size)}
       >
         <span className="mt-3 flex flex-wrap justify-center gap-1.5">
-          {canDownloadFromProject(fileRoot) && (
+          {renew && canDownloadFromProject(fileRoot) && (
             <button
               type="button"
               className="kp-btn"

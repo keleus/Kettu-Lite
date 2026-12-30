@@ -35,6 +35,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Trans } from '@renderer/components/trans'
 import { useShallow } from 'zustand/react/shallow'
+import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { useSessionBotWorkReadOnly } from '@renderer/stores/bots'
 import type { SurfaceControl } from '@shared/control'
 import { countSwarmActivity } from '@shared/swarm'
@@ -301,7 +302,12 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
           name,
           note: '',
           title: source || name,
-          icon: <PaneIcon icon={BookOpen01Icon} size={14} />,
+          icon:
+            'path' in tab.content ? (
+              <FileTypeIcon path={name} className="size-3.5" />
+            ) : (
+              <PaneIcon icon={BookOpen01Icon} size={14} />
+            ),
           dot: null,
         }
       }

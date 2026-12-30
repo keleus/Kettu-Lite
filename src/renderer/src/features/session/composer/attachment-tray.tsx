@@ -151,7 +151,7 @@ export function AttachmentTray({
         },
       })
     } else {
-      openAttachmentPath(attachment, projectPath, hostId).catch((e: unknown) =>
+      openAttachmentPath(attachment, projectPath, sessionId, hostId).catch((e: unknown) =>
         onError(errorMessage(e)),
       )
     }

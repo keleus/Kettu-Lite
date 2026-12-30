@@ -1,3 +1,4 @@
+import type { MediaGrant } from '@shared/media'
 import { openDoc, selectDoc, docKey, useViewStore } from './view'
 
 type MarkdownPreview =
@@ -11,6 +12,7 @@ export interface MarkdownTab {
   content: MarkdownPreview
   /** Filled only after the user confirms the outside path. */
   approvedText?: string
+  approvedMedia?: MediaGrant
 }
 
 let nextId = 0

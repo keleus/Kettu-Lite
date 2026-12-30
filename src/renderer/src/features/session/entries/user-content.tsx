@@ -47,7 +47,8 @@ import { host, sessionHost } from '@renderer/lib/host'
 import { hostOfPath, onHost } from '@renderer/lib/host-paths'
 import { hostPlatform, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
-import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
+import { openSessionFile } from '@renderer/features/files/session-file'
+import { ensureFiles, useFilesStore } from '@renderer/stores/files'
 import { useGitStore } from '@renderer/stores/git'
 import { useHostsStore } from '@renderer/stores/hosts'
 import {
@@ -495,7 +496,7 @@ function openSent(
     })
     return
   }
-  openAttachmentPath(attachment, where.projectPath).catch((error: unknown) =>
+  openAttachmentPath(attachment, where.projectPath, where.sessionId).catch((error: unknown) =>
     console.warn(`Could not open ${attachment.name}`, error),
   )
 }
@@ -733,7 +734,7 @@ function ChipText({
     if (chip.kind !== 'file' || !chip.path || !projectPath) return null
     const path = chip.path
     const line = chip.lines ? Number(chip.lines.split('–')[0]) : null
-    return () => openFile(projectPath, path, line, { preview: true })
+    return () => openSessionFile(sessionId ?? null, { projectPath, path, line })
   }
 
   const renderChip = (chip: Chip, raw: string) => {
@@ -933,6 +934,7 @@ function SentFileChip({
   const [hoverOpen, setHoverOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const range = useMemo(() => parseLineRangeText(chip.lines), [chip.lines])
+  const sessionId = useContext(SessionIdContext)
   const attachmentFsPath = attachment?.uri ? fileUrlPath(attachment.uri, hostPlatform()) : null
   const attachmentRelative =
     attachmentFsPath && projectPath ? relativeToRoot(attachmentFsPath, projectPath) : null
@@ -961,7 +963,11 @@ function SentFileChip({
         const from = triggerRef.current
         if (from) open(from)
         else if (projectPath && projectRelative) {
-          openFile(projectPath, projectRelative, range?.start ?? null, { preview: true })
+          openSessionFile(sessionId, {
+            projectPath,
+            path: projectRelative,
+            line: range?.start ?? null,
+          })
         }
       }
     : null

@@ -149,6 +149,7 @@ import { registerConfigSyncIpc, type ConfigSyncIpcHost } from './sync/ipc'
 import { registerCaretIpc } from './caret-ipc'
 import { registerUnreadFilesIpc } from './unread-files-ipc'
 import { notifyTest, previewNotificationSound } from './notifications'
+import { requestOutsideFile } from './outside-file'
 import { locateOutsideItem, openLocalFile, showLocalItem } from './open-file'
 import { requestComputerPermission } from './computer-use'
 import { registerQuitConfirmationIpc, type QuitFlow } from './quit'
@@ -1443,6 +1444,9 @@ export function registerIpcHandlers({
     }
     shell.showItemInFolder(absolutePath(target))
   })
+  handle('shell:open-outside', 2, ({ window }, target, browser) =>
+    requestOutsideFile(window, target, browser),
+  )
   handle('shell:locate-item', 1, (_, target) => locateOutsideItem(target))
   // Opens an existing local regular file in its default app after validating it is not a folder or executable.
   handle('shell:open-file', 2, (_, target, withinRoot) =>

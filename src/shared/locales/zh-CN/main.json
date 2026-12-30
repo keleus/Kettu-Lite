@@ -343,6 +343,11 @@
     "openFailed": "没能用 {{editor}} 打开：{{reason}}"
   },
   "shell": {
+    "previewPage": "在浏览器中预览这个本地网页？",
+    "previewScope": "在 {{minutes}} 分钟内，网页可以读取所在目录及其子目录中的脚本、样式、图片、字体和音视频。请只打开可信的网页。",
+    "openOutside": "用默认应用打开这个文件？",
+    "open": "打开",
+    "cancel": "取消",
     "gone": "“{{name}}”已不在原处，可能已被移动或删除。",
     "notFound": "无法打开“{{name}}”：文件已不存在",
     "notFile": "无法打开“{{name}}”：只能用默认应用打开普通文件",

@@ -353,6 +353,11 @@
     "openFailed": "Could not open it in {{editor}}: {{reason}}"
   },
   "shell": {
+    "previewPage": "Preview this local page in your browser?",
+    "previewScope": "For {{minutes}} minutes this page can read scripts, styles, images, fonts, audio and video in this folder and its subfolders. Only open pages you trust.",
+    "openOutside": "Open this file in its default app?",
+    "open": "Open",
+    "cancel": "Cancel",
     "gone": "“{{name}}” is no longer there. It may have been moved or deleted.",
     "notFound": "Could not open “{{name}}”: the file no longer exists",
     "notFile": "Could not open “{{name}}”: only files can be opened with the default app",

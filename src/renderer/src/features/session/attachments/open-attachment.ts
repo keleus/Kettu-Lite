@@ -2,21 +2,20 @@ import type { Attachment } from '@shared/thread'
 import { mapWslPathToWindows } from '@shared/wsl-path'
 import { localWslDistroForHost } from '@renderer/features/files/wsl-local'
 import { copyPath } from '@renderer/lib/copy-path'
-import { fileUrlPath, relativePath } from '@renderer/lib/format'
+import { fileUrlPath } from '@renderer/lib/format'
 import { attachmentHost } from '@renderer/lib/host'
-import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
+import { hostOfPath } from '@renderer/lib/host-paths'
 import { hostPlatform, isWeb } from '@renderer/lib/platform'
-import { openFile } from '@renderer/stores/files'
+import { relativeToRoot } from '@shared/file-location'
+import { openOutsideSessionFile, openSessionFile } from '@renderer/features/files/session-file'
 import { otherHosts, useHostsStore } from '@renderer/stores/hosts'
 
-/**
- * Opens a file or folder attachment: a file in the session's project in the Files pane, a local
- * or same-machine WSL 2 file/folder in this computer's file manager, and a remote host's path
- * copied to clipboard so the controlling device never tries to open a remote path locally.
- */
+// A path on a different host must never be opened on the controlling computer.
 export async function openAttachmentPath(
   attachment: Pick<Attachment, 'type' | 'uri'> & { id?: string },
   projectPath: string | null,
+  // Omitted for the image viewer's explicit Show in Files/Finder action.
+  sessionId?: string | null,
   explicitHostId?: string | null,
 ): Promise<void> {
   const remoteHostId =
@@ -28,12 +27,15 @@ export async function openAttachmentPath(
       ? (otherHosts(useHostsStore.getState()).find((h) => h.id === remoteHostId)?.platform ??
         'linux')
       : hostPlatform()
+  if (attachment.uri && URL.parse(attachment.uri)?.hostname) return
   const path = attachment.uri ? fileUrlPath(attachment.uri, platform) : null
   if (!path) return
-  if (attachment.type === 'file' && projectPath) {
-    const inside = relativePath(path, hostPath(projectPath))
-    if (inside !== path)
-      return openFile(projectPath, inside.replace(/\\/g, '/'), null, { preview: true })
+  if (attachment.type === 'file' && projectPath && remoteHostId === hostOfPath(projectPath)) {
+    const inside = relativeToRoot(path, projectPath)
+    if (inside) return openSessionFile(sessionId ?? null, { projectPath, path: inside, line: null })
+  }
+  if (sessionId !== undefined && attachment.type === 'file' && remoteHostId === null && !isWeb) {
+    return openOutsideSessionFile(sessionId, projectPath, path, null)
   }
   if (remoteHostId !== null && !isWeb) {
     const wslDistro = localWslDistroForHost(remoteHostId)

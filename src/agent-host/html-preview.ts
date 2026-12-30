@@ -17,10 +17,13 @@ import {
 import type { Platform } from '@shared/platform'
 import { HostError, invalidParams, notFound } from './errors'
 import { t } from './i18n'
+import { statOutsidePath } from './outside-path'
 import { pathKey } from './paths'
 
 export interface HtmlPreviewsDeps {
   platform: Platform
+  /** For one-off local previews, restrict the server to this canonical page and its static assets. */
+  localPage?: string
   /** The folder a session works in; null for one that is gone or archived. */
   folderOf(sessionId: string): string | null
   log(level: 'warn' | 'error', message: string): void
@@ -169,6 +172,12 @@ export class HtmlPreviews {
     }
     // A domain rebound to this address sends its own name; only the address itself is served.
     if (this.port === null || !HOST_HEADER.test(req.headers.host ?? '')) return answer(res, 403)
+    if (
+      this.deps.localPage &&
+      (req.headers.host !== HOST + ':' + this.port || req.headers['service-worker'])
+    ) {
+      return answer(res, 403)
+    }
     const target = (req.url ?? '').split('?')[0]!
     if (!target.startsWith('/')) return answer(res, 404)
     const [token = '', ...rest] = target.slice(1).split('/')
@@ -210,6 +219,13 @@ export class HtmlPreviews {
   private async resolve(folder: string, segments: string[]): Promise<ResolveResult> {
     const { platform } = this.deps
     const paths = platform === 'win32' ? path.win32 : path.posix
+    const { localPage } = this.deps
+    if (localPage) {
+      const target = paths.join(folder, ...segments)
+      if (target !== localPage && !isStaticAsset(segments)) return { ok: false, reason: 'outside' }
+      // Reject network junctions before realpath can follow them.
+      if (!(await statOutsidePath(target, platform))) return { ok: false, reason: 'not-found' }
+    }
     let root: string
     let real: string
     try {
@@ -226,9 +242,19 @@ export class HtmlPreviews {
     const realSegments = paths.relative(root, real).split(paths.sep)
     const checked = checkPreviewSegments(realSegments, platform)
     if (!checked.ok) return checked
+    if (localPage) {
+      if (root !== paths.dirname(localPage) || real !== paths.join(root, ...segments))
+        return { ok: false, reason: 'outside' }
+    }
     const info = await stat(real).catch(() => null)
     return info?.isFile() ? { ok: true, real, size: info.size } : { ok: false, reason: 'not-found' }
   }
+}
+
+function isStaticAsset(segments: string[]): boolean {
+  if (segments.some((part) => part.startsWith('.'))) return false
+  const type = artifactFileType(segments.join('/'))
+  return /^(?:text\/(?:css|javascript);|image\/|font\/|audio\/|video\/)/.test(type)
 }
 
 function answer(res: http.ServerResponse, status: number): void {

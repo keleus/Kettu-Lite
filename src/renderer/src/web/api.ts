@@ -999,6 +999,7 @@ export function webApi(link: HostLink, settings: WebSettings, context: WebHostCo
     shell: {
       showDataFolder: async () => copyPath((await hostInfo()).userDataPath),
       showItem: (path) => copyPath(path),
+      openOutside: () => unsupported('open files in another app'),
       locateItem: (path) => copyPath(path),
       openFile: () => unsupported('open files in another app'),
     },

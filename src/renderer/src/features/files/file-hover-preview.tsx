@@ -852,7 +852,7 @@ function ImagePreview({
   )
 }
 
-function TextCodePreview({
+export function TextCodePreview({
   path,
   text,
   range,

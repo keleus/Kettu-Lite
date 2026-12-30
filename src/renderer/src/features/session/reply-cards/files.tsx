@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { ReplyCard } from '@shared/reply-cards'
 import { GlideList } from '@renderer/components/glide-list'
 import { useFileRef } from '@renderer/features/files/file-refs'
-import { openFile } from '@renderer/stores/files'
+import { openSessionFile } from '@renderer/features/files/session-file'
+import { useLinkSessionId } from '../open-link'
 import { useCard } from './card-context'
 import { px } from './measure'
 import { CardText, Icon, More, WaitRows } from './parts'
@@ -71,6 +72,7 @@ const FILE_ICON = { added: FileAddIcon, deleted: FileRemoveIcon, modified: FileE
 
 function FileRow({ file, top, counted }: { file: ChangedFile; top: number; counted: boolean }) {
   const { path, target, change, added, removed, note } = file
+  const sessionId = useLinkSessionId()
   const dest = target ?? path
   const ref = useFileRef(change === 'deleted' ? null : dest, true)
   const cut = path.lastIndexOf('/', path.length - 2)
@@ -122,12 +124,7 @@ function FileRow({ file, top, counted }: { file: ChangedFile; top: number; count
       onClick={(event) => {
         // A link in the note opens itself.
         if ((event.target as Element).closest('a, button')) return
-        openFile(ref.projectPath, ref.path, ref.line, {
-          preview: true,
-          preferReader: true,
-          ...(ref.root && { root: ref.root }),
-          ...(ref.granted && { granted: true }),
-        })
+        openSessionFile(sessionId, ref)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.target !== event.currentTarget) return
