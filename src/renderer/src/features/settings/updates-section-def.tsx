@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { deriveBrowserExtensionUpdateOffer } from '@shared/browser-extension-updates'
 import { isActionableManualSkipReason } from '@shared/fleet-updates'
 import { skippedVersionOnOffer } from '@shared/updates'
+import { lazyPart } from '@renderer/components/lazy-part'
 import { useHostContext, useHostHas } from '@renderer/lib/host-features'
 import { isWeb } from '@renderer/lib/platform'
 import { useAppInfo } from '@renderer/lib/use-app-info'
@@ -32,6 +33,8 @@ import { useCloudOffHere } from './use-cloud-off-here'
 import { useGitHubOnly } from './use-github-only'
 import type { RowDef, SectionDef } from './model'
 import { group } from './section-group'
+
+const PluginUpdates = lazyPart(() => import('./plugin-updates'))
 
 export function useUpdatesSection(): SectionDef {
   const { t } = useTranslation(['settings', 'updates'])
@@ -95,7 +98,12 @@ export function useUpdatesSection(): SectionDef {
           setting: 'about.update',
           group: overview,
           layout: 'custom',
-          render: () => <UpdatesOverview />,
+          render: () => (
+            <>
+              <UpdatesOverview />
+              <PluginUpdates />
+            </>
+          ),
         },
         ...(updatable === false || statusKind === 'off'
           ? []

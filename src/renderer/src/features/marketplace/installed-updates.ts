@@ -73,11 +73,16 @@ export interface UpdateSources {
   themeReason?: ReturnType<typeof useReason>
 }
 
-/** The routine updates across every kind that Update all applies, each once. */
-export function collectUpdateCandidates(src: UpdateSources): UpdateCandidate[] {
+export interface PluginUpdateCandidate extends UpdateCandidate {
+  enabled: boolean
+}
+
+/** The Updates page also lists plugins that are switched off. */
+export function collectPluginUpdates(
+  src: Pick<UpdateSources, 'scope' | 'texts' | 'locale' | 'plugins' | 'nativeInstalled'>,
+): PluginUpdateCandidate[] {
   const { scope, texts } = src
-  const standings = src.standings
-  const list: UpdateCandidate[] = []
+  const list: PluginUpdateCandidate[] = []
   const seen = new Set<string>()
 
   for (const native of src.nativeInstalled) {
@@ -92,6 +97,7 @@ export function collectUpdateCandidates(src: UpdateSources): UpdateCandidate[] {
         key,
         kind: 'plugins',
         name: nativeText.title,
+        enabled: native.enabled,
         from: native.installedVersion ?? null,
         to: native.latestVersion ?? native.manifest.version,
         run: async () => {
@@ -115,12 +121,23 @@ export function collectUpdateCandidates(src: UpdateSources): UpdateCandidate[] {
         key,
         kind: 'plugins',
         name: texts.plugin(plugin).name,
+        enabled: plugin.enabled,
         from: plugin.contents.version,
         to: plugin.availableUpdate.version,
         run: () => applyAvailablePluginUpdate(scope, plugin, undefined, { silentSuccess: true }),
       })
     }
   }
+
+  return list
+}
+
+/** The routine updates across every kind that Update all applies, each once. */
+export function collectUpdateCandidates(src: UpdateSources): UpdateCandidate[] {
+  const { scope, texts } = src
+  const standings = src.standings
+  const list: UpdateCandidate[] = collectPluginUpdates(src)
+  const seen = new Set(list.map((item) => item.key))
 
   for (const skill of src.skills) {
     const hasSkillUpdate = src.skillUpdates[skill.id]?.hasUpdate

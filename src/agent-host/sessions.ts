@@ -190,7 +190,7 @@ import {
 } from '@shared/plan-limits'
 import { reachedLimit } from '@shared/session-groups'
 import { allowedPinScope } from '@shared/session-pin'
-import { mentionedSkills } from '@shared/slash'
+import { agentCommandNames, mentionedSkills } from '@shared/slash'
 import type { BrowserOriginAnswer, BrowserOriginDecision } from '@shared/browser'
 import { MAX_OUTSIDE_LISTED } from '@shared/workflow'
 import {
@@ -11515,6 +11515,7 @@ export class SessionManager {
             command.inputHint !== current[index]!.inputHint ||
             command.kind !== current[index]!.kind ||
             command.stackable !== current[index]!.stackable ||
+            command.agentBuiltin !== current[index]!.agentBuiltin ||
             command.source?.kind !== current[index]!.source?.kind,
         )
       ) {
@@ -26133,10 +26134,7 @@ export class SessionManager {
     if (!commands || first?.type !== 'text' || !first.text.startsWith('/')) {
       return { content, fresh: null, run: null }
     }
-    const found = await commands.expand(
-      first.text,
-      new Set(own.filter((command) => !command.source).map((command) => command.name)),
-    )
+    const found = await commands.expand(first.text, agentCommandNames(own))
     if (!found) return { content, fresh: null, run: null }
     const extra = commands.extra(agentId, found.needs, record)
     const kept = record?.commandTools
