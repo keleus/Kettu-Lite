@@ -530,6 +530,16 @@
   overflow: clip;
   border-radius: var(--sheet-inside-radius) var(--sheet-inside-radius) 0 0;
 }
+/* In a top-row session pane the whole card fits below the header. Clip it once with
+   four equal radii so Chromium can skip full-pane mask layers. ::after draws the edge. */
+.kettu-sheet[data-split-pane]:not(.kettu-sheet-below *) {
+  border-radius: 0;
+}
+.kettu-sheet[data-split-pane]:not(.kettu-sheet-below *)
+  .kettu-sheet-head
+  + :is(.ks-session-stage, .ks-column-scroller) {
+  border-radius: var(--sheet-inside-radius);
+}
 /* Sheets one above another: only the first reaches the title row. */
 .kettu-sheet-below {
   --sheet-head: 0px;

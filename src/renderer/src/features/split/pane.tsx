@@ -5,6 +5,7 @@ import { SHEET, SHEET_FOCUSED } from '@renderer/features/shell/sheet'
 import type { PaneView } from './layout'
 import { PaneContext } from './pane-context'
 import { registerPaneBox } from './session-drag-model'
+import { useComposerGlide } from './use-composer-glide'
 
 /**
  * One pane of the split: its own sheet, named by its session's title, which takes the focus on a
@@ -32,6 +33,7 @@ export function Pane({
   children: ReactNode
 }) {
   const element = useRef<HTMLDivElement>(null)
+  useComposerGlide(element, paneId, view)
   // The same value while nothing in it changes, so the pane's readers pass over its other renders.
   const context = useMemo(
     () => ({ paneId, view, focused, cornered, split }),

@@ -6,6 +6,8 @@ import type { Incoming } from '@renderer/features/files/upload'
 export type CaptureAnswer = { kind: 'attached' } | { kind: 'refused'; reason: string }
 
 export type AppEvent =
+  // The draft is leaving for a pending session, then that session gets its own id.
+  | { kind: 'composer-handoff'; paneId: string; pendingId: string; sessionId: string | null }
   | { kind: 'focus-composer'; sessionId?: string | null; paneId?: string | null }
   | { kind: 'focus-browser-address'; sessionId: string } // Mod+L typed in a session's browser page
   | { kind: 'ask-selection' } // Mod+L with text selected in the terminal

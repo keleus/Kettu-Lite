@@ -562,6 +562,9 @@ export async function createSession(
     startedAt,
     error: null,
   })
+  if (paneId && prompt && !retriedMessageId) {
+    emitAppEvent({ kind: 'composer-handoff', paneId, pendingId, sessionId: null })
+  }
   // 记录本次发起时的临时选项与 worktree slug 快照，防止并发新建下一个会话后被误清。
   const submittedPicks = picksOf(useAgentOptionsStore.getState(), hostId, agentId)
   // A retry's are those it was sent with; one the user made since is for the next session.
@@ -688,6 +691,12 @@ export async function createSession(
       commitDraftBrowserTransfer(draftBrowserPanel, summary.id)
     }
     if (attachedPaneId !== null) {
+      emitAppEvent({
+        kind: 'composer-handoff',
+        paneId: attachedPaneId,
+        pendingId,
+        sessionId: summary.id,
+      })
       // 仅在仍绑定该 pane 时把该 pane 原地切为新会话；若用户中途已切走则静默加入侧边栏。
       const shown = showCreatedSession(
         attachedPaneId,
