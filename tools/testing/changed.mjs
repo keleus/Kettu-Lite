@@ -1,5 +1,5 @@
 // @ts-check
-// Shared modules are imported by most suites. Restrict CI to edited suites,
+// Shared modules are imported by most suites. Limit checks to edited suites,
 // direct source/test pairs and the protocol boundaries that span files.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'

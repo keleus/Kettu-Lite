@@ -1,6 +1,6 @@
 # Harness checks
 
-`.github/workflows/harness-checks.yml` runs every 6 hours, and by hand, apart from pull request CI. It checks the new versions of the harnesses whose versions the ACP Registry does not check: the Claude Agent SDK, Codex, DeepSeek Harness and Qoder CN. It also checks the new versions of the harnesses that have a preferred interface beside their protocol, on that interface: OpenCode's server and Cline's SDK. The run holds no credentials for them, so each check goes as far as a harness goes without a sign-in. Its results are the run's `harness-checks` artifact, the input the published compatibility manifest is built from.
+`.github/workflows/harness-checks.yml` runs on demand. It checks the new versions of the harnesses whose versions the ACP Registry does not check: the Claude Agent SDK, Codex, DeepSeek Harness and Qoder CN. It also checks the new versions of the harnesses that have a preferred interface beside their protocol, on that interface: OpenCode's server and Cline's SDK. The run holds no credentials for them, so each check goes as far as a harness goes without a sign-in. Its results are the run's `harness-checks` artifact, the input the published compatibility manifest is built from.
 
 The checks load Kettu's own catalog, installers, version order and the connections of the preferred interfaces from the source through Vite's module runner, so a harness is installed as the app installs it (npm without install scripts), its range is the one the catalog gives, and a preferred interface is driven by the code the app runs.
 
