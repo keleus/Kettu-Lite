@@ -89,3 +89,24 @@ describe('listing translation', () => {
     }
   })
 })
+
+it('keeps a routine disabled when its creator requests it over RPC', async () => {
+  const host = await startTestHost({ fakeAs: ['claude-code'] })
+  try {
+    const routine = await host.connect().request('routines.create', {
+      name: 'Morning check',
+      prompt: 'What is due?',
+      agentId: 'claude-code',
+      projectPath: host.project,
+      options: [],
+      enabled: false,
+      trigger: { kind: 'schedule', schedule: { kind: 'weekly', days: [1], time: '09:00' } },
+      scope: { level: 'read', web: false },
+      timeLimitMinutes: 60,
+      keptRunSessions: 10,
+    })
+    expect(routine).toMatchObject({ enabled: false, state: 'off', nextRunAt: null })
+  } finally {
+    await host.stop()
+  }
+})
