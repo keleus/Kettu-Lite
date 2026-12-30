@@ -2936,12 +2936,12 @@
     },
     "channel": {
       "name": "更新渠道",
-      "description": "稳定版只检查 Kettu Lite 正式发布的版本，内测版只检查标为 Pre-release 的版本。设置仅对本机生效。",
+      "description": "稳定版只检查 Kettu Lite 正式发布的版本，内测版会从内测版和正式版中选择版本号较高的更新。设置仅对本机生效。",
       "keywords": "更新模式 更新通道 更新渠道 稳定版 内测版 测试版 正式版 预发布 beta stable channel preview prerelease",
       "stable": "稳定版",
       "beta": "内测版",
       "nonDowngradeNote": "保留当前版本 {{version}}，等有更新的稳定版时再升级。",
-      "switchedToBetaToast": "已切换到内测版，正在检查预发布版本",
+      "switchedToBetaToast": "已切换到内测版，正在检查更新",
       "switchedToStableToast": "已切回稳定版，保留当前版本 {{version}}"
     },
     "automatic": {

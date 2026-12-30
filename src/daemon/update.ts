@@ -11,7 +11,7 @@ import {
   STABLE_RELEASE_VERSION,
   type UpdateChannel,
 } from '@shared/updates'
-import { latestPrerelease, type PrereleaseCache } from '../main/update-prerelease'
+import { latestBetaChannelVersion, type PrereleaseCache } from '../main/update-prerelease'
 import { isPrivateReleaseUrl, signedRelease, type SignedRelease } from './signed-release'
 
 /** Names the one place to download releases from, laid out as GitHub's, as for install.sh. */
@@ -122,7 +122,7 @@ export interface UpdateDeps {
   releases: string[]
   /** Release channel to check (`'stable'` or `'beta'`); defaults to `'stable'`. */
   channel?: UpdateChannel
-  /** ETag cache for repeated prerelease checks. */
+  /** ETag cache for repeated Beta channel checks. */
   githubBetaCache?: GitHubBetaCache
   userAgent: string
   fetch: typeof fetch
@@ -177,7 +177,10 @@ export async function latestVersion(deps: Releases) {
   }
   if (channel === 'beta' && deps.releases === RELEASES) {
     try {
-      return await latestPrerelease((url, init) => request(deps, url, init), deps.githubBetaCache)
+      return await latestBetaChannelVersion(
+        (url, init) => request(deps, url, init),
+        deps.githubBetaCache,
+      )
     } catch (error) {
       if (deps.signal?.aborted) throw deps.signal.reason
       throw new UpdateError((error as Error).message)

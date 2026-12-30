@@ -289,6 +289,25 @@ describe('signed Lite feed', () => {
     expect(final.downloads).toEqual([`${GITHUB}/download/v${stable}/Kettu-${stable}.zip`])
   })
 
+  it('offers a newer signed Lite stable release to a beta installation', async () => {
+    const beta = '0.2.0-beta.1.lite'
+    const stable = '0.2.0-lite'
+    const files = served({ [GITHUB]: stable })
+    const options = {
+      channel: 'beta' as const,
+      fetch: async () =>
+        Response.json([
+          { ...PRE, tag_name: 'v' + beta },
+          { ...PRE, tag_name: 'v' + stable, prerelease: false },
+          { ...PRE, tag_name: 'v0.3.0-lite', prerelease: false, draft: true },
+        ]),
+    }
+    const result = await check(beta, files, options)
+    expect(result.downloads).toEqual([`${GITHUB}/download/v${stable}/Kettu-${stable}.zip`])
+    files.delete(`${GITHUB}/download/v${stable}/${NAME}.sig`)
+    await expect(check(beta, files, options)).rejects.toThrow()
+  })
+
   it('keeps a signed prerelease out of stable even if returned by latest', async () => {
     await expect(check('0.1.20', served({ [GITHUB]: PRE_VERSION }))).rejects.toThrow()
   })
@@ -307,7 +326,7 @@ describe('signed Lite feed', () => {
     ])
   })
 
-  it('ignores drafts, stable releases and other repositories on the beta channel', async () => {
+  it('ignores drafts, mislabeled versions and other repositories on the beta channel', async () => {
     const harness = createProviderHarness('0.1.20', served({ [GITHUB]: PRE_VERSION }), {
       channel: 'beta',
       fetch: async (url) => {
@@ -379,7 +398,7 @@ describe('signed Lite feed', () => {
           return new Response(null, { status: 304 })
         return Response.json(
           [
-            { ...PRE, tag_name: 'v9.0.0', prerelease: false },
+            { ...PRE, tag_name: 'v0.2.2-lite', prerelease: false },
             { ...PRE, draft: true, tag_name: 'v8.0.0' },
             PRE,
             { ...PRE, tag_name: 'v0.2.3-beta.10' },

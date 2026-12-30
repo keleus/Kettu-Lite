@@ -1,6 +1,10 @@
-// The desktop and daemon discover the same published prerelease. A tag or
-// filename alone cannot opt a stable release into the beta channel.
-import { compareReleaseVersions, GITHUB_RELEASES_LIST_API_URL, RELEASES_URL } from '@shared/updates'
+// Beta also follows signed Lite promotions. Older unsuffixed stable tags are not Lite releases.
+import {
+  STABLE_RELEASE_VERSION,
+  compareReleaseVersions,
+  GITHUB_RELEASES_LIST_API_URL,
+  RELEASES_URL,
+} from '@shared/updates'
 import { readBody } from './read-body'
 import { normalizeEtag } from './release-notes-cache'
 
@@ -13,21 +17,24 @@ export interface PrereleaseCache {
   version: string | null
 }
 
-function highestPrerelease(items: unknown[]): string | null {
+function highestBetaCandidate(items: unknown[]): string | null {
   let highest: string | null = null
   for (const item of items) {
     if (!item || typeof item !== 'object') continue
     const { draft, prerelease, tag_name: tag, html_url: link } = item as Record<string, unknown>
-    if (draft !== false || prerelease !== true || typeof tag !== 'string' || tag.length > 65)
-      continue
+    if (draft !== false || typeof tag !== 'string' || tag.length > 65) continue
     if (link !== undefined && link !== `${RELEASES_URL}/tag/${tag}`) continue
     const version = TAG.exec(tag)?.[1]
-    if (version && (!highest || compareReleaseVersions(version, highest) > 0)) highest = version
+    if (!version) continue
+    const stableLite =
+      prerelease === false && version.endsWith('-lite') && STABLE_RELEASE_VERSION.test(version)
+    if (prerelease !== true && !stableLite) continue
+    if (!highest || compareReleaseVersions(version, highest) > 0) highest = version
   }
   return highest
 }
 
-export async function latestPrerelease(
+export async function latestBetaChannelVersion(
   fetcher: (url: string, init: RequestInit) => Promise<Response>,
   cache?: PrereleaseCache,
   refreshAt?: number,
@@ -60,7 +67,7 @@ export async function latestPrerelease(
     if (!data) throw new Error('GitHub Releases response is too large')
     const items: unknown = JSON.parse(data.toString('utf8'))
     if (!Array.isArray(items)) throw new Error('Invalid GitHub Releases list')
-    const version = highestPrerelease(items)
+    const version = highestBetaCandidate(items)
     if (version || !response.headers.get('link')?.includes('rel="next"')) {
       if (cache) {
         cache.etag = page === 1 ? normalizeEtag(response.headers.get('etag')) : null

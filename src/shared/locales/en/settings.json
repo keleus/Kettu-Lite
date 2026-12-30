@@ -2958,12 +2958,12 @@
     },
     "channel": {
       "name": "Update channel",
-      "description": "Stable follows official Kettu Lite releases. Beta follows published pre-releases only. This setting applies to this computer.",
+      "description": "Stable follows official Kettu Lite releases. Beta offers the newer of the latest beta and stable releases. This setting applies to this computer.",
       "keywords": "update mode release channel stable beta preview prerelease updates",
       "stable": "Stable",
       "beta": "Beta",
       "nonDowngradeNote": "Keeping {{version}} until a newer stable release is available.",
-      "switchedToBetaToast": "Switched to Beta. Checking for pre-releases.",
+      "switchedToBetaToast": "Switched to Beta. Checking for updates.",
       "switchedToStableToast": "Switched to Stable. Keeping {{version}} without downgrading."
     },
     "automatic": {

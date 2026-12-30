@@ -19,7 +19,7 @@ pnpm dev
 
 ## 更新
 
-桌面端仅从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 检查版本、下载更新和读取说明。**内测版**只看公开的 Pre-release，**稳定版**只看正式 Release。两个渠道都不读取 Actions 构建产物、草稿或上游更新服务。对应渠道尚未发布版本时，不会提示更新。首次安装内测包默认使用内测渠道，已有的渠道选择会保留。
+桌面端仅从 [Kettu Lite 发布页](https://github.com/keleus/Kettu-Lite/releases) 检查版本、下载更新和读取说明。**内测版**会从已发布的内测版和 Lite 正式版中选择版本号较高的更新，**稳定版**只看正式 Release。两个渠道都不读取 Actions 构建产物、草稿或上游更新服务。对应渠道尚未发布版本时，不会提示更新。首次安装内测包默认使用内测渠道，已有的渠道选择会保留。
 
 Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEASES_URL` 指定私有 HTTP 或 HTTPS 镜像，下载时只允许同源跳转。Lite 会忽略继承的 GitHub 和 Kettu 下载服务地址。离线安装可用 `install.sh --local-archive`，同时提供已验签的 `KETTU_CHECKSUMS`。
 

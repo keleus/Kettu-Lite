@@ -15,7 +15,7 @@ import type { ComponentUpdates } from './components/updates'
 import { t, tEnglish } from './i18n'
 import type { Logger } from './log'
 import { GitHubRateLimit } from './release-notes-range'
-import { latestPrerelease, type PrereleaseCache } from './update-prerelease'
+import { latestBetaChannelVersion, type PrereleaseCache } from './update-prerelease'
 import type { DownloadFile } from './update-dmg'
 import { compareVersions, errorMessage } from './update-state'
 import {
@@ -43,7 +43,7 @@ export interface FeedDeps {
   manual?(): boolean
   now?(): number
   githubRateLimit?: GitHubRateLimit
-  /** Proxy-aware fetch for GitHub prerelease discovery. */
+  /** Proxy-aware fetch for GitHub Beta channel discovery. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /** A check found the update on `run.current`; downloads start there. */
   checked(run: SourceRun): void
@@ -234,7 +234,7 @@ export function sourcesProvider(
       if (beta) {
         const limited = limit.active()
         if (limited) throw rateLimited(limited)
-        const prerelease = await latestPrerelease(
+        const candidate = await latestBetaChannelVersion(
           async (url, init) => {
             const response = await this.fetchMetadata(url, init, timeoutMs)
             if (response.status === 403 || response.status === 429) {
@@ -247,8 +247,8 @@ export function sourcesProvider(
           betaCache,
           deps.manual?.() ? (deps.now ?? Date.now)() : undefined,
         )
-        if (!prerelease) return null
-        version = prerelease
+        if (!candidate) return null
+        version = candidate
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)
       } else {
         try {

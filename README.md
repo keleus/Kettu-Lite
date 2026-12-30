@@ -19,7 +19,7 @@ For agents that only support stdio, install Rust and Cargo and run `node native/
 
 ## Updates
 
-The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/releases) only. **Beta** checks published GitHub pre-releases. **Stable** checks only regular releases. Neither channel uses Actions downloads, drafts or the upstream update service. An empty channel offers no update. New installations of a beta build default to Beta. An existing channel choice is preserved.
+The desktop checks [Kettu Lite Releases](https://github.com/keleus/Kettu-Lite/releases) only. **Beta** offers the higher version among published pre-releases and stable Lite releases. **Stable** checks only regular releases. Neither channel uses Actions downloads, drafts or the upstream update service. An empty channel offers no update. New installations of a beta build default to Beta. An existing channel choice is preserved.
 
 The daemon and SSH or WSL installs use the same repository by default. Set `KETTU_RELEASES_URL` to a private HTTP or HTTPS mirror that serves downloads on its own origin. Lite ignores inherited GitHub and Kettu service URLs. For offline installation, use `install.sh --local-archive` with verified `KETTU_CHECKSUMS`.
 

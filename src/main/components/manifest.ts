@@ -93,7 +93,7 @@ export function componentPlan(
 ): ComponentPlan | null {
   if (
     !release ||
-    release.channel !== channel ||
+    (channel === 'stable' && release.channel !== 'stable') ||
     release.components.shell !== current.shell ||
     !(compareReleaseVersions(release.version, version) > 0)
   )

@@ -67,6 +67,14 @@ describe('Lite component trust boundary', () => {
     expect(
       componentPlan(
         base,
+        '0.2.0-beta.1.lite',
+        'beta',
+        readComponentRelease(proof(base, '0.2.0-lite'), keys),
+      )?.changed,
+    ).toEqual([])
+    expect(
+      componentPlan(
+        base,
         '1.0.0-beta.7.lite',
         'beta',
         readComponentRelease(proof(base, '1.0.0-beta.8.lite'), keys),

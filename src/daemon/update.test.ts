@@ -334,7 +334,7 @@ describe('kettu update', () => {
     expect(t.requests.some((url) => url.startsWith(RELEASES))).toBe(false)
   })
 
-  it('verifies only published prereleases on the beta channel and sends the cached ETag', async () => {
+  it('verifies a published prerelease on the beta channel and sends the cached ETag', async () => {
     const betaFiles = signed(release.privateKey, '0.2.2-beta.12')
     const baseFetch = releasesFetch({ [RELEASES]: { latest: '0.1.0', files: betaFiles } })
     const apiHeaders: Array<string | null> = []
