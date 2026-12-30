@@ -835,7 +835,7 @@ export const SESSION_TOOLS: Tool[] = [
     name: 'send_message',
     title: 'Send message',
     description:
-      'Continue an existing local or paired session with a requested follow-up. Queues if busy. now=true steers or interrupts. Check delivered/reason before retrying.',
+      'Send a follow-up only when the user explicitly requests it. A session reference alone is read-only. Queues if busy. now=true steers or interrupts. Check delivered/reason before retrying.',
     inputSchema: object({ id: ID, host: HOST, text: TEXT, report: REPORT, now: NOW }, [
       'id',
       'text',

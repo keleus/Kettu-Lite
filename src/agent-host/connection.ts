@@ -10,6 +10,7 @@ import type {
   ProviderBalance,
   SessionBranchesResult,
 } from '@shared/agent-host'
+import { upgradeSessionMentionHeaders } from '@shared/bot-session-mentions'
 import type { ContextEstimates } from '@shared/context'
 import type { WorkflowPermissionMode } from '@shared/permission-modes'
 import type {
@@ -590,7 +591,9 @@ export function promptBlocks(content: readonly UserContent[]): PromptBlock[] {
   const own = content.filter((item) => item.type !== 'ref' || item.ref.kind !== 'plugin')
   return own.map((item): PromptBlock => {
     // A command of Kettu's goes as the message it expands to.
-    if (item.type === 'text') return { type: 'text', text: item.command?.sent ?? item.text }
+    if (item.type === 'text') {
+      return { type: 'text', text: upgradeSessionMentionHeaders(item.command?.sent ?? item.text) }
+    }
     const ref = item.ref
     switch (ref.kind) {
       case 'image':

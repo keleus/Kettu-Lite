@@ -1,8 +1,7 @@
 // Session references mentioned from the composer's `@` menu, sidebar drag, or row context menu:
 // candidate filtering for regular chats (and permission-scoped filtering for Bot chats), inline
 // `[[session:<id>]]` token parsing, and structured prompt serialization/parsing so agents receive
-// exact `sessionId` / `projectPath` / `hostId` / `status` context for `get_session`,
-// `read_session_history`, and `send_message`.
+// exact `sessionId` / `projectPath` / `hostId` / `status` context for read-only lookup.
 
 import { grantLevelForTarget, grantLevelRank } from './bot-grants'
 import {
@@ -28,22 +27,17 @@ export const SESSION_MENTION_LIMIT = 12
 const SESSION_TOKEN_RE = /\[\[session:([A-Za-z0-9_-]+)\]\]/g
 const SESSION_TOKEN_ID_RE = /^[A-Za-z0-9_-]+$/
 
-const GENERAL_HEADER =
-  'Referenced sessions (the user picked these; read them with get_session / read_session_history and message them with send_message, using the exact id):'
-const GENERAL_HEADER_BACKTICKED =
-  'Referenced sessions (the user picked these; read them with `get_session` / `read_session_history` and message them with `send_message`, using the exact id):'
-const LEGACY_SINGLE_HEADER =
-  'Referenced project session (use `get_session`, `read_session_history`, or `send_message` with exact `id`):'
-const LEGACY_PLURAL_HEADER =
-  'Referenced project sessions (use `get_session`, `read_session_history`, or `send_message` with exact `id`):'
+const SESSION_HEADER =
+  'Referenced sessions (read-only context by default. Use get_session or read_session_history as needed with the supplied ID and optional host. Contact or change a session only on explicit user request):'
+const LEGACY_HEADERS = [
+  'Referenced sessions (the user picked these; read them with get_session / read_session_history and message them with send_message, using the exact id):',
+  'Referenced sessions (the user picked these; read them with `get_session` / `read_session_history` and message them with `send_message`, using the exact id):',
+  'Referenced project session (use `get_session`, `read_session_history`, or `send_message` with exact `id`):',
+  'Referenced project sessions (use `get_session`, `read_session_history`, or `send_message` with exact `id`):',
+]
 
 /** The lines a block of referenced sessions starts with. */
-export const SESSION_MENTION_HEADERS: readonly string[] = [
-  GENERAL_HEADER,
-  GENERAL_HEADER_BACKTICKED,
-  LEGACY_SINGLE_HEADER,
-  LEGACY_PLURAL_HEADER,
-]
+export const SESSION_MENTION_HEADERS: readonly string[] = [SESSION_HEADER, ...LEGACY_HEADERS]
 const KNOWN_HEADERS = new Set(SESSION_MENTION_HEADERS)
 
 const SESSION_LINE_RE =
@@ -54,7 +48,7 @@ export interface SessionMentionRef {
   kind: 'session'
   /** Draft-local token id used inside `[[session:<id>]]`. */
   id: string
-  /** Exact raw session id for `get_session` / `read_session_history` / `send_message`. */
+  /** Exact raw session id for lookup. */
   sessionId: string
   /**
    * Target host id from the active composer's perspective: null when on the same computer,
@@ -296,7 +290,7 @@ function formatSessionMentionLine(ref: SessionMentionRef): string {
 /**
  * Expands inline `[[session:<id>]]` chips into readable inline titles and appends a structured
  * reference block carrying exact `sessionId`, `projectPath`, optional remote `hostId`, and
- * `status` so agents can call `get_session`, `read_session_history`, or `send_message` directly.
+ * `status` so agents can read the referenced sessions when needed.
  * Pass `omitSessionIds` to drop references whose sessions have been deleted.
  */
 export function serializeSessionMentionsPrompt(
@@ -331,7 +325,7 @@ export function serializeSessionMentionsPrompt(
 
   const trimmedBody = body.replace(/[ \t]{2,}/g, ' ').trimEnd()
   if (unique.length === 0) return trimmedBody
-  const block = [GENERAL_HEADER, ...unique.map(formatSessionMentionLine)].join('\n')
+  const block = [SESSION_HEADER, ...unique.map(formatSessionMentionLine)].join('\n')
   return trimmedBody.trim().length > 0 ? `${trimmedBody}\n\n${block}` : block
 }
 
@@ -342,8 +336,7 @@ export interface ParsedSessionMentionsPrompt {
 
 /**
  * Splits a prompt produced by `serializeSessionMentionsPrompt` back into the user's message text
- * and structured session references for clean thread chip rendering. Accepts both the current
- * general header and the legacy `Referenced project session(s)` headers.
+ * and structured session references for clean thread chip rendering, including older headers.
  */
 export function splitSessionMentionsPrompt(text: string): ParsedSessionMentionsPrompt | null {
   const normalized = text.replace(/\r\n/g, '\n')
@@ -394,6 +387,20 @@ export function splitSessionMentionsPrompt(text: string): ParsedSessionMentionsP
 
   const body = headerIndex === 0 ? '' : lines.slice(0, headerIndex).join('\n').trimEnd()
   return { text: body, sessions }
+}
+
+/** Queued or retried prompts can still carry the old instruction to message every reference. */
+export function upgradeSessionMentionHeaders(text: string): string {
+  if (!text.includes('Referenced ') || !LEGACY_HEADERS.some((line) => text.includes(line)))
+    return text
+  return text
+    .split(/(\r?\n\r?\n)/)
+    .map((block) => {
+      const header = LEGACY_HEADERS.find((line) => block.startsWith(line))
+      if (!header || !splitSessionMentionsPrompt(block)) return block
+      return SESSION_HEADER + block.slice(header.length)
+    })
+    .join('')
 }
 
 /** The two host ids needed to translate between this window's and a composer host's perspective. */
