@@ -13,7 +13,6 @@ import {
   providerProtocols,
   type ModelProvider,
   type ProviderBalanceSpec,
-  type ProviderCatalogGroup,
   type ProviderEndpoints,
   type ProviderErrorKind,
   type ProviderModel,
@@ -32,16 +31,41 @@ export const CONTEXT_WINDOW_PRESETS: readonly number[] = [
   32_000, 64_000, 128_000, 200_000, 256_000, 400_000, 1_000_000,
 ]
 
-export const QUICK_AGENT_PRESET_IDS: readonly string[] = [
+// Keep the full signed manifest for existing connections and explicit import links.
+const OFFICIAL_PROVIDERS = new Set([
   'deepseek',
   'kimi',
   'zhipu',
   'minimax',
-  'openrouter',
-  'siliconflow',
-]
+  'bailian',
+  'ark',
+  'openai',
+  'anthropic',
+  'gemini',
+  'mimo',
+  'grok',
+  'mistral',
+  'hunyuan',
+  'qianfan',
+  'spark',
+  'longcat',
+])
 
-export const PARTNER_APPLY_URL = 'https://kettu.sh/partners'
+const OFFICIAL_CODING_PLANS = new Set([
+  'kimi-coding',
+  'zhipu-coding',
+  'minimax-coding',
+  'bailian-coding',
+  'ark-coding',
+  'mimo-coding',
+])
+
+export function isProviderShortcut({ category, id }: ProviderPreset): boolean {
+  return (
+    (category === 'official' && OFFICIAL_PROVIDERS.has(id)) ||
+    (category === 'coding_plan' && OFFICIAL_CODING_PLANS.has(id))
+  )
+}
 
 export function isZhLocale(): boolean {
   return currentLocale().toLowerCase().startsWith('zh')
@@ -50,18 +74,6 @@ export function isZhLocale(): boolean {
 export function presetDisplayName(preset: Pick<ProviderPreset, 'id' | 'name' | 'zhName'>): string {
   if (isZhLocale() && preset.zhName) return preset.zhName
   return preset.name
-}
-
-export function presetDescription(
-  preset: Pick<ProviderPreset, 'description' | 'zhDescription'>,
-): string | null {
-  if (isZhLocale() && preset.zhDescription) return preset.zhDescription
-  return preset.description ?? null
-}
-
-export function presetBadge(preset: Pick<ProviderPreset, 'badge' | 'zhBadge'>): string | null {
-  if (isZhLocale() && preset.zhBadge) return preset.zhBadge
-  return preset.badge ?? null
 }
 
 export function presetEndpointHint(
@@ -154,20 +166,12 @@ export function resolveActivePresetRoute(
   return null
 }
 
-export function catalogGroupOf(preset: ProviderPreset): ProviderCatalogGroup {
-  if (preset.catalogGroup) return preset.catalogGroup
-  if (preset.category === 'partner') return 'partner'
-  if (preset.category === 'coding_plan' || preset.isCodingPlan) return 'coding_plan'
-  if (preset.category === 'local') return 'local'
-  return 'common'
-}
-
 export interface CatalogSearchResult {
   nameMatches: ProviderPreset[]
   modelMatches: Array<{ preset: ProviderPreset; count: number | null }>
 }
 
-/** Searches the 44-entry catalog by both provider name/host and served model families. */
+/** Searches the visible catalog by both provider name/host and served model families. */
 export function searchCatalogPresets(
   presets: readonly ProviderPreset[],
   rawQuery: string,
@@ -184,17 +188,7 @@ export function searchCatalogPresets(
     const routeHosts = (preset.routes ?? [])
       .map((r) => `${r.name} ${r.zhName ?? ''} ${hostOfEndpoints(r.endpoints)}`)
       .join(' ')
-    const haystack = [
-      preset.id,
-      preset.name,
-      preset.zhName ?? '',
-      preset.badge ?? '',
-      preset.zhBadge ?? '',
-      preset.description ?? '',
-      preset.zhDescription ?? '',
-      host,
-      routeHosts,
-    ]
+    const haystack = [preset.id, preset.name, preset.zhName ?? '', host, routeHosts]
       .join(' ')
       .toLowerCase()
     if (haystack.includes(q)) {
@@ -226,13 +220,7 @@ export function searchCatalogPresets(
     modelMatches.push({ preset, count })
   }
 
-  // Sort model matches with partners first, then higher counts first.
-  modelMatches.sort((a, b) => {
-    const aPartner = a.preset.category === 'partner' ? 0 : 1
-    const bPartner = b.preset.category === 'partner' ? 0 : 1
-    if (aPartner !== bPartner) return aPartner - bPartner
-    return (b.count ?? 0) - (a.count ?? 0)
-  })
+  modelMatches.sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
 
   return { nameMatches, modelMatches }
 }

@@ -104,6 +104,7 @@ import {
   hostOfEndpoints,
   isBalanceSpecDraftValid,
   isQuotaSpecDraftValid,
+  isProviderShortcut,
   openExternalUrl,
   consoleInText,
   presetConsoleName,
@@ -371,7 +372,6 @@ export function AddProviderDialog({
       setModels(presetModels(resolved.preset))
       setImportNotice({
         verifiedPreset: true,
-        isPartner: resolved.preset.category === 'partner',
         hasKey: Boolean(resolved.apiKey),
         hasCustomHeaders: headerRows.length > 0,
         alreadyAdded: addedCounts.has(resolved.preset.id),
@@ -420,7 +420,6 @@ export function AddProviderDialog({
     )
     setImportNotice({
       verifiedPreset: false,
-      isPartner: false,
       hasKey: Boolean(resolved.apiKey),
       hasCustomHeaders: headerRows.length > 0,
       alreadyAdded: duplicateName,
@@ -541,6 +540,8 @@ export function AddProviderDialog({
     [screen, effectiveEndpoints, selectedRouteId],
   )
 
+  const consolePreset =
+    screen.kind === 'preset' && isProviderShortcut(screen.preset) ? screen.preset : null
   const isLocalPreset = screen.kind === 'preset' && screen.preset.category === 'local'
   const isLocalTarget =
     screen.kind === 'preset'
@@ -981,10 +982,11 @@ export function AddProviderDialog({
     }
   }
 
+  const shortcuts = useMemo(() => presets.filter(isProviderShortcut), [presets])
   const trimmedQuery = query.trim()
   const searchResults = useMemo(
-    () => (trimmedQuery ? searchCatalogPresets(presets, trimmedQuery) : null),
-    [presets, trimmedQuery],
+    () => (trimmedQuery ? searchCatalogPresets(shortcuts, trimmedQuery) : null),
+    [shortcuts, trimmedQuery],
   )
 
   const selectedModelCount = enabledModelsCount(models)
@@ -1049,7 +1051,7 @@ export function AddProviderDialog({
                     }
                     setQuery(next)
                   }}
-                  label={t('providers.catalog.searchPlaceholder', { count: presets.length })}
+                  label={t('providers.catalog.searchPlaceholder', { count: shortcuts.length })}
                   clearLabel={t('common:actions.clear')}
                 />
                 {linkBarOpen && (
@@ -1108,7 +1110,7 @@ export function AddProviderDialog({
                   />
                 ) : (
                   <ProviderCatalog
-                    presets={presets}
+                    presets={shortcuts}
                     addedCounts={addedCounts}
                     onPick={(preset) => resetForScreen({ kind: 'preset', preset })}
                   />
@@ -1302,14 +1304,14 @@ export function AddProviderDialog({
               <div className="kmp-m5-field">
                 <div className="kmp-m5-label">
                   <label htmlFor={keyFieldId}>{t('providers.add.apiKeyLabel')}</label>
-                  {screen.kind === 'preset' && screen.preset.keyUrl && (
+                  {consolePreset?.keyUrl && (
                     <button
                       type="button"
                       className="kmp-link"
-                      onClick={() => openExternalUrl(screen.preset.keyUrl!)}
+                      onClick={() => openExternalUrl(consolePreset.keyUrl!)}
                     >
                       {t('providers.add.createAtConsole', {
-                        console: consoleInText(presetConsoleName(screen.preset)),
+                        console: consoleInText(presetConsoleName(consolePreset)),
                       })}
                       <Icon icon={ArrowUpRight01Icon} size={12} />
                     </button>
@@ -1404,8 +1406,8 @@ export function AddProviderDialog({
                     consoleName={
                       screen.kind === 'preset' ? presetConsoleName(screen.preset) : undefined
                     }
-                    consoleUrl={screen.kind === 'preset' ? screen.preset.keyUrl : undefined}
-                    dashboardUrl={screen.kind === 'preset' ? screen.preset.dashboardUrl : undefined}
+                    consoleUrl={consolePreset?.keyUrl}
+                    dashboardUrl={consolePreset?.dashboardUrl}
                     isLocal={isLocalTarget}
                     retrying={testing}
                     onRetry={() => void runTest()}

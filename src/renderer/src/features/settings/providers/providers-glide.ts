@@ -25,5 +25,5 @@ export const attachModelFactsGlide = glideRef({
  * entries reach over the gaps between them, so only headings and empty cells are no entry.
  */
 export const attachProviderCatalogGlide = glideRef({
-  resolve: (target) => target.closest('.kmp-cat-tile, .kmp-cat-ad'),
+  resolve: (target) => target.closest('.kmp-cat-tile'),
 })

@@ -16,7 +16,7 @@ import { useHostScope } from '@renderer/stores/host-scope'
 import { SetButton, SettingSwitch } from '../controls'
 import { hasBalanceFigure } from './balance-age'
 import { BalanceFigure } from './balance-figure'
-import { formatNameList } from './helpers'
+import { formatNameList, isProviderShortcut } from './helpers'
 import { ProviderCatalog } from './provider-catalog'
 import { ProviderProblemLabel } from './provider-problem'
 import { providerProblemOf, type ProviderProblem } from './provider-problem-kind'
@@ -243,7 +243,7 @@ function CatalogLink({ children, onClick }: { children: ReactNode; onClick: () =
 }
 
 export function EmptyProvidersCatalog({
-  presets,
+  presets: allPresets,
   onPickPreset,
   onOpenAll,
   onPickCustom,
@@ -256,6 +256,7 @@ export function EmptyProvidersCatalog({
   onImportLink: () => void
 }) {
   const { t } = useTranslation('settings')
+  const presets = allPresets.filter(isProviderShortcut)
   return (
     <div ref={attachProviderCatalogGlide} className="kmp-empty-page kmp-glide">
       <ProviderCatalog short presets={presets} onPick={onPickPreset} />

@@ -4,7 +4,6 @@ import { Icon } from '@renderer/components/affect/app-shell'
 
 export interface ImportNoticeState {
   verifiedPreset: boolean
-  isPartner: boolean
   hasKey: boolean
   hasCustomHeaders: boolean
   alreadyAdded: boolean
@@ -21,7 +20,7 @@ export function ImportNote({
   targetHosts: readonly string[]
 }) {
   const { t } = useTranslation('settings')
-  const { verifiedPreset, isPartner } = notice
+  const { verifiedPreset } = notice
   return (
     <div className={verifiedPreset ? 'kmp-m5-import is-verified' : 'kmp-m5-import'} role="status">
       <Icon icon={verifiedPreset ? SecurityCheckIcon : Shield01Icon} size={15} />
@@ -29,9 +28,7 @@ export function ImportNote({
         <div className="kmp-m5-import__head">
           <b>
             {verifiedPreset
-              ? isPartner
-                ? t('providers.add.importLink.bannerTitlePartner')
-                : t('providers.add.importLink.bannerTitlePreset')
+              ? t('providers.add.importLink.bannerTitlePreset')
               : t('providers.add.importLink.bannerTitle')}
           </b>
           {notice.hasKey && (
@@ -42,9 +39,7 @@ export function ImportNote({
         </div>
         <p>
           {verifiedPreset
-            ? isPartner
-              ? t('providers.add.importLink.bannerDescPartner')
-              : t('providers.add.importLink.bannerDescPreset')
+            ? t('providers.add.importLink.bannerDescPreset')
             : targetHosts.length > 0
               ? t('providers.add.importLink.bannerDesc')
               : t('providers.add.importLink.bannerDescNoHost')}
