@@ -19,6 +19,7 @@ import {
   RELEASES_ATOM_URL,
   type PrereleaseCache,
 } from './update-prerelease'
+import type { GhReleaseLookup } from './update-gh'
 import type { DownloadFile } from './update-dmg'
 import { compareVersions, errorMessage } from './update-state'
 import {
@@ -50,6 +51,7 @@ export interface FeedDeps {
   /** Active release channel (`'stable'` or `'beta'`); defaults to `'stable'` when omitted. */
   channel?(): UpdateChannel
   manual?(): boolean
+  ghRelease?: GhReleaseLookup
   now?(): number
   /** Proxy-aware fetch for GitHub Beta channel discovery. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>
@@ -229,12 +231,15 @@ export function sourcesProvider(
       const source = GITHUB_SOURCE
       let file: Buffer
       let version: string
-      if (beta) {
-        version = await latestBetaChannelVersion(
-          (url, init) => this.fetchMetadata(url, init, timeoutMs),
-          betaCache,
-          deps.manual?.(),
-        )
+      const ghVersion = await deps.ghRelease?.(beta ? 'beta' : 'stable')
+      if (beta || ghVersion) {
+        version =
+          ghVersion ??
+          (await latestBetaChannelVersion(
+            (url, init) => this.fetchMetadata(url, init, timeoutMs),
+            betaCache,
+            deps.manual?.(),
+          ))
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)
       } else {
         file = await this.fetchSmall(latestFileUrl(source, name), timeoutMs, { noCache: true })
@@ -246,7 +251,7 @@ export function sourcesProvider(
       )
       if (!verifyUpdateFile(name, file, signature)) {
         // A stable release can change between reading latest and its pinned signature.
-        if (beta) throw sourceError('updates.notSigned', { name }, true)
+        if (beta || ghVersion) throw sourceError('updates.notSigned', { name }, true)
         file = await this.fetchSmall(releaseFileUrl(source, version, name), timeoutMs)
         if (!verifyUpdateFile(name, file, signature)) {
           throw sourceError('updates.notSigned', { name }, true)

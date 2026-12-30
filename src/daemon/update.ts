@@ -11,6 +11,7 @@ import {
   STABLE_RELEASE_VERSION,
   type UpdateChannel,
 } from '@shared/updates'
+import type { GhReleaseLookup } from '../main/update-gh'
 import { latestBetaChannelVersion, type PrereleaseCache } from '../main/update-prerelease'
 import { isPrivateReleaseUrl, signedRelease, type SignedRelease } from './signed-release'
 
@@ -122,6 +123,7 @@ export interface UpdateDeps {
   releases: string[]
   /** Release channel to check (`'stable'` or `'beta'`); defaults to `'stable'`. */
   channel?: UpdateChannel
+  ghRelease?: GhReleaseLookup
   /** ETag cache for repeated Beta channel checks. */
   githubBetaCache?: GitHubBetaCache
   userAgent: string
@@ -154,11 +156,10 @@ export interface UpdateDeps {
 }
 
 type Requests = Pick<UpdateDeps, 'userAgent' | 'fetch' | 'signal'>
-type Releases = Requests & {
-  releases: string
-  channel?: UpdateChannel
-  githubBetaCache?: GitHubBetaCache
-}
+type Releases = Requests &
+  Pick<UpdateDeps, 'channel' | 'githubBetaCache' | 'ghRelease'> & {
+    releases: string
+  }
 
 function request(deps: Requests, url: string, init: RequestInit = {}): Promise<Response> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -174,6 +175,11 @@ export async function latestVersion(deps: Releases) {
   const channel = deps.channel ?? 'stable'
   if (deps.releases !== RELEASES && !isPrivateReleaseUrl(URL.parse(deps.releases))) {
     throw new UpdateError('Unsupported release source')
+  }
+  if (deps.releases === RELEASES && deps.ghRelease) {
+    const version = await deps.ghRelease(channel, deps.signal)
+    deps.signal?.throwIfAborted()
+    if (version) return version
   }
   if (channel === 'beta' && deps.releases === RELEASES) {
     try {
@@ -222,6 +228,7 @@ export async function latestRelease(
     | 'releases'
     | 'channel'
     | 'githubBetaCache'
+    | 'ghRelease'
     | 'userAgent'
     | 'fetch'
     | 'keys'

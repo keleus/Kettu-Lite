@@ -1,60 +1,33 @@
-// Background timer scheduler for desktop app update checks, supporting deferred startup during
-// first-run onboarding and immediate catch-up once a mode is selected.
-
+// Keep the onboarding gate and the first check separate from periodic checks.
 export interface UpdateCheckSchedulerDeps {
   firstCheckMs: number
   intervalMs: number
-  stableTryEvery: number
   isAllowed: () => boolean
-  isBeta: () => boolean
-  isStableUpToDateToday: () => boolean
-  shouldCheckStableTick: () => boolean
+  shouldCheck: (startup: boolean) => boolean
   runCheck: () => void
 }
 
 export class UpdateCheckScheduler {
-  private firstTimer: ReturnType<typeof setTimeout> | null = null
-  private intervalTimer: ReturnType<typeof setInterval> | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly deps: UpdateCheckSchedulerDeps) {}
 
   schedule(immediate: boolean): void {
-    if (!this.deps.isAllowed() || this.firstTimer || this.intervalTimer) return
-    const startInterval = (): void => {
-      if (!this.deps.isAllowed() || this.intervalTimer) return
-      let looks = 0
-      this.intervalTimer = setInterval(() => {
-        if (!this.deps.isAllowed()) return
-        looks++
-        const due =
-          this.deps.isBeta() ||
-          (looks % this.deps.stableTryEvery === 0 && this.deps.shouldCheckStableTick())
-        if (due) this.deps.runCheck()
-      }, this.deps.intervalMs)
-      this.intervalTimer.unref?.()
-    }
-    if (immediate) {
-      if (!this.deps.isStableUpToDateToday()) this.deps.runCheck()
-      startInterval()
-      return
-    }
-    this.firstTimer = setTimeout(() => {
-      this.firstTimer = null
+    if (!this.deps.isAllowed() || this.timer) return
+    const tick = (startup: boolean): void => {
+      this.timer = null
       if (!this.deps.isAllowed()) return
-      if (!this.deps.isStableUpToDateToday()) this.deps.runCheck()
-      startInterval()
-    }, this.deps.firstCheckMs)
-    this.firstTimer.unref?.()
+      this.timer = setTimeout(() => tick(false), this.deps.intervalMs)
+      this.timer.unref?.()
+      if (this.deps.shouldCheck(startup)) this.deps.runCheck()
+    }
+    if (immediate) return tick(true)
+    this.timer = setTimeout(() => tick(true), this.deps.firstCheckMs)
+    this.timer.unref?.()
   }
 
   clear(): void {
-    if (this.firstTimer) {
-      clearTimeout(this.firstTimer)
-      this.firstTimer = null
-    }
-    if (this.intervalTimer) {
-      clearInterval(this.intervalTimer)
-      this.intervalTimer = null
-    }
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
   }
 }

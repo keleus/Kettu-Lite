@@ -182,6 +182,8 @@ import {
 import { clearRuntimeDaemonRecord, writeRuntimeDaemonRecord } from './runtime'
 import { clearReports, daemonReport, reportsFolder, submitBundle } from './problem-report'
 import { RESUME_CACHE_DIR_NAME } from './package-download'
+import { applyProxy } from '../agent-host/shell-env'
+import { ghReleaseVersion } from '../main/update-gh'
 import { DaemonUpdater, runsFromDockerImage } from './remote-updater'
 import { startDaemonRelayEnv } from './relay-env'
 import { readSkippedUpdate, writeSkippedUpdate } from './skipped-update'
@@ -1733,6 +1735,12 @@ export async function startDaemon(options: DaemonOptions): Promise<RunningDaemon
         configSyncLog.warn(`Daemon config sync init failed: ${String(error)}`)
       })
     const updater = new DaemonUpdater({
+      ghRelease: (channel, signal) =>
+        ghReleaseVersion(
+          channel,
+          applyProxy(options.env, settings.get().proxy, process.platform),
+          signal,
+        ),
       version: options.version,
       bundleDir: options.bundleDir,
       service: options.env[SERVICE_ENV] === '1',

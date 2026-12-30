@@ -21,7 +21,7 @@ export interface VersionActiveMinutes {
   minutes: number
 }
 
-export interface StableCheck {
+export interface UpdateCheck {
   at: number
   latest: string // the version it found, or the running one when nothing was newer
 }
@@ -55,7 +55,8 @@ export interface AppState {
   askedClients: string[] // the account's clients already asked about turning remote access on for
   windowsPinnedAppId: string | null // last known Windows pinned taskbar shortcut AppUserModelID
   rolloutSeed: string | null // machine-local 128-bit hex seed for staged rollout bucketing
-  stableCheck: StableCheck | null // the last finished check on Stable, which looks once a day
+  betaCheck: UpdateCheck | null
+  stableCheck: UpdateCheck | null // the last finished check on Stable, which looks once a day
   versionActiveMinutes: VersionActiveMinutes | null // local active minutes accumulated on a version
   dismissedBetaPromptVersion: string | null // beta version whose prompt was dismissed locally
   betaPromptSnooze: BetaPromptSnooze | null // beta version whose prompt was snoozed until an active-minute target
@@ -81,7 +82,7 @@ function parseRolloutSeed(value: unknown): string | null {
   return typeof value === 'string' && ROLLOUT_SEED_RE.test(value) ? value.toLowerCase() : null
 }
 
-function parseStableCheck(value: unknown): StableCheck | null {
+function parseUpdateCheck(value: unknown): UpdateCheck | null {
   if (typeof value !== 'object' || value === null) return null
   const { at, latest } = value as Record<string, unknown>
   if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return null
@@ -153,6 +154,7 @@ function parseAppState(raw: unknown): AppState | null {
     askedClients = [],
     windowsPinnedAppId = null,
     rolloutSeed = null,
+    betaCheck = null,
     stableCheck = null,
     versionActiveMinutes = null,
     dismissedBetaPromptVersion = null,
@@ -187,7 +189,8 @@ function parseAppState(raw: unknown): AppState | null {
     askedClients: clientIds(askedClients),
     windowsPinnedAppId,
     rolloutSeed: parseRolloutSeed(rolloutSeed),
-    stableCheck: parseStableCheck(stableCheck),
+    betaCheck: parseUpdateCheck(betaCheck),
+    stableCheck: parseUpdateCheck(stableCheck),
     versionActiveMinutes: parseVersionActiveMinutes(versionActiveMinutes),
     dismissedBetaPromptVersion,
     betaPromptSnooze: parseBetaPromptSnooze(betaPromptSnooze),
@@ -257,6 +260,7 @@ export class AppStateStore {
       askedClients: [],
       windowsPinnedAppId: null,
       rolloutSeed: null,
+      betaCheck: null,
       stableCheck: null,
       versionActiveMinutes: null,
       dismissedBetaPromptVersion: null,
@@ -323,6 +327,7 @@ export class AppStateStore {
       next.askedClients === this.state.askedClients &&
       next.windowsPinnedAppId === this.state.windowsPinnedAppId &&
       next.rolloutSeed === this.state.rolloutSeed &&
+      next.betaCheck === this.state.betaCheck &&
       next.stableCheck === this.state.stableCheck &&
       sameVersionActiveMinutes(next.versionActiveMinutes, this.state.versionActiveMinutes) &&
       next.dismissedBetaPromptVersion === this.state.dismissedBetaPromptVersion &&

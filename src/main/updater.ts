@@ -8,6 +8,7 @@ import type { Platform } from '@shared/platform'
 import { localDay } from '@shared/remote/relay-report'
 import { isOnboardingModeSelected, type SettingsFile } from '@shared/settings'
 import {
+  UPDATE_CHECK_INTERVAL_MS,
   LOCAL_UPDATE_INITIATOR,
   MAX_RELEASE_NOTES_RANGE_COUNT,
   isAdjacentPatchUpgrade,
@@ -36,7 +37,7 @@ import {
 import type { ComponentUpdates } from './components/updates'
 import type { ComponentPlan } from './components/manifest'
 import { DownloadProgressTracker } from './update-progress'
-import type { AppStateStore, StableCheck } from './app-state'
+import type { AppStateStore, UpdateCheck } from './app-state'
 import { relaunchArguments, startRelaunch } from './appimage'
 import { loadAutoUpdater } from './auto-updater'
 import { broadcast } from './events'
@@ -59,6 +60,7 @@ import {
   unreadPatchVersions,
 } from './release-notes-range'
 import type { SettingsSection } from './settings-schema'
+import type { GhReleaseLookup } from './update-gh'
 import { liteReleaseVersions } from './update-prerelease'
 import { readBody } from './read-body'
 import { cleanupStaleUpdateCache, updaterCacheDir } from './update-cache'
@@ -183,10 +185,6 @@ function githubUnreachable(error: unknown): boolean {
 }
 
 const FIRST_CHECK_MS = 30_000
-// Early access looks this often, as it brings a version as soon as it is out.
-const CHECK_INTERVAL_MS = 10 * 60 * 1000
-// Stable looks once a day; what failed that day, it tries again on every sixth of those.
-const STABLE_TRY_EVERY = 6
 // A restart waiting for sessions looks this often, and goes once two looks in a row find none, so a
 // turn that ends and wakes another session at once is not cut off between the two.
 const WAIT_POLL_MS = 3_000
@@ -357,6 +355,7 @@ export interface UpdaterDeps {
   checkWindowsLockedFiles?: (
     options: DetectWindowsLockedFilesOptions,
   ) => Promise<WindowsLockedFilesCheckResult>
+  ghRelease?: GhReleaseLookup
   /** Proxy-aware fetch used to load release notes from GitHub Releases. */
   fetchReleaseNotes?: (url: string, init: RequestInit) => Promise<Response>
   /** Path to the persisted per-version release notes cache file; defaults to userData. */
@@ -504,6 +503,7 @@ export class Updater {
   private activeDownloadPromise: Promise<void> | null = null
   private modeSelected: boolean
   private readonly checkScheduler: UpdateCheckScheduler
+  private lastAttempt: { channel: UpdateChannel; at: number } | null = null
 
   constructor(private readonly deps: UpdaterDeps) {
     const current = deps.components?.version ?? app.getVersion()
@@ -522,13 +522,10 @@ export class Updater {
     this.modeSelected = this.isModeSelected()
     this.checkScheduler = new UpdateCheckScheduler({
       firstCheckMs: FIRST_CHECK_MS,
-      intervalMs: CHECK_INTERVAL_MS,
-      stableTryEvery: STABLE_TRY_EVERY,
+      intervalMs: 60 * 60 * 1000,
       isAllowed: () =>
         !this.shuttingDown && this.status.state.kind !== 'off' && this.isModeSelected(),
-      isBeta: () => this.updateChannel() === 'beta',
-      isStableUpToDateToday: () => this.stableUpToDateToday() !== null,
-      shouldCheckStableTick: () => !this.stableCheckToday() || this.downloadFailed(),
+      shouldCheck: (startup) => this.shouldCheck(startup),
       runCheck: () => void this.automaticCheck(),
     })
     const releaseNotesCachePath =
@@ -551,7 +548,7 @@ export class Updater {
     this.status = this.compose({
       state: offReason(app.isPackaged, this.platform, process.env) ?? {
         kind: 'idle',
-        checkedAt: this.stableUpToDateToday()?.at ?? null,
+        checkedAt: this.recentUpToDate()?.at ?? null,
       },
       mode: this.mode,
       readOnly: false,
@@ -584,8 +581,8 @@ export class Updater {
   }
 
   /**
-   * Schedules the first check 30 s from now, then one every 10 min on Early access or one a day on
-   * Stable. A launch looks again on Stable while the update found that day is not installed.
+   * Check Early access every six hours and Stable once a day. On launch, rediscover an
+   * uninstalled offer so the user can still download it.
    */
   start(): void {
     if (this.started || this.status.state.kind === 'off') return
@@ -2317,20 +2314,29 @@ export class Updater {
     return this.deps.settings().updates.channel === 'beta' ? 'beta' : 'stable'
   }
 
-  /**
-   * Today's finished check on Stable, the user's own included; null when there was none. One that
-   * found only the skipped version does not count, as it reminded of nothing.
-   */
-  private stableCheckToday(): StableCheck | null {
-    if (this.updateChannel() !== 'stable') return null
-    const check = this.deps.appState.get().stableCheck
-    if (!check || this.isSkipped(check.latest)) return null
-    return localDay(check.at) === localDay(this.now()) ? check : null
+  private shouldCheck(startup: boolean): boolean {
+    const last = this.lastAttempt
+    if (last?.channel === this.updateChannel()) {
+      const elapsed = this.now() - last.at
+      if (elapsed >= 0 && elapsed < UPDATE_CHECK_INTERVAL_MS) return false
+      if (last.channel === 'beta') return true
+    }
+    if (startup) return !this.recentUpToDate()
+    return !this.recentCheck() || this.downloadFailed()
   }
 
-  /** Today's check on Stable, unless it found an update that is not installed yet. */
-  private stableUpToDateToday(): StableCheck | null {
-    const check = this.stableCheckToday()
+  private recentCheck(): UpdateCheck | null {
+    const beta = this.updateChannel() === 'beta'
+    const state = this.deps.appState.get()
+    const check = beta ? state.betaCheck : state.stableCheck
+    if (!check || this.isSkipped(check.latest)) return null
+    const now = this.now()
+    if (!beta) return localDay(check.at) === localDay(now) ? check : null
+    return check.at <= now && now - check.at < UPDATE_CHECK_INTERVAL_MS ? check : null
+  }
+
+  private recentUpToDate(): UpdateCheck | null {
+    const check = this.recentCheck()
     return check &&
       compareVersions(check.latest, this.deps.components?.version ?? app.getVersion()) <= 0
       ? check
@@ -2344,8 +2350,9 @@ export class Updater {
   }
 
   private recordCheck(latest: string): void {
-    if ((this.activeCheck?.channel ?? this.updateChannel()) !== 'stable') return
-    this.deps.appState.update({ stableCheck: { at: this.now(), latest } })
+    const beta = (this.activeCheck?.channel ?? this.updateChannel()) === 'beta'
+    const check = { at: this.now(), latest }
+    this.deps.appState.update(beta ? { betaCheck: check } : { stableCheck: check })
   }
 
   private isModeSelected(): boolean {
@@ -2479,6 +2486,7 @@ export class Updater {
             log,
             channel: () => this.channelChecks.running?.channel ?? this.updateChannel(),
             manual: () => this.manual,
+            ghRelease: this.deps.ghRelease,
             now: this.now,
             fetch:
               this.deps.fetchReleaseNotes ??
@@ -2727,6 +2735,7 @@ export class Updater {
     const checkGen = this.channelGeneration
     const check: ChannelCheck = { channel: this.updateChannel(), generation: checkGen }
     this.activeCheck = check
+    this.lastAttempt = { channel: check.channel, at: this.now() }
     const errorsBefore = this.errorEvents
     let loaded = false
     const checkPromise = this.load()
@@ -3254,8 +3263,10 @@ export class Updater {
       case 'error':
       case 'load-failed':
         if (event.manual || state.kind === 'error') {
-          if (!this.downloadActive && this.updateChannel() === 'stable') {
-            this.deps.appState.update({ stableCheck: null })
+          if (!this.downloadActive) {
+            this.deps.appState.update(
+              this.updateChannel() === 'beta' ? { betaCheck: null } : { stableCheck: null },
+            )
           }
           this.acceptedPhase = false
           this.hostConfirmation = null

@@ -272,6 +272,7 @@ import { KettuTray } from './tray'
 import { TrayHostAgentsFeed } from './tray-host-agents'
 import { openIslandTarget, openTrayTarget, TrayPanel } from './tray-panel'
 import { TRAY_HOST_EVENTS } from '@shared/tray'
+import { ghReleaseVersion } from './update-gh'
 import { Updater } from './updater'
 import { ComponentUpdates } from './components/updates'
 import { clearUpdateResume, saveUpdateResume } from './update-resume'
@@ -2405,6 +2406,11 @@ async function start(): Promise<void> {
     userDataDir: userDataPath,
     beforeCacheCleanup: waitForRunningMarked,
     releaseNotesCachePath: join(userDataPath, RELEASE_NOTES_CACHE_FILE),
+    ghRelease: async (channel, signal) => {
+      const { applyProxy } = await import('../agent-host/shell-env')
+      const env = applyProxy(process.env, settings.get().proxy, process.platform)
+      return ghReleaseVersion(channel, env, signal)
+    },
     fetchReleaseNotes: networkGate.sessionFetch(releaseNotesSession, () => releaseNotesProxy, {
       manualRequest: (options) => net.request(options),
     }),

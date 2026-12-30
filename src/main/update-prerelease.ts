@@ -5,7 +5,7 @@ import { normalizeEtag } from './release-notes-cache'
 export const RELEASES_ATOM_URL = RELEASES_URL + '.atom'
 const MAX_FEED_BYTES = 6 * 1024 * 1024
 // Atom does not identify prereleases. Early Lite betas omitted the final ".lite".
-const LITE_VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-lite|-beta\.\d{1,9}(?:\.lite)?)$/
+export const LITE_VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-lite|-beta\.\d{1,9}(?:\.lite)?)$/
 
 export interface PrereleaseCache {
   etag: string | null

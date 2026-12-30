@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import type { CancellationToken, Provider } from 'electron-updater'
 import { describe, expect, it, vi } from 'vitest'
 import type { UpdateChannel } from '@shared/updates'
+import { readGhRelease, type GhReleaseLookup } from './update-gh'
 import type { Logger } from './log'
 import { isLiteUpdaterRequest, sourcesProvider } from './update-provider'
 import { GITHUB_SOURCE, type SourceRun } from './update-sources'
@@ -83,6 +84,7 @@ function addSignedVersion(files: Map<string, Buffer>, base: string, version: str
 }
 
 interface CheckOptions {
+  ghRelease?: GhReleaseLookup
   manual?: () => boolean
   channel?: UpdateChannel
   fetch?: (url: string, init: RequestInit) => Promise<Response>
@@ -130,6 +132,7 @@ function createProviderHarness(
       log: quiet,
       channel: () => options.channel ?? 'stable',
       manual: options.manual,
+      ghRelease: options.ghRelease ?? (async () => null),
       now: () => 1_700_000_000_000,
       fetch: options.fetch,
       checked: (r) => {
@@ -161,6 +164,31 @@ async function check(current: string, files: Map<string, Buffer>, options: Check
 }
 
 describe('Lite release requests', () => {
+  it('never requests release data when gh cannot confirm the GitHub.com login', async () => {
+    const run = vi.fn(async () => {
+      throw new Error('not logged in')
+    })
+    expect(await readGhRelease('beta', run)).toBeNull()
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      expect.arrayContaining(['auth', 'status', '--hostname', 'github.com']),
+    )
+  })
+
+  it('uses only Lite release tags from the configured GitHub.com repository', async () => {
+    const run = vi.fn(async (args: string[]) =>
+      args[0] === 'auth'
+        ? ''
+        : JSON.stringify(['v0.2.2-lite', 'v8.0.0', 'v' + PRE_VERSION, 'v7.0.0-lite/../file']),
+    )
+    expect(await readGhRelease('beta', run)).toBe(PRE_VERSION)
+    expect(run.mock.calls[1]?.[0]?.slice(0, 4)).toEqual([
+      'api',
+      '--hostname',
+      'github.com',
+      'repos/keleus/Kettu-Lite/releases?per_page=30',
+    ])
+  })
+
   it('only adds the exact Lite Atom endpoint to the desktop updater session', () => {
     expect(isLiteUpdaterRequest(GITHUB + '.atom')).toBe(true)
     expect(isLiteUpdaterRequest(GITHUB + '.atom/extra')).toBe(false)
@@ -181,6 +209,25 @@ describe('Lite release requests', () => {
 })
 
 describe('signed Lite feed', () => {
+  it.each([
+    ['beta', PRE_VERSION],
+    ['stable', '0.2.3-lite'],
+  ] as const)(
+    'requires a pinned signed manifest for a %s version from gh',
+    async (channel, version) => {
+      const files = served({ [GITHUB]: version })
+      const ghRelease = vi.fn(async () => version)
+      const harness = createProviderHarness('0.1.20', files, { channel, ghRelease })
+      await expect(harness.runCheck()).resolves.toMatchObject({ version })
+      expect(ghRelease).toHaveBeenCalledWith(channel)
+      const url = `${GITHUB}/download/v${version}/${NAME}`
+      expect(harness.asked.map((request) => request.url)).toEqual([url, url + '.sig'])
+      files.set(url + '.sig', Buffer.from('invalid'))
+      await expect(harness.runCheck()).rejects.toThrow()
+      expect(harness.asked).toHaveLength(4)
+    },
+  )
+
   it('bypasses stale caches only for the mutable latest manifest', async () => {
     const { asked } = await check('0.1.20', served({ [GITHUB]: '0.1.23' }))
     expect(asked[0]?.url).toContain(`/latest/download/${NAME}?noCache=`)

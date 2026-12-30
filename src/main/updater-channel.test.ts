@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { CancellationToken } from 'electron-updater'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, type SettingsFile } from '@shared/settings'
+import { UPDATE_CHECK_INTERVAL_MS } from '@shared/updates'
 import type { AppState, AppStateStore } from './app-state'
 import { partFilePaths } from './update-range-resume'
 
@@ -260,12 +261,17 @@ describe('switching the update channel (#10805)', () => {
   }
 
   it('reports a failed automatic check after a success and clears the failure on retry', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    })
     const { updater } = start('beta')
     updater.start()
     const manual = updater.check()
     ;(await feedAt(0)).answer(null)
     expect((await manual).state.kind).toBe('idle')
-    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL_MS - 1)
+    expect(auto.feeds).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(30_001)
     ;(await feedAt(1)).fail(new Error('No release feed'))
     await waitUntil(() =>
       expect(updater.getStatus()).toMatchObject({
@@ -273,7 +279,7 @@ describe('switching the update channel (#10805)', () => {
         state: { kind: 'error', manual: false, message: 'No release feed' },
       }),
     )
-    await vi.advanceTimersByTimeAsync(LONG)
+    await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL_MS)
     ;(await feedAt(2)).answer(null)
     await waitUntil(() =>
       expect(updater.getStatus()).toMatchObject({

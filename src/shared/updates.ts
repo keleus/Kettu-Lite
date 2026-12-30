@@ -6,6 +6,8 @@ import type { Locale } from './locale'
 export const UPDATE_CHANNELS = ['stable', 'beta'] as const
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number]
 
+export const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+
 export const BETA_GATE_STATUSES = [
   'testing',
   'blocked',

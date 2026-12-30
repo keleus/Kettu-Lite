@@ -27,6 +27,7 @@ import {
 import type { ProxySettings } from '@shared/settings'
 import { version } from '../../package.json'
 import { applyProxy } from '../agent-host/shell-env'
+import { ghReleaseVersion } from '../main/update-gh'
 import { AccountApi, accountBaseUrl, clientInfo } from '../main/account/service'
 import { accountFile, loadAccountDeviceId, readAccount } from '../main/account/store'
 import { readJsonFile } from '../main/json-file'
@@ -1489,6 +1490,7 @@ async function run(
         bundleDir: __dirname,
         releases,
         channel: command.channel ?? settings.updates.channel,
+        ghRelease: (channel, signal) => ghReleaseVersion(channel, installBaseEnv, signal),
         userAgent: ua,
         fetch: fetchFn,
         service: serviceInstalled,

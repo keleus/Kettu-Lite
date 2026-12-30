@@ -6,6 +6,7 @@ import type { HostInfo } from './remote/host-admin'
 import type { HostStatus, SshManageResult } from './remote/hosts'
 import {
   RELEASE_REPOSITORY,
+  UPDATE_CHECK_INTERVAL_MS,
   canAnswerUpdateConfirmation,
   isConfirmationOutcomeSatisfied,
   isPrereleaseVersion,
@@ -348,7 +349,7 @@ export const FLEET_RESTART_TIMEOUT_MS = 90_000
 export const FLEET_RESTART_SESSION_TTL_MS = 15 * 60 * 1000
 
 /** Age after which an idle remote host's last update check is treated as stale and refreshed. */
-export const FLEET_REMOTE_CHECK_STALE_MS = 60 * 60 * 1000
+export const FLEET_REMOTE_CHECK_STALE_MS = UPDATE_CHECK_INTERVAL_MS
 
 /** Machine-readable error code when a remote restart finishes or times out without advancing version. */
 export const FLEET_RESTART_INCOMPLETE_ERROR = 'restart_incomplete'

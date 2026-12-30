@@ -98,6 +98,19 @@ describe('kettu update', () => {
     }
   })
 
+  it('never queries gh when checking a private mirror', async () => {
+    const channels: string[] = []
+    const t = run({}, [DOWNLOADS], {
+      ghRelease: async (channel) => {
+        channels.push(channel)
+        return '9.9.9-lite'
+      },
+      fetch: async () => Response.redirect(DOWNLOADS + '/tag/v0.1.0'),
+    })
+    expect(await t.done).toBe(0)
+    expect(channels).toEqual([])
+  })
+
   it('rejects upstream latest redirects, including those from a private mirror', async () => {
     for (const origin of [RELEASES, DOWNLOADS]) {
       const urls: string[] = []

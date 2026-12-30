@@ -44,6 +44,7 @@ import { quotePosix } from '../agent-host/quote'
 import { applyProxy } from '../agent-host/shell-env'
 import type { AdminUpdates } from '../main/host-admin'
 import { createLogger } from '../main/log'
+import type { GhReleaseLookup } from '../main/update-gh'
 import type { SettingsSection } from '../main/settings-schema'
 import { parseServiceCgroup } from './cgroup-processes'
 import {
@@ -194,6 +195,7 @@ export interface DaemonInstallEnvResult {
 }
 
 export interface DaemonUpdaterDeps {
+  ghRelease?: GhReleaseLookup
   version: string
   bundleDir: string
   /** True when the daemon runs under launchd/systemd so install.sh restarts the service cleanly. */
@@ -1404,6 +1406,7 @@ export class DaemonUpdater implements AdminUpdates {
         const version = await latestVersion({
           releases: source,
           channel: checkChannel,
+          ghRelease: this.deps.ghRelease,
           githubBetaCache: this.githubBetaCache,
           userAgent: ua,
           fetch: this.deps.fetch,
@@ -1534,6 +1537,7 @@ export class DaemonUpdater implements AdminUpdates {
         version: this.deps.version,
         releases: sources,
         channel: downloadChannel,
+        ghRelease: this.deps.ghRelease,
         githubBetaCache: this.githubBetaCache,
         userAgent: ua,
         fetch: this.deps.fetch,
