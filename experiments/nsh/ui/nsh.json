@@ -1,0 +1,13 @@
+{
+  "name": "Kettu NSH Lab",
+  "id": "local.kettu.nsh-lab",
+  "version": "0.1.0",
+  "build": 1,
+  "macos": { "assets": ["worker"] },
+  "capabilities": {
+    "application": true,
+    "windows": true,
+    "picker": true,
+    "process": { "execute": ["asset:/worker/kettu-nsh-core"] }
+  }
+}

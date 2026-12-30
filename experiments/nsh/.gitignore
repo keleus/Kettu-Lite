@@ -1,0 +1,9 @@
+out/
+core/target/
+ui/.nsh/
+ui/worker/
+ui/generated/
+node_modules/
+*.tsbuildinfo
+__pycache__/
+.ruff_cache/

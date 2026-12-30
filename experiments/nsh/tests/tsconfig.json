@@ -1,0 +1,8 @@
+{
+  "extends": "../bridge/tsconfig.json",
+  "include": [
+    "remote.ts",
+    "../../../src/remote-host/env.d.ts",
+    "../../../src/agent-host/decompress.d.ts"
+  ]
+}
