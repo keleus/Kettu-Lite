@@ -375,8 +375,7 @@
   margin-right: 4px;
 }
 
-/* A small button that opens an HTML file's page: on a changed file's row, and after a reply's
-   reference to the file, where it stands over the text while the reference is hovered. */
+/* Preview on a changed file's row or beside a reply's HTML link. */
 .ks-page-btn {
   display: inline-flex;
   flex-shrink: 0;
@@ -397,32 +396,18 @@
   white-space: nowrap;
 }
 .ks-page-btn:hover {
-  /* The card's own color under the hover's tint, so the text beneath never shows through. */
   background: linear-gradient(var(--thread-hover), var(--thread-hover)), var(--thread-card);
 }
 .ks-page-btn svg {
   color: var(--thread-muted);
 }
+/* Keep Preview in the line so it cannot intercept clicks on a neighboring link. */
 .ks-ref-page {
-  position: relative;
-  display: inline-block;
-}
-.ks-ref-page__dock {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  z-index: 1;
-  /* The pointer crosses the gap without leaving the reference. */
-  padding-left: 4px;
-  translate: 0 -50%;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-fast);
-}
-.ks-ref-page:hover .ks-ref-page__dock,
-.ks-ref-page:focus-within .ks-ref-page__dock {
-  opacity: 1;
-  pointer-events: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  max-width: 100%;
 }
 .ks-changes__more[aria-expanded='true'] svg {
   transform: rotate(180deg);

@@ -202,6 +202,7 @@
     }
   },
   "link": {
+    "openInBrowser": "Open {{target}} in the default browser",
     "preview": "Preview {{target}} in side panel",
     "open": "Open {{target}}",
     "outside": "Outside the project"

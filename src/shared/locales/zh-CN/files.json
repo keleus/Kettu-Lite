@@ -196,6 +196,7 @@
     }
   },
   "link": {
+    "openInBrowser": "用默认浏览器打开 {{target}}",
     "preview": "在侧边预览 {{target}}",
     "open": "打开 {{target}}",
     "outside": "在项目之外"

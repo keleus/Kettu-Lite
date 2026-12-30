@@ -70,20 +70,12 @@ import {
 import { nameOf } from './paths'
 import { useLocalWslDistroForPath } from './wsl-local'
 
-/** An HTML file's page, in a tab of the session's browser or in the default one. */
+/** An HTML file that the session can serve to the system browser. */
 interface PagePreview {
   inBrowser: () => void
 }
 
-/**
- * The chip both kinds of file reference draw, like the thread's links: the file's icon and name
- * over one line, with an interactive scrollable hover preview on hover-capable desktops. A plain
- * click opens it in Kettu's Files pane, and a Mod-click (Cmd on macOS, Ctrl elsewhere) opens a
- * local file with the system's default app. A right click offers to open with the default app and
- * show the file in the file manager, which only this computer's files can do, and to copy its path.
- * An HTML file's page can be previewed too: from a small button over the text after the chip while
- * it is hovered or focused, so the line never moves, and from the menu.
- */
+/** The file chip keeps the source accessible from its menu and hover card even for HTML pages. */
 function FileChip({
   path,
   line,
@@ -142,6 +134,8 @@ function FileChip({
   const lineLabel = formatLineRange(range)
   const target = formatFileTarget(path, range)
   const markdown = !folder && isMarkdownPath(path)
+  // A line reference points at the source even when the whole page has a browser preview.
+  const previewPage = page !== null && range === null
   const wslDistro = useLocalWslDistroForPath(projectPath)
   const { localFile } = fileLinkActions({ projectPath, hostFile, web: isWeb, wslDistro })
   const handleMenuOpenChange = (next: boolean) => {
@@ -150,7 +144,12 @@ function FileChip({
   }
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     setHoverOpen(false)
-    if (fileLinkClickTarget({ localFile, mod: isMod(event) }) === 'default-app') {
+    const destination = fileLinkClickTarget({ localFile, mod: isMod(event), previewPage })
+    if (destination === 'browser' && page) {
+      page.inBrowser()
+      return
+    }
+    if (destination === 'default-app') {
       event.preventDefault()
       // 文件夹无法通过默认应用打开，Mod+点击改为在系统文件管理器中定位显示。
       if (folder) showFileInManager(localFile!, localScope)
@@ -172,7 +171,10 @@ function FileChip({
           data-icon-gap-start={!page ? iconGapStart : undefined}
           data-icon-gap-end={!page ? iconGapEnd : undefined}
           title={hoverOpen || menuOpen ? undefined : target}
-          aria-label={t(markdown ? 'link.preview' : 'link.open', { target })}
+          aria-label={t(
+            previewPage ? 'link.openInBrowser' : markdown ? 'link.preview' : 'link.open',
+            { target },
+          )}
           onClick={handleClick}
         />
       }
@@ -254,30 +256,28 @@ function FileChip({
   return (
     <span className="ks-ref-page" data-icon-gap-start={iconGapStart} data-icon-gap-end={iconGapEnd}>
       {chip}
-      <span className="ks-ref-page__dock">
-        <Tooltip>
-          <TooltipTrigger
-            delay={500}
-            render={
-              <button
-                type="button"
-                className="ks-page-btn focus-ring"
-                aria-label={t('htmlPreview.inDefault')}
-                onClick={page.inBrowser}
-              />
-            }
-          >
-            <HugeiconsIcon icon={BrowserIcon} size={13} strokeWidth={1.9} aria-hidden />
-            {t('htmlPreview.preview')}
-          </TooltipTrigger>
-          <TooltipContent>{t('htmlPreview.inDefault')}</TooltipContent>
-        </Tooltip>
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          delay={500}
+          render={
+            <button
+              type="button"
+              className="ks-page-btn focus-ring"
+              aria-label={t('htmlPreview.inDefault')}
+              onClick={page.inBrowser}
+            />
+          }
+        >
+          <HugeiconsIcon icon={BrowserIcon} size={13} strokeWidth={1.9} aria-hidden />
+          {t('htmlPreview.preview')}
+        </TooltipTrigger>
+        <TooltipContent>{t('htmlPreview.inDefault')}</TooltipContent>
+      </Tooltip>
     </span>
   )
 }
 
-/** The menu's first items for an HTML file: its page in either browser, or its source. */
+/** The browser preview and the original source are always separate menu actions. */
 function PageItems({ page, onOpen }: { page: PagePreview; onOpen: () => void }) {
   const { t } = useTranslation('files')
   const browser = useDefaultBrowser()
@@ -299,8 +299,7 @@ function PageItems({ page, onOpen }: { page: PagePreview; onOpen: () => void }) 
 
 /**
  * A file reference in a reply, drawn like the thread's links: the file's icon and name over one
- * line, with a scrollable preview on hover on desktop. It opens the file in the Files pane at its
- * line.
+ * line, with a scrollable preview on hover on desktop.
  */
 export function FileLink({
   file,

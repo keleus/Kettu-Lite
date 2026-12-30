@@ -17,7 +17,7 @@ export interface FileLinkActions {
   localFile: string | null
 }
 
-export type FileLinkClickTarget = 'files-pane' | 'default-app'
+export type FileLinkClickTarget = 'files-pane' | 'default-app' | 'browser'
 
 /** Determines whether a file reference exposes local desktop actions (default app, file manager). */
 export function fileLinkActions({
@@ -29,17 +29,16 @@ export function fileLinkActions({
   return { localFile: resolveFileLinkLocalTarget({ projectPath, hostFile, web, wslDistro }) }
 }
 
-/**
- * Decides where a left click on a file reference goes: plain clicks open Kettu's Files pane,
- * Mod-clicks (Cmd on macOS, Ctrl on Windows/Linux) open the local file in its system default app,
- * and remote or web sessions always fall back to the Files pane.
- */
+/** A page uses the same browser as Preview. Mod-click keeps the local file's default app. */
 export function fileLinkClickTarget({
   localFile,
   mod,
+  previewPage,
 }: {
   localFile: string | null
   mod: boolean
+  previewPage: boolean
 }): FileLinkClickTarget {
-  return localFile !== null && mod ? 'default-app' : 'files-pane'
+  if (mod) return localFile !== null ? 'default-app' : 'files-pane'
+  return previewPage ? 'browser' : 'files-pane'
 }
