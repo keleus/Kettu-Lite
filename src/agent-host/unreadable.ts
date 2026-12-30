@@ -8,7 +8,7 @@ import { constants } from 'node:fs'
 import { copyFile, link, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { UnreadableKind, UnreadableNotice } from '@shared/unreadable'
-import { corruptName, writeFileAtomic, type LogFn } from './storage'
+import { corruptName, writeFileAtomic, type LogFn } from './storage/json-file'
 
 /** An entry of the file's list `list` as it was found. */
 export interface UnreadableEntry {

@@ -10,7 +10,7 @@ import {
   type NewActivity,
 } from '@shared/remote/activity'
 import { DEVICE_ID, isDeviceName } from '@shared/remote/device'
-import { JsonFile, type LogFn, type Migration } from '../agent-host/storage'
+import { JsonFile, type LogFn, type Migration } from '../agent-host/storage/json-file'
 
 const ACTIVITY_VERSION = 1
 const ACTIVITY_MIGRATIONS: Readonly<Record<number, Migration>> = {}

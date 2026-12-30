@@ -15,7 +15,7 @@ import {
   type PairedDevice,
 } from '@shared/remote/device'
 import { parseDevicePush, type DevicePush } from '@shared/remote/push'
-import { JsonFile, type LogFn, type Migration } from '../agent-host/storage'
+import { JsonFile, type LogFn, type Migration } from '../agent-host/storage/json-file'
 
 const DEVICES_VERSION = 1
 const DEVICES_MIGRATIONS: Readonly<Record<number, Migration>> = {}

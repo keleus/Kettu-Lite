@@ -51,7 +51,7 @@ import {
 import type { RelayRegionStatus, RelayStatus } from '@shared/remote/relay-host'
 import { DEVICE_ID } from '@shared/remote/device'
 import { RelayStats, parseRelayStats, type RelayStatsState } from '@shared/remote/relay-report'
-import { JsonFile, type LogFn } from '../agent-host/storage'
+import { JsonFile, type LogFn } from '../agent-host/storage/json-file'
 import { jsonOf, relayRequest } from './relay-net'
 
 /** How long reading the main relay's features, the list or a report may take. */

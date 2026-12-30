@@ -1,6 +1,5 @@
-// Smart inspection for GitHub repositories and local folders/files: discovers single or multiple
-// installable/publishable Kettu assets (plugins, themes, skills, workflows, MCP servers) while
-// enforcing tarball/zip size bounds, safe paths, and symlink rejection.
+// Discover installable assets in GitHub repositories and local files or folders.
+// Enforce archive size limits, check paths and reject symlinks before installation.
 
 import { COMPONENTS_DIR } from '@shared/theme-components/files'
 import { lstat, readdir, readFile } from 'node:fs/promises'
@@ -38,7 +37,8 @@ import {
 import { WORKFLOW_FILE_BYTES } from '@shared/workflow'
 import { hostFetch } from '../network'
 import { HostError } from '../errors'
-import { t, tSettings } from '../i18n'
+import { t } from '../i18n'
+import { tSettings } from '../settings/i18n'
 import { HARNESS_MANIFESTS } from '../plugins/convert'
 import { readPublished } from '../plugins/local-package'
 import { MANIFEST_FILE, readPackage, safePackagePath, type PackageFile } from '../plugins/package'

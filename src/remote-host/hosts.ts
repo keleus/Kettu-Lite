@@ -12,7 +12,7 @@ import {
   type KnownHost,
 } from '@shared/remote/hosts'
 import type { DirectAddress } from '@shared/remote/protocol'
-import { JsonFile, type LogFn, type Migration } from '../agent-host/storage'
+import { JsonFile, type LogFn, type Migration } from '../agent-host/storage/json-file'
 import { publicKeyBytes } from './devices'
 
 const HOSTS_VERSION = 1

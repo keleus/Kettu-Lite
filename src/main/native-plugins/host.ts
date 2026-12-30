@@ -7,7 +7,6 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { constants as fsConstants, existsSync } from 'node:fs'
 import { access, rm, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { COMPONENT_DOWNLOADS_URL } from '@shared/kettu-hosts'
 import {
@@ -42,6 +41,7 @@ import { ISLAND_PROTOCOL, MAX_LINE_BYTES } from '../island/protocol'
 import { readJsonFile, quarantineFile, writeFileAtomic } from '../json-file'
 import type { Logger } from '../log'
 import { forgetUnread, isUnread, noteUnread } from '../unread-files'
+import { allocateNativePluginDataSocketPath, type NativePluginDataSocketLease } from './data-socket'
 import {
   canReadFile,
   fetchSignedChannelManifest,
@@ -65,6 +65,8 @@ import {
   type NativeRecallFields,
   type NativeRecallPatch,
 } from './recalls'
+
+export { allocateNativePluginDataSocketPath, type NativePluginDataSocketLease }
 
 /** 受管持久化清单文件名。 */
 const REGISTRY_FILE = 'registry.json'
@@ -270,19 +272,6 @@ class NativeLineBuffer {
   }
 }
 
-/** POSIX Unix Domain Socket 的安全路径字节上限（macOS sun_path 104 字节，含结尾 NUL）。 */
-const MAX_UNIX_SOCKET_PATH_BYTES = 100
-
-/** 单次受管原生插件进程启动时分配的本地数据面套接字租约。 */
-export interface NativePluginDataSocketLease {
-  /** POSIX 为 0600 权限 Unix Domain Socket 路径，Windows 为命名管道 `\\.\pipe\kettu-np-<random>`。 */
-  socketPath: string
-  /** 32 字节一次性会话认证令牌（仅通过初始 stdio 握手帧下发，绝不经由环境变量或命令行参数传递）。 */
-  token: Uint8Array
-  /** 进程退出、崩溃、重启或停止时调用，关闭监听并清理本地 socket 文件。 */
-  dispose(): Promise<void> | void
-}
-
 /** 受管原生插件声明流总线能力时，为每次进程启动准备本地数据套接字的钩子。 */
 export type NativePluginDataSocketProvisioner = (context: {
   pluginId: NativePluginId
@@ -295,29 +284,6 @@ export type NativePluginDataSocketProvisioner = (context: {
 export interface NativePluginLaunchPrep {
   handshake?: NativePluginHandshakeFrame | Record<string, unknown>
   cleanup?: () => Promise<void> | void
-}
-
-/** 为受管原生插件分配每次启动独立的本地数据套接字路径（POSIX Unix Socket / Windows Named Pipe）。 */
-export function allocateNativePluginDataSocketPath(
-  options: { platform?: NodeJS.Platform; socketDir?: string } = {},
-): string {
-  const platform = options.platform ?? process.platform
-  const suffix = randomBytes(12).toString('hex')
-  if (platform === 'win32') {
-    return `\\\\.\\pipe\\kettu-np-${suffix}`
-  }
-  const fileName = `knp-${suffix.slice(0, 16)}.sock`
-  if (options.socketDir) {
-    const candidate = join(options.socketDir, fileName)
-    if (Buffer.byteLength(candidate, 'utf8') <= MAX_UNIX_SOCKET_PATH_BYTES) {
-      return candidate
-    }
-  }
-  const fallback = join(tmpdir(), fileName)
-  if (Buffer.byteLength(fallback, 'utf8') <= MAX_UNIX_SOCKET_PATH_BYTES) {
-    return fallback
-  }
-  return join('/tmp', fileName)
 }
 
 /** 生成 32 字节高熵一次性会话认证令牌。 */
