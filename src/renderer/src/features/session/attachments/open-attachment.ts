@@ -9,6 +9,7 @@ import { hostPlatform, isWeb } from '@renderer/lib/platform'
 import { relativeToRoot } from '@shared/file-location'
 import { openOutsideSessionFile, openSessionFile } from '@renderer/features/files/session-file'
 import { otherHosts, useHostsStore } from '@renderer/stores/hosts'
+import { downloadHostFile, transferHostIdOf } from '@renderer/stores/transfers'
 
 // A path on a different host must never be opened on the controlling computer.
 export async function openAttachmentPath(
@@ -34,8 +35,10 @@ export async function openAttachmentPath(
     const inside = relativeToRoot(path, projectPath)
     if (inside) return openSessionFile(sessionId ?? null, { projectPath, path: inside, line: null })
   }
-  if (sessionId !== undefined && attachment.type === 'file' && remoteHostId === null && !isWeb) {
-    return openOutsideSessionFile(sessionId, projectPath, path, null)
+  if (sessionId !== undefined && attachment.type === 'file') {
+    const hostId = remoteHostId ?? (projectPath ? transferHostIdOf(projectPath) : null)
+    if (hostId) return downloadHostFile(hostId, path)
+    if (!isWeb) return openOutsideSessionFile(sessionId, projectPath, path, null)
   }
   if (remoteHostId !== null && !isWeb) {
     const wslDistro = localWslDistroForHost(remoteHostId)

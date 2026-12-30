@@ -66,12 +66,7 @@ import {
 import { subscribeProjectMediaInvalidation } from '@renderer/features/session/media/grants'
 import { host } from '@renderer/lib/host'
 import { onThemeStyleChange } from '@renderer/lib/theme-style'
-import {
-  openFile,
-  resolveFileTargetPlatform,
-  revealFolder,
-  useFilesStore,
-} from '@renderer/stores/files'
+import { resolveFileTargetPlatform, revealFolder, useFilesStore } from '@renderer/stores/files'
 import { resetTocWidth, setTocWidth, useTocWidth } from '@renderer/stores/toc-width'
 import { blockElement, shownBlockElements } from '@renderer/viewers/document/block-elements'
 import {
@@ -88,6 +83,7 @@ import {
   hydrateRawMath,
   type CalloutKind,
 } from '@renderer/viewers/document/schema'
+import { openProjectFile } from './project-file'
 import { previewImageReadTargets, type PreviewFile } from './file-refs'
 import { spanLines, type FilePassage } from './file-quote'
 import {
@@ -295,7 +291,7 @@ function openWorkspaceLink(href: string, projectPath: string | null, file: Previ
   if (target.kind === 'folder') {
     revealFolder(projectPath, target.path, options)
   } else {
-    openFile(projectPath, target.path, target.line, {
+    openProjectFile(projectPath, target.path, target.line, {
       ...options,
       preferReader: true,
       preview: file === null,

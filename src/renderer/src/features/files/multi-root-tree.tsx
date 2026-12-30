@@ -40,7 +40,6 @@ import { i18n } from '@renderer/lib/i18n'
 import { fileManagerName } from '@renderer/lib/platform'
 import {
   loadFiles,
-  openFile,
   readProjectFolder,
   useFilesStore,
   type FolderRead,
@@ -64,6 +63,7 @@ import { TruncatedName } from './truncated-name'
 import { useAnchoredFileHover } from './file-hover-anchor'
 import { AnchoredFileHoverPopover } from './file-hover-popover'
 import { FileTypeIcon } from './file-type-icon'
+import { openTreeFile } from './project-file'
 import { mentionPaths, useComposerTarget } from './mention-lines'
 import type { WorkspaceRoot } from './multi-root'
 import { copyPaths, hostFilePath, openTerminalIn, showFileInManager } from './operations'
@@ -81,8 +81,6 @@ import {
 } from './paths'
 import { VirtualRows, type RowKey } from './virtual-rows'
 
-const PREVIEW = { preview: true, fromPanel: true }
-const KEPT = { fromPanel: true }
 const NO_READS: Record<string, FolderRead> = {}
 
 interface RootTreeIndex {
@@ -707,34 +705,18 @@ export function MultiRootFileTree({
                           element: event.currentTarget,
                           source: { kind: 'project', projectPath: row.root.path, path: row.path },
                           path: row.root.isPrimary ? row.path : `${row.root.label}/${row.path}`,
-                          onOpen: () => {
-                            openFile(projectPath, row.path, null, {
-                              ...PREVIEW,
-                              root: row.root.path,
-                            })
-                            onOpenFile?.()
-                          },
+                          onOpen: () =>
+                            openTreeFile(projectPath, row.path, row.root.path, onOpenFile),
                         })
                 }
                 onPointerLeave={row.folder ? undefined : hover.leave}
                 onPointerDown={hover.clear}
-                onClick={() => {
+                onClick={(event) => {
                   hover.clear()
                   setSelected(row.key)
                   if (row.folder) toggleFolder(row.root, row.path)
-                  else {
-                    openFile(projectPath, row.path, null, { ...PREVIEW, root: row.root.path })
-                    onOpenFile?.()
-                  }
+                  else openTreeFile(projectPath, row.path, row.root.path, onOpenFile, event.detail)
                 }}
-                onDoubleClick={
-                  row.folder
-                    ? undefined
-                    : () => {
-                        openFile(projectPath, row.path, null, { ...KEPT, root: row.root.path })
-                        onOpenFile?.()
-                      }
-                }
               >
                 <span className="kp-node__chev">
                   {row.folder && <PaneIcon icon={ArrowRight01Icon} size={12} />}

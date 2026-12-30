@@ -42,6 +42,7 @@ import {
 import { Spinner } from '@renderer/components/ui/spinner'
 import { relativeToRoot } from '@renderer/features/files/file-location'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
+import { openProjectFile } from '@renderer/features/files/project-file'
 import { isHtmlFile, previewHtml, useHtmlPreview } from '@renderer/features/files/html-preview'
 import { OpenInEditorMenu } from '@renderer/features/files/open-in-editor-menu'
 import {
@@ -66,7 +67,7 @@ import { fileManagerName } from '@renderer/lib/platform'
 import { useThemeComponent } from '@renderer/features/theme-components/hooks'
 import { cn } from '@renderer/lib/utils'
 import { useBotsStore, useBotWorkReadOnly } from '@renderer/stores/bots'
-import { openDiff, openFile } from '@renderer/stores/files'
+import { openDiff } from '@renderer/stores/files'
 import {
   ghStateOf,
   glabStateOf,
@@ -1162,7 +1163,7 @@ function ChangeGroupSection({
 }
 
 function showChangedFile(projectPath: string, target: TurnChangeOpenFileAction): void {
-  openFile(projectPath, target.path, null, {
+  openProjectFile(projectPath, target.path, null, {
     preview: true,
     preferReader: true,
     ...(target.root && { root: target.root }),

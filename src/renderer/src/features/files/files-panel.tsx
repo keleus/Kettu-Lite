@@ -123,6 +123,7 @@ import { FileTabBar } from './file-tabbar'
 import { FileTree, type TreeEdit } from './file-tree'
 import { FileIconProjectContext } from './file-refs'
 import { FileTypeIcon } from './file-type-icon'
+import { openTreeFile } from './project-file'
 import { mentionPaths } from './mention-lines'
 import {
   mergeFileSearchResults,
@@ -1409,13 +1410,8 @@ function MultiRootFilteredList({
                     element: event.currentTarget,
                     source: { kind: 'project', projectPath: match.root.path, path: match.path },
                     path: isCurrentRoot ? match.path : `${match.root.label}/${match.path}`,
-                    onOpen: () => {
-                      openFile(projectPath, match.path, null, {
-                        ...PREVIEW,
-                        root: match.root.path,
-                      })
-                      onOpenFile?.()
-                    },
+                    onOpen: () =>
+                      openTreeFile(projectPath, match.path, match.root.path, onOpenFile),
                   })
                 }
                 onPointerLeave={hover.leave}
@@ -1521,10 +1517,7 @@ function FilteredList({
                     element: event.currentTarget,
                     source: { kind: 'project', projectPath, path: match.path },
                     path: match.path,
-                    onOpen: () => {
-                      openFile(projectPath, match.path, null, PREVIEW)
-                      onOpenFile?.()
-                    },
+                    onOpen: () => openTreeFile(projectPath, match.path, undefined, onOpenFile),
                   })
                 }
                 onPointerLeave={hover.leave}
@@ -1591,14 +1584,7 @@ function FileRow({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={onPointerDown}
-      onClick={() => {
-        openFile(projectPath, path, null, { ...PREVIEW, ...(targetRoot && { root: targetRoot }) })
-        onOpenFile?.()
-      }}
-      onDoubleClick={() => {
-        openFile(projectPath, path, null, { ...KEPT, ...(targetRoot && { root: targetRoot }) })
-        onOpenFile?.()
-      }}
+      onClick={(event) => openTreeFile(projectPath, path, targetRoot, onOpenFile, event.detail)}
       style={{ paddingLeft: 8 }}
       className="kp-node"
     >

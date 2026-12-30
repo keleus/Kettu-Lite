@@ -71,7 +71,6 @@ import {
   isWindows,
 } from '@renderer/lib/platform'
 import {
-  openFile,
   readProjectFolder,
   unsavedUnder,
   useFilesStore,
@@ -99,6 +98,7 @@ import { finishFileComposerDrag, moveFileComposerDrag, startFileComposerDrag } f
 import { useAnchoredFileHover } from './file-hover-anchor'
 import { AnchoredFileHoverPopover } from './file-hover-popover'
 import { FileTypeIcon } from './file-type-icon'
+import { openTreeFile } from './project-file'
 import { isHtmlFile, previewHtml, useHtmlPreview } from './html-preview'
 import { mentionPaths, useComposerTarget } from './mention-lines'
 import {
@@ -137,9 +137,6 @@ import { uploadInto, useUploadDrop, type Incoming } from './upload'
 import { VirtualRows, type RowKey } from './virtual-rows'
 import { toLocalDesktopPath } from './wsl-local'
 
-// A single click in a list opens the preview tab, which the next single click replaces.
-const PREVIEW = { preview: true, fromPanel: true }
-const KEPT = { fromPanel: true }
 // Where the row of a new file or folder's name stands in the list.
 const DRAFT = '\0new'
 
@@ -600,7 +597,7 @@ export function FileTree({
     }
     choose([row.path])
     if (row.folder) toggle(row.path)
-    else openFile(projectPath, row.path, null, PREVIEW)
+    else openTreeFile(projectPath, row.path, undefined, onOpenFile, event.detail)
   }
 
   // The arrow keys move the choice with the focus, and with Shift reach from the anchor.
@@ -1131,17 +1128,7 @@ export function FileTree({
                     onClick={(event) => {
                       hover.clear()
                       onRowClick(row, event)
-                      if (!row.folder && !event.shiftKey && !isMod(event)) onOpenFile?.()
                     }}
-                    onDoubleClick={
-                      row.folder
-                        ? undefined
-                        : () => {
-                            hover.clear()
-                            openFile(projectPath, row.path, null, KEPT)
-                            onOpenFile?.()
-                          }
-                    }
                     onPointerEnter={
                       row.folder
                         ? undefined
@@ -1151,10 +1138,8 @@ export function FileTree({
                               element: event.currentTarget,
                               source: { kind: 'project', projectPath, path: row.path },
                               path: row.path,
-                              onOpen: () => {
-                                openFile(projectPath, row.path, null, PREVIEW)
-                                onOpenFile?.()
-                              },
+                              onOpen: () =>
+                                openTreeFile(projectPath, row.path, undefined, onOpenFile),
                             })
                     }
                     onPointerLeave={row.folder ? undefined : hover.leave}
@@ -1332,7 +1317,6 @@ function TreeItem({
   change,
   reviewCount,
   onClick,
-  onDoubleClick,
   onPointerEnter,
   onPointerLeave,
   onPointerDown,
@@ -1352,7 +1336,6 @@ function TreeItem({
   change: ChangeStatus | undefined
   reviewCount: number
   onClick: (event: MouseEvent) => void
-  onDoubleClick: (() => void) | undefined
   onPointerEnter?: (event: MouseEvent<HTMLButtonElement>) => void
   onPointerLeave?: () => void
   onPointerDown?: () => void
@@ -1376,7 +1359,6 @@ function TreeItem({
       type="button"
       tabIndex={tabIndex}
       onClick={onClick}
-      onDoubleClick={onDoubleClick}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={onPointerDown}

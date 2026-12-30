@@ -465,6 +465,8 @@ export function OutsideFileLink({
   const sideChat = useSideChat()
   const sessionId = sideChat?.mainId ?? replyId
   const projectPath = useContext(ProjectPathContext)
+  const hostId = remote && !folder && projectPath ? transferHostIdOf(projectPath) : null
+  const download = hostId ? () => void downloadHostFile(hostId, path) : null
   const local = !remote && !folder
   const page = local && HTML_PREVIEW_EXTENSION.test(path)
   const preview = local && !page && canPreviewOutside(path)
@@ -478,7 +480,7 @@ export function OutsideFileLink({
   const browser = () => openConfirmedFile(path, true)
   const source = () => openOutsideSessionFile(sessionId, projectPath, path, file.line, true)
   const action = remote
-    ? t('tree.copyPath')
+    ? t(download ? 'transfer.download' : 'tree.copyPath')
     : folder
       ? showIn
       : previewPage
@@ -500,7 +502,7 @@ export function OutsideFileLink({
             title={`${formatFileTarget(path, range)}\n${t('link.outside')}`}
             aria-label={`${action}: ${path} (${t('link.outside')})`}
             onClick={(event) => {
-              if (remote) copy()
+              if (remote) (download ?? copy)()
               else if (folder) locate()
               else if (isMod(event)) openConfirmedFile(path)
               else open()
@@ -525,6 +527,12 @@ export function OutsideFileLink({
       <ContextMenuContent className="min-w-56">
         <ContextMenuGroup>
           <ContextMenuLabel>{t('link.outside')}</ContextMenuLabel>
+          {download && (
+            <ContextMenuItem onClick={download}>
+              <HugeiconsIcon icon={Download01Icon} strokeWidth={1.9} aria-hidden />
+              {t('transfer.download')}
+            </ContextMenuItem>
+          )}
           {page && <PageItems page={{ inBrowser: browser }} onOpen={source} />}
           {preview && (
             <ContextMenuItem onClick={open}>

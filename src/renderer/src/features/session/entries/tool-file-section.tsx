@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { ToolContent } from '@shared/thread'
 import { resolveFileOpenTarget } from '@shared/turn-change-actions'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
+import { openProjectFile } from '@renderer/features/files/project-file'
 import { relativePath } from '@renderer/lib/format'
-import { openFile } from '@renderer/stores/files'
 import { DiffCounts } from './diff-counts'
 import { useDiffStats } from './use-diff-stats'
 
@@ -47,7 +47,7 @@ export function ToolFileSection({
             className="ks-tool-file focus-ring"
             title={t('tool.openFile', { path: shown })}
             onClick={() =>
-              openFile(projectPath, target.path, null, { preview: true, preferReader: true })
+              openProjectFile(projectPath, target.path, null, { preview: true, preferReader: true })
             }
           >
             {name}

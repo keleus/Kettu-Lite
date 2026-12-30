@@ -23,6 +23,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
+import { hostFilePath } from '@shared/file-location'
 import { isDirectoryReadError, type FileContent, type FolderList } from '@shared/files'
 import type { MediaGrant } from '@shared/media'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
@@ -64,6 +65,7 @@ import {
   type PreviewTextSlice,
 } from './file-hover-model'
 import { FileTypeIcon } from './file-type-icon'
+import { isLocalDocument } from './project-file'
 import { folderOf, nameOf } from './paths'
 import { rowGlide } from '@renderer/lib/row-glide'
 
@@ -234,7 +236,15 @@ export function FileHoverPreviewCard({
   const [folderLoaded, setFolderLoaded] = useState<FolderLoadState | null>(null)
   const normalizedPath = path.replace(/\/+$/, '') || path
   const cachedDetected = kind === 'file' && isDetectedDirectory(source)
+  const externalDocument =
+    kind === 'file' &&
+    source?.kind === 'project' &&
+    !source.sessionId &&
+    !cachedDetected &&
+    isLocalDocument(source.projectPath, source.path)
+  const openLabel = t(externalDocument ? 'preview.openWithDefault' : 'hoverPreview.openInFiles')
   const shouldFetch =
+    !externalDocument &&
     source !== null &&
     kind !== 'folder' &&
     kind !== 'missing' &&
@@ -388,33 +398,43 @@ export function FileHoverPreviewCard({
           <button
             type="button"
             data-preview-open=""
-            aria-label={t('hoverPreview.openInFiles')}
+            aria-label={openLabel}
             onClick={onOpen}
             className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-caption font-medium text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:focus-ring"
           >
-            <span>{t('hoverPreview.openInFiles')}</span>
+            <span>{openLabel}</span>
             <HugeiconsIcon icon={ArrowUpRight01Icon} size={13} strokeWidth={1.9} aria-hidden />
           </button>
         )}
       </div>
 
-      <PreviewBody
-        path={normalizedPath}
-        kind={effectiveKind}
-        range={range}
-        thumb={thumb}
-        size={size}
-        missingMessage={missingMessage}
-        loading={loading}
-        content={content}
-        folderContent={folderContent}
-        hasFolderSource={folderSource !== null || initialFolder !== undefined}
-        error={error}
-        contentKey={(effectiveKind === 'folder' ? folderRequestKey : requestKey) ?? normalizedPath}
-        onOpen={onOpen}
-        onOpenEntry={onOpenEntry}
-        onRetry={() => setReloadCount((c) => c + 1)}
-      />
+      {externalDocument ? (
+        <MetaNotice
+          icon={File01Icon}
+          title={t('hoverPreview.mediaDocumentTitle')}
+          description={size == null ? hostFilePath(source.projectPath, source.path) : bytes(size)}
+        />
+      ) : (
+        <PreviewBody
+          path={normalizedPath}
+          kind={effectiveKind}
+          range={range}
+          thumb={thumb}
+          size={size}
+          missingMessage={missingMessage}
+          loading={loading}
+          content={content}
+          folderContent={folderContent}
+          hasFolderSource={folderSource !== null || initialFolder !== undefined}
+          error={error}
+          contentKey={
+            (effectiveKind === 'folder' ? folderRequestKey : requestKey) ?? normalizedPath
+          }
+          onOpen={onOpen}
+          onOpenEntry={onOpenEntry}
+          onRetry={() => setReloadCount((c) => c + 1)}
+        />
+      )}
     </div>
   )
 }

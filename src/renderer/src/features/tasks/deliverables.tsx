@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next'
 import type { TaskDeliverable } from '@shared/workflow'
 import { mapWslPathToWindows } from '@shared/wsl-path'
 import { parseFileRef } from '@renderer/features/files/file-refs'
+import { isDocumentFile, openProjectFile } from '@renderer/features/files/project-file'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { nameOf } from '@renderer/features/files/paths'
+import { openConfirmedFile } from '@renderer/features/files/session-file'
 import { useLocalWslDistroForPath } from '@renderer/features/files/wsl-local'
 import { ConfirmedLink } from '@renderer/features/session/link-confirm'
 import { cn } from '@renderer/lib/utils'
-import { openFile, revealFolder, useFilesStore } from '@renderer/stores/files'
+import { revealFolder, useFilesStore } from '@renderer/stores/files'
 
 function deliverableKey(item: TaskDeliverable): string {
   switch (item.kind) {
@@ -105,10 +107,12 @@ function FileDeliverableRow({
     projectPath && inside
       ? isFolder
         ? () => revealFolder(projectPath, inside.path)
-        : () => openFile(projectPath, inside.path, null, { preview: true })
-      : mappedLocalPath
-        ? () => void window.kettu.shell.showItem(mappedLocalPath)
-        : null
+        : () => openProjectFile(projectPath, inside.path, null, { preview: true })
+      : local && !isFolder && isDocumentFile(item.path)
+        ? () => openConfirmedFile(item.path)
+        : mappedLocalPath
+          ? () => void window.kettu.shell.showItem(mappedLocalPath)
+          : null
   const label = (
     <>
       <FileTypeIcon
