@@ -13,6 +13,7 @@
 // so it never touches the data of the user or of another Kettu on the machine. On Windows it keeps
 // the user's HOME, since Electron finds no appData folder with another USERPROFILE.
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import {
   createWriteStream,
   mkdirSync,
@@ -45,6 +46,7 @@ if (!values.app) {
   console.error('Usage: node tools/gui-smoke/run.mjs --app <executable> [--arg <arg>]...')
   process.exit(2)
 }
+await import('../testing/electron.mjs')
 const locale = values.locale === 'zh-CN' ? 'zh-CN' : 'en'
 const sidebar = values.sidebar === 'activity' ? 'activity' : 'classic'
 const out = resolve(values.out ?? join('gui-smoke-results', `${locale}-${sidebar}`))
@@ -189,6 +191,12 @@ const child = spawn(
 )
 /** @type {string | null} */
 let appExit = null
+let stopping = false
+// Keep the test lock through cleanup, including failed CDP connections and interrupted runs.
+process.prependOnceListener('exit', stop)
+for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
+  process.once(signal, () => void exitAfterApp(130))
+}
 child.on('exit', (code, signal) => {
   appExit = `the app exited (code ${code}, signal ${signal})`
 })
@@ -226,9 +234,12 @@ const endpoint = await new Promise((resolveEndpoint, reject) => {
       resolveEndpoint(`ws://127.0.0.1:${match[1]}${match[2]}`)
     }, 250)
   }
+  child.once('error', reject)
   child.stdout?.on('data', read)
   child.stderr?.on('data', read)
-  child.on('exit', () => reject(new Error(appExit ?? 'the app exited')))
+  child.once('exit', () => {
+    if (!stopping) reject(new Error(appExit ?? 'the app exited'))
+  })
 }).catch((error) => fail('launch', error))
 
 const browser = await chromium.connectOverCDP(String(endpoint))
@@ -695,11 +706,10 @@ async function finish() {
     `\n${report.passed ? 'PASSED' : 'FAILED'}: ${steps.length - failed.length}/${steps.length} steps (${locale}, ${sidebar} sidebar), report in ${out}`,
   )
   await browser.close().catch(() => {})
-  stop()
-  process.exit(report.passed ? 0 : 1)
+  await exitAfterApp(report.passed ? 0 : 1)
 }
 
-/** @param {string} name @param {unknown} error @returns {never} */
+/** @param {string} name @param {unknown} error @returns {Promise<never>} */
 function fail(name, error) {
   steps.push({ name, ok: false, error: describe(error), ms: 0 })
   writeFileSync(
@@ -707,15 +717,25 @@ function fail(name, error) {
     `${JSON.stringify({ locale, sidebar, passed: false, steps, consoleErrors, appExit }, null, 2)}\n`,
   )
   console.error(`FAIL ${name}: ${describe(error)}`)
-  stop()
-  process.exit(1)
+  return exitAfterApp(1)
 }
 
-function stop() {
-  if (child.exitCode === null && child.pid) {
+/** @param {number} code @returns {Promise<never>} */
+async function exitAfterApp(code) {
+  stopping = true
+  if (child.pid && child.exitCode === null && child.signalCode === null) {
+    killApp()
+    await once(child, 'exit')
+  }
+  process.exit(code)
+}
+
+function killApp() {
+  if (child.exitCode === null && child.signalCode === null && child.pid) {
     try {
       if (onWindows) {
-        spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'])
+        const result = spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'])
+        if (result.status !== 0) child.kill('SIGKILL')
       } else {
         process.kill(-child.pid, 'SIGKILL')
       }
@@ -723,6 +743,10 @@ function stop() {
       child.kill('SIGKILL')
     }
   }
+}
+
+function stop() {
+  killApp()
   // A macOS app opened from a temporary folder registers itself with Launch Services; forget it.
   const bundle = /^(.*?\.app)\//.exec(values.app ?? '')?.[1]
   if (process.platform === 'darwin' && bundle) {

@@ -1,6 +1,14 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { BaseWindow, BrowserWindow, nativeTheme, screen, shell, type WebContents } from 'electron'
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  nativeTheme,
+  screen,
+  shell,
+  type WebContents,
+} from 'electron'
 import type { AppCommand } from '@shared/ipc'
 import type { Locale } from '@shared/locale'
 import { PAGE_RECOVERY_HASH } from '@shared/page-recovery'
@@ -53,6 +61,13 @@ import {
 } from './window-visibility'
 
 const log = createLogger('window')
+
+// CDP drives the renderer without activating a native window or the macOS Dock icon.
+const backgroundTest =
+  process.env['KETTU_UI_TEST'] === 'background' &&
+  app.commandLine.hasSwitch('remote-debugging-port')
+delete process.env['KETTU_UI_TEST']
+if (backgroundTest) app.dock?.hide()
 
 // 全平台（含 macOS）均须与渲染器 tokens.css 的 --bg-sidebar 保持一致，防止启动或切主题时白闪/黑闪。
 const BACKGROUND_COLOR = { light: '#f8f8f8', dark: '#0e0e10' }
@@ -732,6 +747,7 @@ export function createMainWindow(start: StartMode = 'window'): BrowserWindow {
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     show: false,
+    ...(backgroundTest ? { focusable: false, skipTaskbar: true } : {}),
     alwaysOnTop,
     backgroundColor: initialBg,
     ...(initialMaterial.kind === 'vibrancy'
@@ -751,6 +767,7 @@ export function createMainWindow(start: StartMode = 'window'): BrowserWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: !backgroundTest,
       // Over the app's scheme, keeps the compiled code from a version's first load on, not its second.
       v8CacheOptions: 'bypassHeatCheck',
       // The page resolves Settings › General › Language itself; only the system's choice is
@@ -885,7 +902,7 @@ export function createMainWindow(start: StartMode = 'window'): BrowserWindow {
     minimize: () => window.minimize(),
     focus: () => window.focus(),
   }
-  const opening = new WindowOpening(start, (look) => {
+  const opening = new WindowOpening(backgroundTest ? 'hidden' : start, (look) => {
     refreshPlacement()
     const plan = openingSteps(process.platform, {
       ...look,
@@ -1109,6 +1126,7 @@ export function setWindowHistoryHandler(
  */
 export function showMainWindow(): BrowserWindow {
   const window = currentWindow() ?? createMainWindow()
+  if (backgroundTest) return window
   const opening = openings.get(window)
   if (revivePage(window, opening && (() => opening.showNow()))) return window
   beforeShowWindowListener?.(window)
