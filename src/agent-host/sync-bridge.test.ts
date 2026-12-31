@@ -1,12 +1,14 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatus, HostEvent, Project, SessionSummary } from '@shared/agent-host'
 import { DEFAULT_BOT_LIMITS, type BotRemoteAnswer } from '@shared/bots'
+import type { HostSyncMemoryEntry } from '@shared/config-sync-bridge'
 import type { CommunityListing } from '@shared/market-community'
 import type { MarketListing } from '@shared/market-publish'
 import type { MarketServer, MarketSkill } from '@shared/marketplace'
+import { MEMORY_ENTRIES_PER_LAYER } from '@shared/memory'
 import { applyListEdit, DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import { BotManager } from './bots/manager'
 import type { BotSessionBridge } from './bots/manager-deps'
@@ -431,6 +433,43 @@ async function createTestHarness(options?: {
 }
 
 describe('AgentHostSyncBridge', () => {
+  it('reports rejected memory upserts and still updates existing entries at capacity', async () => {
+    const h = await createTestHarness()
+    try {
+      const { bridge, memory, userDataPath } = h
+      const dir = path.join(userDataPath, 'memory', 'global')
+      await mkdir(dir, { recursive: true })
+      await Promise.all(
+        Array.from({ length: MEMORY_ENTRIES_PER_LAYER }, (_, i) =>
+          writeFile(path.join(dir, `note-${i}.md`), `---\ntitle: Note ${i}\n---\nOld\n`),
+        ),
+      )
+      const entry: HostSyncMemoryEntry = {
+        kind: 'memory',
+        layer: 'global',
+        id: 'note-0',
+        title: 'Updated',
+        description: 'Synced note',
+        body: 'New body',
+        source: { agentId: null, sessionId: null },
+        updatedAt: 1_700_000_000_000,
+      }
+      const result = await bridge.applyChanges({
+        memoryUpserts: [{ ...entry, id: 'memory' }, { ...entry, id: 'extra' }, entry],
+      })
+      expect(result.outcomes?.memoryUpserts).toMatchObject([
+        { status: 'failed', reason: expect.stringMatching(/invalid/i) },
+        { status: 'failed', reason: expect.stringMatching(/limit/i) },
+        { status: 'applied' },
+      ])
+      expect(result.warnings).toHaveLength(2)
+      expect(await memory.get({ layer: 'global' }, 'extra')).toBeNull()
+      expect((await memory.get({ layer: 'global' }, 'note-0'))?.body).toBe(entry.body)
+    } finally {
+      await h.dispose()
+    }
+  })
+
   it('marks memory and failed plugins unavailable while syncing bots', async () => {
     const h = await createTestHarness()
     try {

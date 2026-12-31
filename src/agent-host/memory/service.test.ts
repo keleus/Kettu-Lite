@@ -201,4 +201,23 @@ describe('MemoryService store', () => {
     })
     expect(await memory.list(GLOBAL)).toEqual([])
   })
+
+  it('rejects a reserved sync ID without overwriting the index', async () => {
+    const memory = service()
+    await memory.save(GLOBAL, null, draft('Alpha'), USER)
+    const index = path.join(root, 'global', 'MEMORY.md')
+    const before = await readFile(index, 'utf8')
+    expect(
+      await code(
+        memory.syncUpsert(GLOBAL, {
+          id: 'memory',
+          ...draft('Overwrite'),
+          source: USER,
+          updatedAt: now + 1000,
+        }),
+      ),
+    ).toBe('invalid')
+    await memory.syncDelete(GLOBAL, 'memory')
+    expect(await readFile(index, 'utf8')).toBe(before)
+  })
 })
