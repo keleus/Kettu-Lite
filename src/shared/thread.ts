@@ -3925,7 +3925,7 @@ export function applyPatches(
           if (partial) break
           throw new UnknownEntryError(patch.id)
         }
-        const merged = { ...entry, ...patch.changes } as ThreadEntry & {
+        const merged = updatedEntry(entry, patch.changes) as ThreadEntry & {
           rawInputDigest?: ToolInputDigest
         }
         if (
@@ -3935,7 +3935,6 @@ export function applyPatches(
         ) {
           delete merged.rawInputDigest
         }
-        preserveUnchangedTextLineage(entry, merged, patch.changes)
         writableById()[patch.id] = merged
         break
       }
@@ -3997,9 +3996,7 @@ export function applyPatchInPlace(state: ThreadState, patch: Patch): ThreadState
       if (!isValidEntryId(patch.id)) return state
       const entry = state.byId[patch.id]
       if (!entry) throw new UnknownEntryError(patch.id)
-      const merged = { ...entry, ...patch.changes } as ThreadEntry
-      preserveUnchangedTextLineage(entry, merged, patch.changes)
-      state.byId[patch.id] = merged
+      state.byId[patch.id] = updatedEntry(entry, patch.changes)
       return state
     }
     case 'session.update':
@@ -4115,11 +4112,18 @@ export function entryTextLineage(entry: ThreadEntry): symbol {
   return token
 }
 
-function preserveUnchangedTextLineage(
-  prev: ThreadEntry,
-  next: ThreadEntry,
-  changes: EntryChanges,
-): void {
+function updatedEntry(prev: ThreadEntry, changes: EntryChanges): ThreadEntry {
+  const next = { ...prev, ...changes } as ThreadEntry
+  // JSON drops undefined fields, so both appliers clear the failed answer on rollback.
+  if (
+    prev.kind === 'genui' &&
+    prev.status === 'submitted' &&
+    next.kind === 'genui' &&
+    next.status === 'active'
+  ) {
+    delete next.submission
+    delete next.device
+  }
   if (
     (prev.kind === 'agent' || prev.kind === 'thought') &&
     (!('markdown' in changes) || changes.markdown === prev.markdown)
@@ -4131,6 +4135,7 @@ function preserveUnchangedTextLineage(
   ) {
     textLineages.set(next, entryTextLineage(prev))
   }
+  return next
 }
 
 function appendText(entry: ThreadEntry, text: string): ThreadEntry {
@@ -5609,6 +5614,12 @@ export function coalescePatches(patches: readonly Patch[]): Patch[] {
         }
         break
       case 'entry.update': {
+        // A GenUI rollback must clear the failed answer even if a retry follows in this batch.
+        if ('status' in patch.changes && patch.changes.status === 'active') {
+          open.delete(patch.id)
+          out.push(patch)
+          break
+        }
         const at = open.get(patch.id)
         const earlier = at === undefined ? undefined : out[at]
         if (at !== undefined && earlier?.op === 'entry.update') {
