@@ -105,11 +105,13 @@ async function run(
   root: string,
   args: string[],
   priority?: ExecPriority,
+  maxBuffer?: number,
 ): Promise<ExecResult | null> {
   try {
     return await exec('git', args, {
       cwd: root,
       timeoutMs: GIT_TIMEOUT_MS,
+      ...(maxBuffer !== undefined ? { maxBuffer } : {}),
       ...(priority !== undefined ? { priority } : {}),
     })
   } catch {
@@ -132,8 +134,8 @@ async function readRepositorySummaryDetailed(
       ? Promise.resolve(null)
       : run(exec, root, ['config', '-z', '--get-regexp', GIT_CONFIG_PATTERN]),
   ])
-  const statusDurationMs = status?.durationMs ?? Math.max(0, clock() - statusStartedAt)
-  const statusTimedOut = status?.failure === 'timeout'
+  let statusDurationMs = status?.durationMs ?? Math.max(0, clock() - statusStartedAt)
+  let statusTimedOut = status?.failure === 'timeout'
 
   let fetchedConfigEntries: [string, string][] | null = null
   if (options.configEntries === undefined && config && config.failure === null) {
@@ -147,6 +149,33 @@ async function readRepositorySummaryDetailed(
   }
   const parsed = parsePorcelainStatus(status.stdout)
   const entries = parsePorcelainEntries(status.stdout)
+  const changed = new Set([...entries.paths, ...entries.untrackedPaths, ...entries.folders])
+  // A staged deletion can also appear inside a collapsed untracked directory.
+  const folders = new Set(entries.folders)
+  const overlap = new Set<string>()
+  if (folders.size) {
+    for (const file of entries.paths) {
+      for (let i = file.indexOf('/'); i >= 0; i = file.indexOf('/', i + 1)) {
+        const dir = file.slice(0, i + 1)
+        if (folders.has(dir)) {
+          overlap.add(dir)
+          break
+        }
+      }
+    }
+  }
+  if (overlap.size) {
+    const args = ['ls-files', '--others', '--exclude-standard', '--full-name', '-z', '--']
+    for (const dir of overlap) args.push(`:(top,literal)${dir}`)
+    const listStartedAt = clock()
+    const listed = await run(exec, root, args, options.priority, 1024 * 1024)
+    statusDurationMs += listed?.durationMs ?? Math.max(0, clock() - listStartedAt)
+    statusTimedOut = statusTimedOut || listed?.failure === 'timeout'
+    if (listed?.failure === null && listed.code === 0 && listed.stdout) {
+      for (const dir of overlap) changed.delete(dir)
+      for (const file of listed.stdout.split('\0').filter(Boolean)) changed.add(file)
+    }
+  }
   // Keep the branch name git reports even on an unborn repository (oid === null).
   const unborn = parsed.oid === null
   const branch = parsed.branch
@@ -180,7 +209,7 @@ async function readRepositorySummaryDetailed(
       upstream: upstreamName,
       ahead,
       behind,
-      changed: entries.paths.length + entries.untrackedPaths.length + entries.folders.length,
+      changed: changed.size,
       github: remote ? parseGithubRemote(remote.url) : null,
       gitlab: remote ? parseGitlabRemote(remote.url, gitlabOptions) : null,
       ...(unborn ? { unborn: true as const } : {}),
