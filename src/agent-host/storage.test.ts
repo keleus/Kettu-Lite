@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { parseProjectsFile, projectsFile, type SessionRecord } from './storage'
+import { parseSessionsFile, parseProjectsFile, projectsFile, type SessionRecord } from './storage'
 import { Projects } from './projects'
 
 let dir: string
@@ -34,6 +34,20 @@ describe('the host files', () => {
     description: null,
     branch: 'main',
   }
+
+  it('validates held MCP notice fingerprints independently', () => {
+    const batch = 'a'.repeat(64)
+    const parse = (heldMcpNotices: unknown) =>
+      parseSessionsFile({ sessions: [{ ...session, heldMcpNotices }] })
+    const mixed = { valid: batch, empty: '', invalid: 'x'.repeat(64), bad: 7 }
+    expect(parse(mixed)).toEqual({
+      version: 1,
+      sessions: [{ ...session, heldMcpNotices: { valid: batch } }],
+    })
+    for (const invalid of [{}, null, [batch], { bad: 'short' }]) {
+      expect(parse(invalid)).toEqual({ version: 1, sessions: [session] })
+    }
+  })
 
   it('keeps the last agent with its owning project across reloads', async () => {
     const project = { path: '/one', name: 'one', addedAt: 1, lastOpenedAt: 2, folders: ['/shared'] }
