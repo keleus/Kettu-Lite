@@ -366,6 +366,9 @@
     "checkFirst": "请先检查更新，再下载"
   },
   "updater": {
+    "agentNowTitle": "立即将会话服务更新到 {{version}}？",
+    "agentNowDetail": "将停止本机所有 Harness，中断正在进行的对话轮次、审批和后台任务，然后重启会话服务。已保存的会话会保留，Kettu 窗口保持打开。",
+    "agentNowConfirm": "停止并更新",
     "offDevelopment": "开发版不会更新",
     "offPackageManager": "这份安装的更新由包管理器提供",
     "nothingToDownload": "没有可下载的更新",

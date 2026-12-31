@@ -1029,8 +1029,39 @@ export class Updater {
     return this.status
   }
 
-  private beginComponentInstall(plan: ComponentPlan, initiator: UpdateInitiator): void {
+  /** Only a local confirmation for this exact ready service may interrupt harnesses. */
+  async applyAgentNow(version: string, confirm: () => Promise<boolean>): Promise<boolean> {
+    const parts = this.deps.components
+    const plan = parts?.offer
+    const run = this.waitRun
+    const valid = (): boolean =>
+      this.status.state.kind === 'ready' &&
+      this.status.state.version === version &&
+      !this.shuttingDown &&
+      !this.restartingPhase &&
+      !parts?.applying &&
+      parts?.offer === plan &&
+      this.waitRun === run &&
+      !!parts?.remaining.includes('agent') &&
+      !parts.remaining.includes('ui')
+    if (!plan || plan.uiOnly || plan.version !== version || !valid())
+      throw new Error(t('updater.nothingReady'))
+    if (!(await confirm())) return false
+    if (!valid()) throw new Error(t('updater.nothingReady'))
+    this.stopWaiting(false)
+    this.activeRequestId = null
+    this.beginComponentInstall(plan, LOCAL_UPDATE_INITIATOR, true)
+    return true
+  }
+
+  private beginComponentInstall(
+    plan: ComponentPlan,
+    initiator: UpdateInitiator,
+    agentNow = false,
+  ): void {
     if (this.waitingForIdle || this.shuttingDown) return
+    // Applying a background download is an explicit request, including when a host defers.
+    this.startedBy = 'user'
     this.activeInitiator = initiator
     this.activeRequestId ??= randomUUID()
     this.outcome = null
@@ -1038,16 +1069,17 @@ export class Updater {
     this.acceptedPhase = false
     const run = ++this.waitRun
     this.publish({ ...this.status, restartWhenIdle: { sessions: 0 } })
-    void this.applyComponents(plan, run)
+    void this.applyComponents(plan, run, agentNow)
   }
 
-  private async applyComponents(plan: ComponentPlan, run: number): Promise<void> {
+  private async applyComponents(plan: ComponentPlan, run: number, agentNow = false): Promise<void> {
     const components = this.deps.components
     const current = (): boolean => run === this.waitRun && !this.shuttingDown
     if (!components || !current() || components.offer !== plan) return
     try {
       const from = this.status.current
-      const applied = await components.apply(plan, current)
+      // A deferred attempt must never interrupt a later turn on the strength of an old prompt.
+      const applied = await components.apply(plan, current, agentNow)
       if (!current()) return
       if (!applied) {
         if (components.offer !== plan) return
@@ -1057,14 +1089,22 @@ export class Updater {
         return
       }
       this.stopWaiting(false)
-      this.lastAvailable = null
-      this.lastFiles = []
-      this.stagedChannel = null
-      this.foundRelease = null
       this.ownPackage = null
       this.outcome = null
       this.activeInitiator = null
       this.activeRequestId = null
+      if (plan.uiOnly) {
+        // A renderer refresh never authorizes a service restart or a Squirrel handoff.
+        this.publish({
+          ...this.status,
+          state: { kind: 'available', version: plan.version, mode: this.mode },
+        })
+        return
+      }
+      this.lastAvailable = null
+      this.lastFiles = []
+      this.stagedChannel = null
+      this.foundRelease = null
       this.deps.appState.update({ lastRunVersion: plan.version })
       this.publish({
         ...this.status,
@@ -3344,6 +3384,7 @@ export class Updater {
       ...(base.offSystemVolume ? { offSystemVolume: true } : {}),
       current: base.current,
       ...(this.deps.components ? { shellVersion: this.deps.components.shellVersion } : {}),
+      ...(this.deps.components?.uiVersion ? { uiVersion: this.deps.components.uiVersion } : {}),
       ...(this.deps.components?.offer &&
       'version' in state &&
       state.version === this.deps.components.offer.version

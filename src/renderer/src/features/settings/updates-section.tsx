@@ -1045,6 +1045,11 @@ export function UpdatesOverview() {
                       {node.phase === 'checking' && <TurnDots phase="working" className="size-3" />}
                       {node.phase === 'waiting_idle' && (
                         <>
+                          {node.isSelf && !isWeb && node.status?.components?.includes('agent') && (
+                            <SetButton size="sm" disabled={busy} onClick={restartLocalToFinish}>
+                              {t('updates:app.manage')}
+                            </SetButton>
+                          )}
                           <SetButton
                             variant="ghost"
                             size="sm"

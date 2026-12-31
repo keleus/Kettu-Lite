@@ -586,8 +586,9 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withHost((h) => h.setLiveActivityEnabled(enabled))
         }
         break
+      case 'host:renew-confirmed':
       case 'host:renew-if-idle':
-        withHost((h) => h.renewIfIdle())
+        withHost((h) => h.renewForUpdate(message.type === 'host:renew-confirmed'))
         break
       case 'host:shutdown':
         if (!host) {

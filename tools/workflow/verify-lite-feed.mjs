@@ -23,6 +23,7 @@ const parts = JSON.parse(readFileSync('out/main/lite-components.json', 'utf8'))
 if (
   parts.format !== 1 ||
   !/^[a-f0-9]{64}$/.test(parts.shell) ||
+  !/^[a-f0-9]{64}$/.test(parts.uiBridge) ||
   JSON.stringify(feed.components) !== JSON.stringify(parts)
 ) {
   throw new Error('Component set does not match the packaged app')

@@ -45,7 +45,7 @@ const MAX_SMALL_FILE = 256 * 1024
 export interface FeedDeps {
   /** The version running, which no source may offer to go back from. */
   current: string
-  components?: Pick<ComponentUpdates, 'version' | 'checked'>
+  components?: Pick<ComponentUpdates, 'version' | 'uiVersion' | 'checked'>
   userAgent: string
   log: Logger
   /** Active release channel (`'stable'` or `'beta'`); defaults to `'stable'` when omitted. */
@@ -181,7 +181,13 @@ export function sourcesProvider(
         const info = await this.readUpdateFile(name, timeoutMs, deps.channel?.() === 'beta')
         // Electron compares against the installed shell. An applied component release may
         // already be newer than it, even after a channel change.
-        if (deps.components && compareVersions(info.version, deps.components.version) <= 0)
+        // The matching service or installer is still due when only its UI was applied.
+        const parts = deps.components
+        if (
+          parts &&
+          (compareVersions(info.version, parts.version) <= 0 ||
+            (parts.uiVersion && compareVersions(info.version, parts.uiVersion) < 0))
+        )
           return { version: deps.current, files: [], path: '', sha512: '', releaseDate: '' }
         // electron-updater rejects downgrades. Never arm a download for an older manifest.
         if (compareVersions(info.version, deps.current) >= 0) {

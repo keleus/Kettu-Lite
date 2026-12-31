@@ -694,12 +694,15 @@ export class AgentHost {
 
   private updating: Promise<boolean> | null = null
 
-  async applyComponent(next: HostPackage | null): Promise<boolean> {
+  async applyComponent(next: HostPackage | null, confirmed: boolean): Promise<boolean> {
     const { code } = this.deps
     if (!code || this.updating) return false
-    this.updating = this.host.renewWhenIdle({ type: 'host:renew-if-idle' }, () => {
-      code.active = next
-    })
+    this.updating = this.host.renewWhenIdle(
+      { type: confirmed ? 'host:renew-confirmed' : 'host:renew-if-idle' },
+      () => {
+        code.active = next
+      },
+    )
     try {
       return await this.updating
     } finally {

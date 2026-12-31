@@ -2373,7 +2373,7 @@ async function start(): Promise<void> {
   if (components) {
     components.services = {
       canRefresh: () => !!quit?.canRefreshWindows && !remoteHost.pairingActive,
-      agent: (code) => agentHost.applyComponent(code),
+      agent: (code, confirmed) => agentHost.applyComponent(code, confirmed),
       remote: (code) => remoteHost.applyComponent(code),
     }
   }

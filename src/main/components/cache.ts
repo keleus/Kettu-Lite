@@ -13,6 +13,7 @@ import {
   COMPONENTS,
   componentPlan,
   readComponentRelease,
+  uiPlan,
   validComponents,
   type ComponentPlan,
   type ComponentRelease,
@@ -21,6 +22,7 @@ import {
 
 const log = createLogger('component-cache')
 const MAX_PROOF = 384 * 1024
+type CacheEntry = 'active' | 'pending' | 'ui' | 'pending-ui'
 
 export interface PreparedRelease {
   plan: ComponentPlan
@@ -72,17 +74,26 @@ export class ComponentCache {
     return set[kind].sha512 === this.builtin[kind].sha512
   }
 
-  async read(name: 'active' | 'pending', channel?: UpdateChannel): Promise<PreparedRelease | null> {
+  async read(
+    name: CacheEntry,
+    channel?: UpdateChannel,
+    current = this.builtin,
+    version = this.version,
+  ): Promise<PreparedRelease | null> {
     const path = join(this.root, name + '.json')
     try {
       const data = await readRegularFile(path, MAX_PROOF)
       // A quit-time candidate is tried once. A crash before confirmation leaves active intact.
-      if (name === 'pending') await rm(path)
+      const pending = name === 'pending' || name === 'pending-ui'
+      if (pending) await rm(path)
       const release = readComponentRelease(JSON.parse(data.toString('utf8')))
       if (!release) throw new Error('Invalid signed component metadata')
-      const plan = componentPlan(this.builtin, this.version, channel ?? release.channel, release)
+      const plan =
+        name === 'ui' || name === 'pending-ui'
+          ? uiPlan(current, version, channel ?? release.channel, release)
+          : componentPlan(this.builtin, this.version, channel ?? release.channel, release)
       if (!plan) {
-        if (name === 'active') await rm(path, { force: true })
+        if (!pending) await rm(path, { force: true })
         return null
       }
       return await this.prepare(plan)
@@ -94,7 +105,7 @@ export class ComponentCache {
     }
   }
 
-  async write(name: 'active' | 'pending', release: ComponentRelease | null): Promise<void> {
+  async write(name: CacheEntry, release: ComponentRelease | null): Promise<void> {
     const path = join(this.root, name + '.json')
     if (!release) return rm(path, { force: true })
     const temp = join(this.root, randomUUID() + '.tmp')
@@ -149,7 +160,9 @@ export class ComponentCache {
   /** Startup only reads the cache. A download can also repair a missing or corrupted file. */
   async prepare(plan: ComponentPlan, job?: DownloadJob): Promise<PreparedRelease> {
     const result: PreparedRelease = { plan, ui: null, agent: null, remote: null }
-    const needed = COMPONENTS.filter((kind) => !this.embedded(kind, plan.components))
+    const needed = COMPONENTS.filter(
+      (kind) => (!plan.uiOnly || kind === 'ui') && !this.embedded(kind, plan.components),
+    )
     const total = needed.reduce((sum, kind) => sum + plan.components[kind].size, 0)
     let done = 0
     for (const kind of needed) {

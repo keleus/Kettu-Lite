@@ -70,7 +70,7 @@ export function UpdateFailedPill({ status, error }: { status: AgentStatus; error
 }
 
 /** An update asked for that has not started yet, at the end of a card, with a way out of it. */
-export function UpdatePendingPill({
+function UpdatePendingPill({
   status,
   phase,
 }: {
@@ -102,12 +102,14 @@ export function HarnessUpdateButton({
   status,
   variant,
   offerOnly,
+  compact,
   children,
 }: {
   status: AgentStatus
   variant?: 'primary' | 'secondary'
   /** Nothing once the update was asked for, where a notice on the page says how it is going. */
   offerOnly?: boolean
+  compact?: boolean
   /** The button's words, in place of Update. */
   children?: ReactNode
 }) {
@@ -135,12 +137,21 @@ export function HarnessUpdateButton({
     const target = updateTarget(useAgentsStore, hostId, status)
     return (
       <>
-        <Pill tone={phase === 'waiting' ? 'warning' : 'neutral'}>
-          {t(phase === 'waiting' ? 'agents.update.waitingForSessions' : 'agents.update.queued')}
-        </Pill>
-        <SetButton variant="ghost" onClick={() => forgetFleetHarnessUpdate(hostId, target.agentId)}>
-          {t('updates:harness.dontWait')}
-        </SetButton>
+        {compact ? (
+          <UpdatePendingPill status={status} phase={phase} />
+        ) : (
+          <>
+            <Pill tone={phase === 'waiting' ? 'warning' : 'neutral'}>
+              {t(phase === 'waiting' ? 'agents.update.waitingForSessions' : 'agents.update.queued')}
+            </Pill>
+            <SetButton
+              variant="ghost"
+              onClick={() => forgetFleetHarnessUpdate(hostId, target.agentId)}
+            >
+              {t('updates:harness.dontWait')}
+            </SetButton>
+          </>
+        )}
         {phase === 'waiting' && (
           <>
             <SetButton onClick={() => setAsking(true)}>{t('updates:harness.now')}</SetButton>

@@ -8,6 +8,7 @@ import { ComponentCache, type DownloadJob, type PreparedRelease } from './cache'
 import { HostCode, type HostPackage } from './host-code'
 import {
   componentPlan,
+  nextComponentPlan,
   readComponentRelease,
   type ComponentPlan,
   type ComponentSet,
@@ -19,7 +20,7 @@ const log = createLogger('component-updates')
 
 export interface ComponentServices {
   canRefresh(): boolean
-  agent(next: HostPackage | null): Promise<boolean>
+  agent(next: HostPackage | null, confirmed: boolean): Promise<boolean>
   remote(next: HostPackage | null): Promise<boolean>
 }
 
@@ -31,6 +32,8 @@ export class ComponentUpdates {
   private readonly refused = new Set<string>()
   private current: ComponentSet
   private installed: PreparedRelease | null = null
+  private overlay: PreparedRelease | null = null
+  private pendingUi: PreparedRelease | null = null
   private trial: PreparedRelease | null = null
   private prepared: PreparedRelease | null = null
   private switching = false
@@ -65,15 +68,35 @@ export class ComponentUpdates {
       updates.current = { ...chosen.plan.components }
       updates.agent.active = chosen.agent
       updates.remote.active = chosen.remote
-      updates.windows.active = chosen.ui
     }
+    updates.overlay = await cache.read('ui', channel, updates.current, updates.version)
+    if (updates.overlay) updates.current.ui = updates.overlay.plan.components.ui
+    updates.pendingUi = await cache.read(
+      'pending-ui',
+      channel,
+      updates.current,
+      updates.uiVersion ?? updates.version,
+    )
+    updates.restoreWindowCode()
     const keep = [updates.current, active?.plan.components ?? cache.builtin]
+    if (updates.trial) keep.push(updates.trial.plan.components)
+    if (updates.overlay) keep.push(updates.overlay.plan.components)
     await cache.prune(keep).catch((error: unknown) => log.warn(String(error)))
     return updates
   }
 
+  private restoreWindowCode(): void {
+    const source = this.pendingUi ?? this.overlay ?? this.trial ?? this.installed
+    this.current.ui = (source?.plan.components ?? this.cache.builtin).ui
+    this.windows.active = source?.ui ?? null
+  }
+
   get version(): string {
     return this.trial?.plan.version ?? this.installed?.plan.version ?? this.cache.version
+  }
+
+  get uiVersion(): string | undefined {
+    return (this.pendingUi ?? this.overlay)?.plan.version
   }
 
   get shellVersion(): string {
@@ -83,7 +106,7 @@ export class ComponentUpdates {
   /** A replacement starts before the entire release has been confirmed. */
   launchVersion(kind: 'agent' | 'remote'): string {
     const next = this.prepared
-    return next && this.switching && next[kind] === this[kind].active
+    return next && !next.plan.uiOnly && this.switching && next[kind] === this[kind].active
       ? next.plan.version
       : this.version
   }
@@ -103,16 +126,34 @@ export class ComponentUpdates {
   watchFirstWindow(window: BrowserWindow): void {
     const page = liveContents(window)
     const trial = this.trial
-    if (!page || (!trial && !this.windows.active)) return
+    const pendingUi = this.pendingUi
+    if (!page || (!trial && !this.windows.active && !this.uiVersion)) return
     const ui = this.current.ui.sha512
     void this.windows
       .watch(page)
       .then(async (ready) => {
         if (!ready) {
           if (window.isDestroyed()) return
-          this.windows.active = this.failed('ui', ui)?.ui ?? null
+          if (this.uiVersion) {
+            this.refused.add(this.uiVersion)
+            this.pendingUi = null
+            if (!pendingUi) {
+              this.overlay = null
+              void this.cache.write('ui', null).catch((error: unknown) => log.warn(String(error)))
+            }
+            this.restoreWindowCode()
+            this.onFallback?.()
+            this.watchFirstWindow(window)
+          } else {
+            this.windows.active = this.failed('ui', ui)?.ui ?? null
+          }
           reloadMainWindow(window)
           return
+        }
+        if (pendingUi && this.pendingUi === pendingUi) {
+          await this.cache.write('ui', pendingUi.plan)
+          this.overlay = pendingUi
+          this.pendingUi = null
         }
         // A disabled remote service need not be started (or read the keychain) just to update.
         if (trial) await Promise.all([this.agent.starting, this.remote.starting])
@@ -127,7 +168,10 @@ export class ComponentUpdates {
 
   private failed(kind: UpdateComponent, digest: string): PreparedRelease | null {
     const previous = this.installed
-    const installing = this.offer?.components[kind].sha512 === digest ? this.offer : null
+    const installing =
+      this.offer?.changed.includes(kind) && this.offer.components[kind].sha512 === digest
+        ? this.offer
+        : null
     this.refused.add(installing?.version ?? this.version)
     // Keep a known-good version when a replacement fails before it reports ready. If the
     // installed code itself failed, the next fork must use the built-in entry.
@@ -149,9 +193,20 @@ export class ComponentUpdates {
     const release = readComponentRelease(this.proofs.get(info))
     this.prepared = null
     this.offer =
-      allowed && !this.trial && !this.refused.has(info.version) && release?.version === info.version
-        ? componentPlan(this.current, this.version, channel, release)
+      allowed &&
+      !this.trial &&
+      !this.pendingUi &&
+      !this.refused.has(info.version) &&
+      release?.version === info.version
+        ? nextComponentPlan(this.current, this.version, channel, release)
         : null
+    if (this.offer) {
+      log.info(
+        `Selected ${info.version} components: ${this.offer.changed.join(', ') || 'metadata'}`,
+      )
+    } else if (allowed && release && release.components.shell !== this.current.shell) {
+      log.info(`Full update for ${info.version}: desktop shell changed`)
+    }
   }
 
   discard(): void {
@@ -193,12 +248,13 @@ export class ComponentUpdates {
   }
 
   async installOnQuit(): Promise<void> {
-    if (this.prepared) await this.cache.write('pending', this.prepared.plan)
+    const plan = this.prepared?.plan
+    if (plan) await this.cache.write(plan.uiOnly ? 'pending-ui' : 'pending', plan)
   }
 
-  /** A mixed release can refresh the window and connection while the old agent finishes work.
-   * Do not repeat an already successful switch when a later service asks to wait. */
-  async apply(plan: ComponentPlan, allowed: () => boolean): Promise<boolean> {
+  /** A UI-only step cannot activate either host. Remember each successful service switch
+   * while another service waits for its work to finish. */
+  async apply(plan: ComponentPlan, allowed: () => boolean, agentNow = false): Promise<boolean> {
     const next = this.prepared
     const services = this.services
     if (this.switching || !services || next?.plan !== plan) return false
@@ -206,24 +262,43 @@ export class ComponentUpdates {
     this.switching = true
     try {
       let waiting = false
-      for (const kind of ['ui', 'remote', 'agent'] as const) {
+      const order: UpdateComponent[] = agentNow
+        ? ['agent', 'remote', 'ui']
+        : ['ui', 'remote', 'agent']
+      for (const kind of order) {
         if (!valid()) return false
+        if (plan.uiOnly && kind !== 'ui') continue
         if (this.current[kind].sha512 === plan.components[kind].sha512) continue
         const applied =
           kind === 'ui'
             ? await this.windows.apply(next.ui, () => valid() && services.canRefresh())
-            : await services[kind](next[kind])
+            : kind === 'agent'
+              ? await services.agent(next.agent, agentNow)
+              : await services.remote(next.remote)
         if (!applied) waiting = true
         else this.current[kind] = plan.components[kind]
       }
       if (waiting || !valid()) return false
+      if (plan.uiOnly) {
+        await this.cache.write('ui', plan)
+        if (!valid()) {
+          await this.cache.write('ui', this.overlay?.plan ?? null)
+          return false
+        }
+        this.overlay = next
+        this.prepared = null
+        this.offer = componentPlan(this.current, this.version, plan.channel, plan)
+        return true
+      }
       await this.cache.write('active', plan)
       if (!valid()) {
         await this.cache.write('active', this.installed?.plan ?? null)
         return false
       }
       this.installed = { ...next, ui: this.windows.active }
+      this.overlay = null
       this.discard()
+      void this.cache.write('ui', null).catch((error: unknown) => log.warn(String(error)))
       return true
     } catch (error) {
       this.refused.add(plan.version)

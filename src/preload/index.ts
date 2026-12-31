@@ -586,6 +586,7 @@ const api: DesktopApi = {
     restart: () => invoke('update:restart'),
     runningWork: () => invoke('update:running-work'),
     restartConfirmed: () => invoke('update:restart-confirmed'),
+    applyAgentNow: (version) => invoke('update:apply-agent-now', version),
     restartWhenIdle: () => invoke('update:restart-when-idle'),
     cancelRestartWhenIdle: () => invoke('update:cancel-restart-when-idle'),
     dismiss: () => invoke('update:dismiss'),

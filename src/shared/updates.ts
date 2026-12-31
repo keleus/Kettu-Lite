@@ -355,6 +355,7 @@ export interface UpdateStatus {
   current: string // the running version
   /** Installed app version and the parts a compatible signed release will replace in place. */
   shellVersion?: string
+  uiVersion?: string
   components?: UpdateComponent[]
   updatedFrom: string | null // set for the first launch after an update
   dismissed: string | null // the version whose notice was dismissed

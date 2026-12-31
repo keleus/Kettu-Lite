@@ -9023,6 +9023,15 @@ export class AgentManager {
     return folder === undefined ? null : { folder, chosen }
   }
 
+  /** A ready harness can still hold session state between turns. */
+  hasRunningHarness(): boolean {
+    for (const slot of this.slots.values()) {
+      if (slot.starting || slot.launched || slot.runtime || slot.stopping || this.givenUpRuns(slot))
+        return true
+    }
+    return false
+  }
+
   private running(slot: Slot): boolean {
     return slot.state === 'ready' || slot.state === 'starting'
   }

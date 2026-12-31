@@ -87,12 +87,7 @@ import {
   type InstallKind,
   type SettingsHook,
 } from './harness-install'
-import {
-  HarnessUpdateButton,
-  PillClose,
-  UpdateFailedPill,
-  UpdatePendingPill,
-} from './harness-update'
+import { HarnessUpdateButton, PillClose, UpdateFailedPill } from './harness-update'
 import {
   dismissHarnessUpdate,
   retryHarnessUpdate,
@@ -183,10 +178,7 @@ function HarnessState({ status }: { status: AgentStatus }) {
       </span>
     )
   }
-  if (phase === 'waiting' || phase === 'queued') {
-    return <UpdatePendingPill status={status} phase={phase} />
-  }
-  if (phase === 'installing') return <HarnessUpdateButton status={status} />
+  if (phase !== null) return <HarnessUpdateButton status={status} compact />
   if (task?.state === 'failed') {
     return task.kind === 'update' ? (
       <UpdateFailedPill status={status} error={task.error} />

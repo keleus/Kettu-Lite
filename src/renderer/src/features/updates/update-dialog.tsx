@@ -219,7 +219,7 @@ interface ParsedReleaseEntry {
   parsed: ParsedReleaseNotes
 }
 
-export type UpdateDialogPendingAction = 'now' | 'whenIdle' | 'stopWaiting'
+export type UpdateDialogPendingAction = 'now' | 'agentNow' | 'whenIdle' | 'stopWaiting'
 
 export interface UpdateDialogViewProps {
   components?: UpdateComponent[]
@@ -251,6 +251,7 @@ export interface UpdateDialogViewProps {
   /** Asks again for the versions of the range that were not read. */
   onRetryRange: () => void
   onOpenChange: (open: boolean) => void
+  onApplyAgentNow?: () => void
   onRestartNow: () => void
   onRestartWhenIdle: () => void
   onStopWaiting: () => void
@@ -285,6 +286,7 @@ export function UpdateDialogView({
   onSelectVersion,
   onRetryRange,
   onOpenChange,
+  onApplyAgentNow,
   onRestartNow,
   onRestartWhenIdle,
   onStopWaiting,
@@ -394,10 +396,17 @@ export function UpdateDialogView({
     }
   }
 
+  const agentNowButton = onApplyAgentNow && (
+    <Button variant="outline" size="md" disabled={actionPending} onClick={onApplyAgentNow}>
+      {pendingAction === 'agentNow' && <Spinner />}
+      {t('app.agentNow')}
+    </Button>
+  )
   let footerActions: ReactNode
   if (components && waiting) {
     footerActions = (
       <>
+        {agentNowButton}
         <Button variant="outline" size="md" disabled={actionPending} onClick={onStopWaiting}>
           {pendingAction === 'stopWaiting' && <Spinner />}
           {t('dialog.stopWaiting')}
@@ -429,7 +438,7 @@ export function UpdateDialogView({
         </Button>
       </>
     )
-  } else if (waitable) {
+  } else if (!components && waitable) {
     footerActions = (
       <>
         <Button
@@ -457,10 +466,11 @@ export function UpdateDialogView({
         <Button variant="outline" size="md" disabled={actionPending} onClick={close}>
           {t('dialog.later')}
         </Button>
+        {agentNowButton}
         <Button ref={defaultButton} size="md" disabled={actionPending} onClick={onRestartNow}>
           {pendingAction === 'now' && <Spinner />}
           {components
-            ? t('app.apply')
+            ? t(onApplyAgentNow ? 'app.whenIdle' : 'app.apply')
             : resolvedTiming.waitUnavailableReason !== null
               ? t('dialog.restart')
               : t('dialog.restartSimple')}
@@ -702,14 +712,14 @@ export function UpdateDialog() {
   const runAction = async (
     kind: UpdateDialogPendingAction,
     what: string,
-    call: () => Promise<void>,
+    call: () => Promise<void | boolean>,
   ): Promise<void> => {
     if (pendingAction !== null) return
     setActionError(null)
     if (afterNotes?.error) useUpdatesStore.setState({ dialogAfterNotes: { error: null } })
     setPendingAction(kind)
     try {
-      await call()
+      if ((await call()) === false) return
       if (shownRef.current) openUpdateDialog(false)
     } catch (error: unknown) {
       if (!shownRef.current) return
@@ -730,6 +740,8 @@ export function UpdateDialog() {
     }
   }
 
+  const applyAgentNow =
+    !isWeb && components?.includes('agent') ? window.kettu.updates.applyAgentNow : undefined
   const restartNow = () => {
     // The work shown was confirmed here; with none shown, main or host still asks if work started.
     const updates = window.kettu.updates
@@ -784,6 +796,14 @@ export function UpdateDialog() {
       now={now}
       defaultButton={defaultButton}
       onOpenChange={handleOpenChange}
+      onApplyAgentNow={
+        applyAgentNow && ready
+          ? () =>
+              void runAction('agentNow', 'update the session service', () =>
+                applyAgentNow(ready.version),
+              )
+          : undefined
+      }
       onRestartNow={restartNow}
       onRestartWhenIdle={restartWhenIdle}
       onStopWaiting={stopWaiting}

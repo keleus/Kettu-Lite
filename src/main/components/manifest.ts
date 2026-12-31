@@ -10,7 +10,11 @@ const PART = '(?:0|[1-9][0-9]{0,4})'
 const LITE_VERSION = new RegExp(
   '^' + [PART, PART, PART].join('[.]') + '-(?:lite|beta[.](?:0|[1-9][0-9]{0,8})[.]lite)$',
 )
-export type ComponentSet = Record<UpdateComponent, Asset> & { format: 1; shell: string }
+export type ComponentSet = Record<UpdateComponent, Asset> & {
+  format: 1
+  shell: string
+  uiBridge?: string
+}
 export interface ReleaseProof {
   feed: string
   signature: string
@@ -25,6 +29,7 @@ export interface ComponentRelease {
 
 export interface ComponentPlan extends ComponentRelease {
   changed: UpdateComponent[]
+  uiOnly?: true
 }
 
 export function validComponents(value: unknown): value is ComponentSet {
@@ -34,6 +39,8 @@ export function validComponents(value: unknown): value is ComponentSet {
     parts.format === 1 &&
     typeof parts.shell === 'string' &&
     /^[a-f0-9]{64}$/.test(parts.shell) &&
+    (parts.uiBridge === undefined ||
+      (typeof parts.uiBridge === 'string' && /^[a-f0-9]{64}$/.test(parts.uiBridge))) &&
     COMPONENTS.every((kind) => {
       const asset = parts[kind]
       return (
@@ -85,6 +92,24 @@ export function readComponentRelease(
   }
 }
 
+/** Only renderer bytes can cross shell versions. An absent bridge never grants access. */
+export function uiPlan(
+  current: ComponentSet,
+  version: string,
+  channel: UpdateChannel,
+  release: ComponentRelease,
+): ComponentPlan | null {
+  if (
+    !current.uiBridge ||
+    current.uiBridge !== release.components.uiBridge ||
+    current.ui.sha512 === release.components.ui.sha512 ||
+    (channel === 'stable' && release.channel !== 'stable') ||
+    !(compareReleaseVersions(release.version, version) > 0)
+  )
+    return null
+  return { ...release, changed: ['ui'], uiOnly: true }
+}
+
 export function componentPlan(
   current: ComponentSet,
   version: string,
@@ -95,11 +120,25 @@ export function componentPlan(
     !release ||
     (channel === 'stable' && release.channel !== 'stable') ||
     release.components.shell !== current.shell ||
+    release.components.uiBridge !== current.uiBridge ||
     !(compareReleaseVersions(release.version, version) > 0)
   )
     return null
   const changed = COMPONENTS.filter(
     (kind) => current[kind].sha512 !== release.components[kind].sha512,
   )
-  return { ...release, changed }
+  const { version: target, channel: targetChannel, components, proof } = release
+  return { version: target, channel: targetChannel, components, proof, changed }
+}
+
+/** Offer the UI separately when applying everything would also replace a process. */
+export function nextComponentPlan(
+  current: ComponentSet,
+  version: string,
+  channel: UpdateChannel,
+  release: ComponentRelease,
+): ComponentPlan | null {
+  const all = componentPlan(current, version, channel, release)
+  if (all && all.changed.length <= 1) return all
+  return uiPlan(current, version, channel, release) ?? all
 }

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { UpdateChannel } from '@shared/updates'
 import { readGhRelease, type GhReleaseLookup } from './update-gh'
 import type { Logger } from './log'
-import { isLiteUpdaterRequest, sourcesProvider } from './update-provider'
+import { isLiteUpdaterRequest, sourcesProvider, type FeedDeps } from './update-provider'
 import { GITHUB_SOURCE, type SourceRun } from './update-sources'
 
 const releaseKeys = vi.hoisted(() => [] as string[])
@@ -84,6 +84,7 @@ function addSignedVersion(files: Map<string, Buffer>, base: string, version: str
 }
 
 interface CheckOptions {
+  components?: FeedDeps['components']
   ghRelease?: GhReleaseLookup
   manual?: () => boolean
   channel?: UpdateChannel
@@ -128,6 +129,7 @@ function createProviderHarness(
     FakeToken as unknown as typeof CancellationToken,
     {
       current,
+      components: options.components,
       userAgent: 'Kettu/test',
       log: quiet,
       channel: () => options.channel ?? 'stable',
@@ -209,6 +211,17 @@ describe('Lite release requests', () => {
 })
 
 describe('signed Lite feed', () => {
+  it('rejects a feed behind the running UI but still offers the rest of its release', async () => {
+    const current = '0.2.0-lite'
+    const uiVersion = '0.2.2-lite'
+    const components = { version: current, uiVersion, checked: vi.fn() }
+    const older = await check(current, served({ [GITHUB]: '0.2.1-lite' }), { components })
+    expect(older.downloads).toEqual([])
+    const rest = await check(current, served({ [GITHUB]: uiVersion }), { components })
+    expect(rest.version).toBe(uiVersion)
+    expect(rest.downloads).toHaveLength(1)
+  })
+
   it.each([
     ['beta', PRE_VERSION],
     ['stable', '0.2.3-lite'],

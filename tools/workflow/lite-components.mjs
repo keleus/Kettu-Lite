@@ -79,6 +79,19 @@ function tree(dir, keep = () => true) {
   }
 }
 
+// The renderer can run ahead of the shell only with the same preload, shared contracts,
+// page transport, permissions and Electron runtime. Host code still requires the entire shell.
+tree('out/preload')
+tree(
+  'src/shared',
+  (path) =>
+    !path.includes('node_modules/') && !path.startsWith('locales/') && !path.endsWith('.test.ts'),
+)
+include('src/main/app-page.ts')
+include('src/main/permissions.ts')
+include('electron', JSON.parse(readFileSync('node_modules/electron/package.json', 'utf8')).version)
+const uiBridge = shell.copy().digest('hex')
+
 // settings-schema embeds the release version to choose a fresh profile's update channel.
 for (const quote of ["'", '"', '`']) {
   appCode = appCode.replace(
@@ -88,7 +101,6 @@ for (const quote of ["'", '"', '`']) {
 }
 include(`${main}/app.js`, appCode)
 tree(main, (path) => path !== 'app.js' && !separate.has(path))
-tree('out/preload')
 tree(
   'native',
   (path) =>
@@ -97,11 +109,6 @@ tree(
 )
 tree('build')
 tree('resources', (path) => !/^(?:cua-driver|remote-desktop)\//.test(path))
-tree(
-  'src/shared',
-  (path) =>
-    !path.includes('node_modules/') && !path.startsWith('locales/') && !path.endsWith('.test.ts'),
-)
 for (const dir of ['src/renderer/src/features/tray', 'src/renderer/src/web', 'src/renderer/web'])
   tree(dir)
 for (const file of [
@@ -116,6 +123,6 @@ for (const file of [
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 delete pkg.version
 include('package.json', JSON.stringify(pkg))
-const components = { format: 1, shell: shell.digest('hex'), ui, agent, remote }
+const components = { format: 1, shell: shell.digest('hex'), uiBridge, ui, agent, remote }
 writeFileSync(`${main}/lite-components.json`, JSON.stringify(components, null, 2) + '\n')
 console.log(`Prepared UI, agent and remote packages for shell ${components.shell}`)

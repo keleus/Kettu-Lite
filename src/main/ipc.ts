@@ -1505,6 +1505,22 @@ export function registerIpcHandlers({
   })
   handle('update:running-work', 0, () => quit.runningWork())
   handle('update:restart-confirmed', 0, () => updater.restartConfirmed())
+  handle('update:apply-agent-now', 1, ({ window }, version) => {
+    if (!window || typeof version !== 'string' || !version || version.length > 65)
+      throw new Error('Invalid session service update request')
+    return updater.applyAgentNow(version, async () => {
+      const answer = await dialog.showMessageBox(window, {
+        type: 'warning',
+        message: t('updater.agentNowTitle', { version }),
+        detail: t('updater.agentNowDetail'),
+        buttons: [t('quit.cancel'), t('updater.agentNowConfirm')],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      return answer.response === 1 && !window.isDestroyed()
+    })
+  })
   handle('update:restart-when-idle', 0, () => updater.restartWhenIdle())
   handle('update:cancel-restart-when-idle', 0, () => updater.cancelRestartWhenIdle())
   handle('update:dismiss', 0, () => updater.dismiss())

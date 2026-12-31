@@ -77,6 +77,7 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
   const hostName = useWebHostStore((s) => s.host?.name ?? '')
   const current = useUpdatesStore((s) => s.status?.current)
   const shell = useUpdatesStore((s) => s.status?.shellVersion)
+  const ui = useUpdatesStore((s) => s.status?.uiVersion)
   return (
     <>
       <PageHeader id="settings-about" title={t('sections.about')}>
@@ -115,6 +116,11 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
             </small>
           ) : (
             <Skel width={176} className="mt-1" />
+          )}
+          {!isWeb && ui && ui !== current && (
+            <small data-selectable="" className="k-num">
+              {t('updates:app.uiVersion', { version: ui })}
+            </small>
           )}
           {!isWeb && shell && current && shell !== current && (
             <small data-selectable="" className="k-num">

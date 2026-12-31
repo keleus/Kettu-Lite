@@ -451,6 +451,7 @@ export type MainToHost =
       release?: boolean
     }
   | { type: 'host:renew-if-idle' }
+  | { type: 'host:renew-confirmed' }
   | { type: 'host:shutdown' }
 
 /**

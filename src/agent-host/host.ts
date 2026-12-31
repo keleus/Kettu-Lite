@@ -8248,19 +8248,21 @@ export class AgentHost {
   }
 
   /** Check and stop accepting work on the same event-loop turn, before the first await. */
-  async renewIfIdle(): Promise<void> {
+  async renewForUpdate(confirmed: boolean): Promise<void> {
     const { send, exit } = this.options
     if (
       !exit ||
       this.startupLoading ||
       this.stopping ||
       this.folderChange.state().current ||
-      this.hub.activeRequestCount ||
-      this.activeWorkflowPlans.size ||
-      this.tasks.startingTasks().length ||
-      this.tasks.hasRunningTask() ||
-      this.routines.activeRuns().length ||
-      !this.sessions.canRenew()
+      (!confirmed &&
+        (this.hub.activeRequestCount ||
+          this.activeWorkflowPlans.size ||
+          this.tasks.startingTasks().length ||
+          this.tasks.hasRunningTask() ||
+          this.routines.activeRuns().length ||
+          this.agents.hasRunningHarness() ||
+          !this.sessions.canRenew()))
     ) {
       send({ type: 'host:renew-deferred' })
       return

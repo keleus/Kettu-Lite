@@ -424,6 +424,13 @@ export function FleetUpdateCard() {
                         )}
                         {node.phase === 'waiting_idle' && (
                           <>
+                            {node.isSelf &&
+                              !isWeb &&
+                              node.status?.components?.includes('agent') && (
+                                <SetButton size="sm" disabled={busy} onClick={restartLocalToFinish}>
+                                  {t('app.manage')}
+                                </SetButton>
+                              )}
                             <SetButton
                               variant="ghost"
                               size="sm"

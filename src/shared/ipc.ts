@@ -648,6 +648,7 @@ export interface IpcInvokeContract
   'update:cancel': { args: []; result: void }
   'update:restart': { args: []; result: void }
   'update:running-work': { args: []; result: RunningWork }
+  'update:apply-agent-now': { args: [version: string]; result: boolean }
   'update:restart-confirmed': { args: []; result: void }
   'update:restart-when-idle': { args: []; result: void }
   'update:cancel-restart-when-idle': { args: []; result: void }
@@ -2049,6 +2050,8 @@ export interface KettuApi
     runningWork(): Promise<RunningWork>
     /** Restart into the ready update from the dialog that showed the work it stops. */
     restartConfirmed(): Promise<void>
+    /** Desktop only. Main asks before stopping the running session service. */
+    applyAgentNow?(version: string): Promise<boolean>
     /** Restart into the ready update by itself once the working sessions finish. */
     restartWhenIdle(): Promise<void>
     /** Stops waiting to restart; the update stays ready. */

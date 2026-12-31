@@ -27,11 +27,11 @@ On Apple Silicon Macs, use the DMG for the first installation and for one last m
 
 Compatible releases use the signed manifest to download just the components that changed. In Settings → Updates, **Download, let me install** waits for you to apply the update. **Download, install on quit** also stages it for the next launch when you quit normally. You can apply a downloaded component update without quitting Kettu.
 
-- The desktop interface, including the model picker, refreshes after windows save their drafts and finish editing. Sessions, terminals and device connections stay open.
-- The session service waits for running work and approvals to finish before restarting.
+- When a compatible interface update ships alongside service or app changes, Kettu offers the interface first. Windows refresh after you finish editing and drafts are saved. Sessions, terminals and device connections stay open. The remaining update is offered separately.
+- The session service waits for all running harnesses to exit, even between turns. Choose **Update service now** to interrupt local work and restart the service immediately. Saved sessions are retained. After you apply the service update, you can also quit normally to finish it on the next launch.
 - Device connections wait for pairing, transfers and port forwarding to finish. Paired devices may briefly reconnect. Local sessions keep running.
 
-Component updates leave the signed app on disk untouched. Settings → About shows the installed version separately when it differs from the running version. Changes to the app shell, native helpers or shared interfaces still require a full update and may trigger a macOS Keychain prompt.
+Component updates leave the signed app on disk untouched. Settings → About lists separate interface and installed app versions when they differ from the running version. Changes to the app shell or native helpers still require a full update and may trigger a macOS Keychain prompt. The interface can update first only if both releases have matching signed interface compatibility data. A change to the preload or shared contracts requires updating the app first.
 
 Each release includes an Apple Silicon DMG, an update ZIP and three `.pack` files. Packaging and signing run locally on an Apple Silicon Mac with Xcode 26 or later and Rust. From a clean, checked-out `main`, run `bash tools/workflow/package-lite.sh X.Y.Z-beta.N notes.md` for a beta or use `X.Y.Z` for a stable version. The script adds the Lite marker to the app version, file names and signed manifest. Use the resulting `vX.Y.Z-beta.N.lite` or `vX.Y.Z-lite` tag when publishing.
 

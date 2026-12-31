@@ -376,6 +376,9 @@
     "checkFirst": "Check for updates before downloading one"
   },
   "updater": {
+    "agentNowTitle": "Update the session service to {{version}} now?",
+    "agentNowDetail": "This will stop all local harnesses, interrupt active turns, approvals and background work, and restart the session service. Saved conversations remain available. Kettu stays open.",
+    "agentNowConfirm": "Stop and update",
     "offDevelopment": "Updates are off in development builds",
     "offPackageManager": "Updates for this installation come from the package manager",
     "nothingToDownload": "There is no update to download",

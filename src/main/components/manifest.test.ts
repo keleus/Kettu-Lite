@@ -1,7 +1,13 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { updateFileMessage } from '../update-sources'
-import { componentPlan, readComponentRelease, type ComponentSet } from './manifest'
+import {
+  componentPlan,
+  nextComponentPlan,
+  readComponentRelease,
+  uiPlan,
+  type ComponentSet,
+} from './manifest'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const keys = [Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('base64')]
@@ -35,6 +41,7 @@ describe('Lite component trust boundary', () => {
   it('refuses unsupported, malformed and unbounded packages even with a valid signature', () => {
     for (const change of [
       { shell: 'bad' },
+      { uiBridge: 'bad' },
       { format: 2 },
       { ui: null },
       { agent: { ...base.agent, size: 2 ** 31 } },
@@ -47,6 +54,40 @@ describe('Lite component trust boundary', () => {
     for (const version of ['../2-lite', '1.01.0-lite', '1.0.0-beta.01.lite']) {
       expect(readComponentRelease(proof(base, version), keys)).toBeNull()
     }
+  })
+
+  it('allows only the signed UI across shells with matching renderer contracts', () => {
+    const current = { ...base, uiBridge: 'c'.repeat(64) }
+    const next = { ...current, shell: 'b'.repeat(64), ui: asset(4), agent: asset(5) }
+    const release = readComponentRelease(proof(next), keys)!
+    const plan = (from = current, target = release) => uiPlan(from, '1.0.0-lite', 'stable', target)
+    expect(plan()).toMatchObject({ changed: ['ui'], uiOnly: true })
+    expect(componentPlan(current, '1.0.0-lite', 'stable', release)).toBeNull()
+    expect(plan({ ...current, uiBridge: 'd'.repeat(64) })).toBeNull()
+    const mismatched = { ...current, shell: next.shell, uiBridge: 'd'.repeat(64) }
+    expect(nextComponentPlan(mismatched, '1.0.0-lite', 'stable', release)).toBeNull()
+    expect(plan({ ...current, ui: next.ui })).toBeNull()
+    expect(uiPlan(base, '1.0.0-lite', 'stable', release)).toBeNull()
+    expect(uiPlan(current, release.version, 'stable', release)).toBeNull()
+    expect(plan(current, readComponentRelease(proof(next, '1.0.1-beta.1.lite'), keys)!)).toBeNull()
+    const legacy = readComponentRelease(proof({ ...base, shell: next.shell, ui: next.ui }), keys)!
+    expect(uiPlan(base, '1.0.0-lite', 'stable', legacy)).toBeNull()
+  })
+
+  it('keeps the signed service update available after applying only the renderer', () => {
+    const current = { ...base, uiBridge: 'c'.repeat(64) }
+    const next = { ...current, ui: asset(4), agent: asset(5), remote: asset(6) }
+    const release = readComponentRelease(proof(next), keys)!
+    const first = nextComponentPlan(current, '1.0.0-lite', 'stable', release)!
+    expect(first).toMatchObject({ changed: ['ui'], uiOnly: true })
+    const after = { ...current, ui: next.ui }
+    const rest = componentPlan(after, '1.0.0-lite', 'stable', first)
+    expect(rest?.changed).toEqual(['agent', 'remote'])
+    expect(rest?.uiOnly).toBeUndefined()
+    expect(nextComponentPlan(after, '1.0.0-lite', 'stable', release)).toEqual(rest)
+    expect(
+      nextComponentPlan({ ...next, ui: current.ui }, '1.0.0-lite', 'stable', release)?.uiOnly,
+    ).toBeUndefined()
   })
 
   it('compares authenticated code digests, binds the shell and channel and prevents downgrades', () => {

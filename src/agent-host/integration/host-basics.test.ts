@@ -66,6 +66,35 @@ describe('the last used agent (#8054, #6874)', () => {
   })
 })
 
+it('defers host renewal between turns without dropping an attached agent', async () => {
+  const exit = vi.fn()
+  const host = await startTestHost({ fakeAs: ['pi'], onExit: exit })
+  try {
+    const window = host.connect()
+    const session = await window.request('sessions.create', {
+      projectPath: host.project,
+      agentId: 'pi',
+      prompt: [{ type: 'text', text: 'hello' }],
+    })
+    await window.open(session.id)
+    await window.untilStatus(session.id, 'ready')
+    const runtime = host.host.agents.runtime('pi')
+    expect(runtime).toBeTruthy()
+    await host.host.renewForUpdate(false)
+    expect(host.sent.at(-1)?.type).toBe('host:renew-deferred')
+    expect(exit).not.toHaveBeenCalled()
+    expect(host.host.agents.runtime('pi')).toBe(runtime)
+    expect(runtime?.connection.isClosed).toBe(false)
+
+    await host.host.renewForUpdate(true)
+    expect(host.sent.some((message) => message.type === 'host:updating')).toBe(true)
+    expect(exit).toHaveBeenCalledOnce()
+    expect(runtime?.connection.isClosed).toBe(true)
+  } finally {
+    await host.stop()
+  }
+})
+
 describe('listing translation', () => {
   it('says that no agent can translate, and logs it without the text', async () => {
     // Without deletion no session can be hidden, so nothing may run in the background.
