@@ -23,6 +23,7 @@ export const INTEGRATION_TESTS = [
  */
 export const ISOLATED_UNIT_TESTS = [
   'src/daemon/package-download.test.ts',
+  'src/daemon/run-signals.test.ts',
   'src/main/ipc.test.ts',
   'src/main/onboarding-network.test.ts',
   'src/main/updater-channel.test.ts',
