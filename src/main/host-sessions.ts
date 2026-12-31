@@ -19,6 +19,7 @@ import type { PortError } from '@shared/port-rpc'
 import { DEVICE_ID } from '@shared/remote/device'
 import { isHostOnDemandStandby, type HostStatus } from '@shared/remote/hosts'
 import { MAX_MEDIA_STREAMS, type MediaReadParams } from '@shared/remote/streams'
+import { rawSessionId } from '@shared/session-keys'
 import { t } from './i18n'
 import { createLogger } from './log'
 import { onPageGone } from './page-cleanup'
@@ -228,8 +229,10 @@ export interface HostSessionsOptions {
   browserEvent?(hostId: string, event: unknown): void
   /** What a host says needs its owner, for this computer's notifications; windows never see it. */
   attention?(hostId: string, attention: unknown): void
-  /** The host's session ended. */
+  /** A host's session ended. */
   ended?(hostId: string): void
+  /** A window reported which sessions on a remote host it currently shows in front. */
+  shown?(hostId: string, sessionIds: readonly string[]): void
   /** A session with the host opened, so main's own reads of it may start. */
   opened?(hostId: string): void
   /** Each of a host's events but `attention`, for main's own use; the windows get it as well. */
@@ -261,6 +264,8 @@ const offline = (): PortError => ({
 export class HostSessions {
   private readonly hosts = new Map<string, RelayPort>()
   private readonly windows = new Set<Window>()
+  /** Remote session ids currently shown in front per attached window and host. */
+  private readonly shownByWindow = new Map<Window, Map<string, Set<string>>>()
   private readonly inFlight = new Map<number, InFlight>()
   /** Main's own requests, by id, with their host and method, whose answers go nowhere. */
   private readonly own = new Map<number, { hostId: string; method: string }>()
@@ -330,6 +335,15 @@ export class HostSessions {
   /** The remote host that owns `sessionId`, as learned from trusted host replies, or null. */
   hostOfSession(sessionId: string): string | null {
     return this.remoteSessions.get(sessionId) ?? null
+  }
+
+  /** Whether any attached window currently shows `sessionId` on `hostId`. */
+  isSessionShown(hostId: string, sessionId: string): boolean {
+    const raw = rawSessionId(sessionId)
+    for (const byHost of this.shownByWindow.values()) {
+      if (byHost.get(hostId)?.has(raw)) return true
+    }
+    return false
   }
 
   /** The session ended: its requests fail, and the windows hear of it. */
@@ -457,6 +471,10 @@ export class HostSessions {
     this.hosts.delete(hostId)
     this.unsupportedMethods.delete(hostId)
     this.mediaReadsInFlight.delete(hostId)
+    for (const [window, byHost] of this.shownByWindow) {
+      byHost.delete(hostId)
+      if (byHost.size === 0) this.shownByWindow.delete(window)
+    }
     const queuedMedia = this.mediaReadQueue.get(hostId) ?? []
     this.mediaReadQueue.delete(hostId)
     port.close()
@@ -483,6 +501,7 @@ export class HostSessions {
 
   private detach(window: Window): void {
     if (!this.windows.delete(window)) return
+    this.shownByWindow.delete(window)
     window.leave?.()
     for (const [mainId, request] of [...this.inFlight]) {
       if (request.asker.window === window) {
@@ -527,6 +546,7 @@ export class HostSessions {
         error: { code: 'unknown_method', message: `Unknown method "${String(method)}"` },
       })
     }
+    if (method === 'sessions.show') this.noteWindowShown(window, hostId, params)
     const media = this.options.media
     if (media && method === 'media.open') return this.openMedia(media, asker, hostId, params)
     if (media && method === 'files.read') {
@@ -536,6 +556,28 @@ export class HostSessions {
       return this.ask(botWorkspaceMedia(media, asker, hostId), hostId, method, params)
     }
     this.ask(asker, hostId, method, params)
+  }
+
+  private noteWindowShown(window: Window, hostId: string, params: unknown): void {
+    if (typeof params !== 'object' || params === null) return
+    const raw = (params as { sessionIds?: unknown }).sessionIds
+    if (!Array.isArray(raw)) return
+    const ids = raw
+      .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+      .slice(0, 32)
+      .map((id) => rawSessionId(id))
+    let byHost = this.shownByWindow.get(window)
+    if (ids.length === 0) {
+      byHost?.delete(hostId)
+      if (byHost && byHost.size === 0) this.shownByWindow.delete(window)
+      return
+    }
+    if (!byHost) {
+      byHost = new Map()
+      this.shownByWindow.set(window, byHost)
+    }
+    byHost.set(hostId, new Set(ids))
+    this.options.shown?.(hostId, ids)
   }
 
   private windowAsker(window: Window, hostId: string, id: number): Asker {

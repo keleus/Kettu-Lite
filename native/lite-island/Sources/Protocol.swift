@@ -170,11 +170,13 @@ struct MainMessage: Decodable {
   let order: [String]?
   let removedRequests: [String]?
   let requestOrder: [String]?
-  // pop
+  // pop & clearBotReminder
   let row: String?
   let kind: String?
   let receipt: String?
   let botReminder: Bool?
+  let botReminderKey: String?
+  let key: String?
   let title: String?
   let body: String?
   let label: String?
@@ -190,7 +192,7 @@ struct MainMessage: Decodable {
     case type, version, locale, strings, colorMode, style, display, displayId, reduceMotion
     case stuckAfterMs, seq, rows, requests, summary
     case removedRows, order, removedRequests, requestOrder, row, kind, receipt, title, body, label
-    case id, result, message, notices, mark, percent, action, botReminder
+    case id, result, message, notices, mark, percent, action, botReminder, botReminderKey, key
     case protocolVersion = "protocol"
   }
 }

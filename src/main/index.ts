@@ -1019,6 +1019,8 @@ async function start(): Promise<void> {
         ? settings.get().notifications.updates
         : settings.get().notifications[ATTENTION_SETTING[kind]],
     windowFocused: appFocused,
+    sessionShown: (hostKey, sessionId) =>
+      hostKey !== 'local' && hostSessions.isSessionShown(hostKey, sessionId),
     colorMode,
     reduceMotion: () => shownReduceMotion(settings.get().appearance),
     style: () => settings.get().notifications.islandStyle,
@@ -1346,6 +1348,7 @@ async function start(): Promise<void> {
     onSeen: (sessionId) => {
       closeReminder(sessionId)
       remoteHost.seen(sessionId)
+      island.sessionSeen('local', sessionId)
     },
     onBadge: (count) => setBadgeCount(count),
     onBusy: (counts) => tray.setBusy(counts),
@@ -1710,6 +1713,9 @@ async function start(): Promise<void> {
       trayHostAgents?.ended(hostId)
       agentHost.pushBotRemoteEvent({ kind: 'host_offline', hostId })
       agentHost.pushHostBridgeEvent({ kind: 'host_offline', hostId })
+    },
+    shown: (hostId, sessionIds) => {
+      island.sessionsShown(hostId, sessionIds)
     },
     opened: (hostId) => {
       island.remoteOpened(hostId)

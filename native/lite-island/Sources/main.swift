@@ -144,6 +144,8 @@ func handle(_ line: Data) {
       log("Pop \(message.kind ?? "?") for \(message.row ?? "Kettu"): \(message.title ?? "")")
     }
     model.pop(message)
+  case "clearBotReminder":
+    if let key = message.key { model.clearBotReminder(key: key) }
   case "answered":
     let result = message.result ?? "?"
     log("Answer \(message.id ?? "?"): \(result)\(message.message.map { " (\($0))" } ?? "")")

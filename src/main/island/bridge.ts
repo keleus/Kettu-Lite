@@ -128,6 +128,8 @@ export interface IslandBridgeDeps {
   /** Whether a kind's notification switch is on, which governs the island's pops too. */
   allowed(kind: HostAttention['kind'] | 'update'): boolean
   windowFocused(): boolean
+  /** Whether a window of this app currently shows `sessionId` on `hostKey`. */
+  sessionShown?: (hostKey: string, sessionId: string) => boolean
   colorMode(): ColorMode
   /** Reduced-motion preference (`system` / `always`); defaults to `'system'` when omitted. */
   reduceMotion?: () => ReduceMotion
@@ -273,6 +275,9 @@ export class IslandBridge {
   private readonly answering = new Set<string>()
   private readonly popActions = new Map<string, PopAction>()
   private popSeq = 0
+  /** Opaque deduplication keys for active Bot reminders, keyed by `${hostKey}\0${sessionId}`. */
+  private readonly botReminderKeys = new Map<string, string>()
+  private botReminderKeySeq = 0
   private limitsReadAt = -Infinity
   private readonly hosts = new Map<string, Host>()
   private local: IslandConnection | null = null
@@ -462,7 +467,18 @@ export class IslandBridge {
   remoteEvent(hostId: string, event: unknown): void {
     const host = this.hosts.get(hostId)
     if (!host?.host || typeof event !== 'object' || event === null) return
+    this.noteHostEvent(hostId, event as HostEvent)
     host.feed.event(event as HostEvent)
+  }
+
+  /** Clears any active Bot reminder for a session that became seen or open in a window. */
+  sessionSeen(hostKey: string, sessionId: string): void {
+    this.clearBotReminder(hostKey, sessionId)
+  }
+
+  /** Clears active Bot reminders for sessions reported as currently shown in a window. */
+  sessionsShown(hostKey: string, sessionIds: readonly string[]): void {
+    for (const sessionId of sessionIds) this.clearBotReminder(hostKey, sessionId)
   }
 
   /** What another host says needs the user, popped as this computer's would be. */
@@ -482,11 +498,19 @@ export class IslandBridge {
     if (!attentionTarget(message) || !this.shows(message) || 'taskId' in message) return false
     if (!this.deps.allowed(message.kind)) return false
     const front = 'front' in message ? message.front : undefined
-    if (this.deps.windowFocused() && front?.any) return true
+    const shownHere =
+      'sessionId' in message && message.sessionId
+        ? hostKey === LOCAL
+          ? front?.local === true || (this.deps.sessionShown?.(LOCAL, message.sessionId) ?? false)
+          : (this.deps.sessionShown?.(hostKey, message.sessionId) ?? false)
+        : false
+    if (this.deps.windowFocused() && (front?.any || shownHere)) return true
     if ('sessionId' in message && message.sessionId) {
       const host = this.hosts.get(hostKey)
       const session = host?.feed.sessions.get(message.sessionId)
       if (host && session && isBotSession(session, host.feed.sessions)) {
+        // Do not pop a Bot completion alert when the Bot session is already open in a window.
+        if (message.kind === 'turn-ended' && shownHere) return true
         // Descendants and approval requests stay outside the island. A Bot alert carries
         // only notification text, never a session row, request or open action.
         if (
@@ -501,7 +525,11 @@ export class IslandBridge {
         const title = host.host
           ? t('notifications.onHost', { host: host.host.name, title: name })
           : name
-        return this.sessionPop({ ...message, title }, { row: null, botReminder: true })
+        const botReminderKey = this.botReminderKeyOf(hostKey, message.sessionId)
+        return this.sessionPop(
+          { ...message, title },
+          { row: null, botReminder: true, botReminderKey },
+        )
       }
     }
     // Flush deferred collapsed diffs or queued 50ms batches before emitting a pop so the helper's
@@ -551,7 +579,9 @@ export class IslandBridge {
 
   private sessionPop(
     message: Exclude<HostAttention, { taskId: string } | { kind: 'plan-limit' }>,
-    target: { row: string | null; action?: string } | { row: null; botReminder: true },
+    target:
+      | { row: string | null; action?: string }
+      | { row: null; botReminder: true; botReminderKey: string },
   ): Promise<boolean> | boolean {
     const { title, body } = attentionText(message)
     const background = attentionBackgroundTasks(message)
@@ -669,6 +699,39 @@ export class IslandBridge {
       this.popActions.delete(old)
     }
     return key
+  }
+
+  private botReminderKeyOf(hostKey: string, sessionId: string): string {
+    const id = `${hostKey}\0${sessionId}`
+    let key = this.botReminderKeys.get(id)
+    if (!key) {
+      key = `bot:${++this.botReminderKeySeq}`
+      this.botReminderKeys.set(id, key)
+    }
+    return key
+  }
+
+  private clearBotReminder(hostKey: string, sessionId: string): void {
+    const id = `${hostKey}\0${sessionId}`
+    const key = this.botReminderKeys.get(id)
+    if (!key) return
+    this.botReminderKeys.delete(id)
+    if (this.phase === 'running' && this.supportsBotReminders) {
+      this.send({ type: 'clearBotReminder', key })
+    }
+  }
+
+  private noteHostEvent(hostKey: string, event: HostEvent): void {
+    if (event.type === 'session.removed') {
+      this.clearBotReminder(hostKey, event.sessionId)
+      return
+    }
+    if (event.type === 'session.summary') {
+      const prev = this.hosts.get(hostKey)?.feed.sessions.get(event.summary.id)
+      if (prev?.attention === 'unread' && event.summary.attention !== 'unread') {
+        this.clearBotReminder(hostKey, event.summary.id)
+      }
+    }
   }
 
   private rowKeyOf(hostKey: string, sessionId: string): string | null {
@@ -1138,6 +1201,7 @@ export class IslandBridge {
     })
     const connection = this.deps.connectLocal(
       (event) => {
+        this.noteHostEvent(LOCAL, event)
         feed.event(event)
         this.placed.event(event)
       },
@@ -1223,6 +1287,7 @@ export class IslandBridge {
   private resetHelperState(): void {
     this.answering.clear()
     this.popActions.clear()
+    this.botReminderKeys.clear()
     this.sent = EMPTY_BUILT
     this.wholeText = false
     this.lite = false

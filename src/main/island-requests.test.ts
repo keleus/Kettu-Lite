@@ -234,6 +234,122 @@ describe('Lite notification delivery', () => {
     await stopped
     island.quit()
   })
+
+  it('deduplicates Bot reminders per session, suppresses open sessions, and clears when seen', async () => {
+    vi.useFakeTimers()
+    let listen: (chunk: Uint8Array) => void = () => {}
+    const sent: MainToIsland[] = []
+    const helper: HelperProcess = {
+      write: (line) => void sent.push(JSON.parse(line) as MainToIsland),
+      unread: () => 0,
+      onStdout: (listener) => void (listen = listener),
+      onStderr: () => {},
+      onExit: () => {},
+      kill: () => {},
+    }
+    const emit = (message: IslandToMain) =>
+      listen(new TextEncoder().encode(`${JSON.stringify(message)}\n`))
+    const botSession: SessionSummary = {
+      ...session,
+      id: 'bot-s1',
+      status: 'ready',
+      attention: 'unread',
+      permissionCount: 0,
+      origin: 'bot_main',
+      bot: { botId: 'b1', role: 'main' },
+      title: 'BewlyBot',
+    }
+    const shown = new Set<string>()
+    const bridge = new IslandBridge({
+      enabled: () => true,
+      allowed: () => true,
+      windowFocused: () => false,
+      sessionShown: (hostKey, sessionId) => shown.has(`${hostKey}:${sessionId}`),
+      colorMode: () => 'dark',
+      version: '0.1.113',
+      locale: () => 'en',
+      strings: () => ({}),
+      spawn: async () => helper,
+      connectLocal: () => ({
+        request: async (method) => (method === 'sessions.list' ? [botSession] : []) as never,
+        close: () => {},
+      }),
+      callRemote: async (_hostId, method) => (method === 'sessions.list' ? [botSession] : []),
+      openRemotes: () => ['mac'],
+      open: () => {},
+      updateStatus: () => null,
+      noticeAction: () => {},
+      status: () => {},
+      log: { info: () => {}, warn: () => {}, error: () => {} },
+      now: () => NOW,
+    })
+    bridge.remoteHosts([{ id: 'mac', name: 'Mac mini', platform: 'darwin' }])
+    bridge.firstWindowShown()
+    await vi.advanceTimersByTimeAsync(0)
+    emit({
+      type: 'ready',
+      protocol: ISLAND_PROTOCOL,
+      version: '1.1.0',
+      features: ['liteApprovals', 'popReceipt', 'botReminders'],
+    })
+    await vi.advanceTimersByTimeAsync(COALESCE_MS * 4)
+
+    // Two completions for the same remote Bot session reuse one opaque botReminderKey.
+    const first = bridge.remoteAttention('mac', {
+      kind: 'turn-ended',
+      sessionId: 'bot-s1',
+      title: 'BewlyBot',
+      body: 'First reply',
+    })
+    const firstPop = sent.at(-1)
+    if (firstPop?.type !== 'pop' || !firstPop.receipt) throw new Error('Missing first pop')
+    expect(firstPop.botReminder).toBe(true)
+    expect(firstPop.botReminderKey).toBeTruthy()
+    emit({ type: 'popResult', receipt: firstPop.receipt, shown: true })
+    expect(await first).toBe(true)
+
+    const second = bridge.remoteAttention('mac', {
+      kind: 'turn-ended',
+      sessionId: 'bot-s1',
+      title: 'BewlyBot',
+      body: 'Latest reply',
+    })
+    const secondPop = sent.at(-1)
+    if (secondPop?.type !== 'pop' || !secondPop.receipt) throw new Error('Missing second pop')
+    expect(secondPop.botReminderKey).toBe(firstPop.botReminderKey)
+    emit({ type: 'popResult', receipt: secondPop.receipt, shown: true })
+    expect(await second).toBe(true)
+
+    // Opening the remote Bot session clears the active reminder and suppresses new completions.
+    shown.add('mac:bot-s1')
+    bridge.sessionsShown('mac', ['bot-s1'])
+    expect(sent.at(-1)).toEqual({ type: 'clearBotReminder', key: firstPop.botReminderKey })
+
+    const countBefore = sent.length
+    expect(
+      await bridge.remoteAttention('mac', {
+        kind: 'turn-ended',
+        sessionId: 'bot-s1',
+        title: 'BewlyBot',
+        body: 'Suppressed while open',
+      }),
+    ).toBe(true)
+    expect(sent.length).toBe(countBefore)
+
+    // Local Bot session open in front (`front.local`) also suppresses completion pop.
+    expect(
+      await bridge.attention({
+        kind: 'turn-ended',
+        sessionId: 'bot-s1',
+        title: 'BewlyBot',
+        body: 'Suppressed locally while open',
+        front: { any: true, local: true, devices: [] },
+      }),
+    ).toBe(true)
+    expect(sent.length).toBe(countBefore)
+
+    bridge.quit()
+  })
 })
 
 describe('Lite command summaries', () => {

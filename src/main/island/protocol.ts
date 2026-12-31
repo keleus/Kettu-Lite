@@ -208,6 +208,8 @@ export type MainToIsland =
       kind: PopKind
       receipt?: string
       botReminder?: true
+      /** Opaque per-session deduplication key for Bot reminders. */
+      botReminderKey?: string
       title: string
       body: string
       /** Says the state in place of the kind's own word; an older helper ignores it. */
@@ -219,6 +221,7 @@ export type MainToIsland =
       /** What a click on a pop with no row does, sent back as a notice. */
       action?: string | null
     }
+  | { type: 'clearBotReminder'; key: string }
   | ({ type: 'answered'; id: string } & AnswerResult)
   | { type: 'strings'; locale: string; strings: Record<string, string> }
   | { type: 'appearance'; colorMode: ColorMode; reduceMotion?: ReduceMotion }

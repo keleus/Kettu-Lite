@@ -37,6 +37,7 @@ enum Opener {
 struct Pop: Equatable {
   let id: Int
   let botReminder: Bool
+  let botReminderKey: String?
   let row: String?
   let kind: String
   let title: String
@@ -436,18 +437,37 @@ final class IslandModel: ObservableObject {
     return formatter.string(from: date)
   }
 
+  private func sameBotReminder(_ a: Pop, _ b: Pop) -> Bool {
+    guard a.botReminder && b.botReminder else { return false }
+    if let ak = a.botReminderKey, let bk = b.botReminderKey { return ak == bk }
+    return a.title == b.title
+  }
+
+  private func samePopTarget(_ a: Pop, _ b: Pop) -> Bool {
+    if a.botReminder || b.botReminder { return sameBotReminder(a, b) }
+    return a.row != nil && a.row == b.row
+  }
+
   func pop(_ message: MainMessage) {
     guard let kind = message.kind else { return }
     let receipt = message.receipt
     let item = Pop(
-      id: nextPop, botReminder: message.botReminder == true, row: message.row, kind: kind,
+      id: nextPop, botReminder: message.botReminder == true,
+      botReminderKey: message.botReminderKey, row: message.row, kind: kind,
       title: message.title ?? "", body: message.body ?? "", label: message.label, mark: message.mark,
       percent: message.percent, action: message.action)
     nextPop += 1
     if item.botReminder {
-      guard botReminders.count < Self.maxBotReminders, !(mode == .open && asking) else {
+      let existingIds = Set(botReminders.filter { sameBotReminder($0, item) }.map(\.id))
+      guard (!existingIds.isEmpty || botReminders.count < Self.maxBotReminders),
+        !(mode == .open && asking)
+      else {
         if let receipt { send(.popResult(receipt: receipt, shown: false)) }
         return
+      }
+      if !existingIds.isEmpty {
+        seenBotReminders.subtract(existingIds)
+        botReminders.removeAll { existingIds.contains($0.id) }
       }
       botReminders.insert(item, at: 0)
       collapsed = Self.collapse(rows, model: self)
@@ -469,17 +489,21 @@ final class IslandModel: ObservableObject {
       acknowledgePop(item, receipt: receipt, listed: listed)
       return
     }
-    // A newer pop of the session showing takes its place, as a used-up limit does the failed turn
-    // it stopped.
-    if mode == .grown, let showing = pop, showing.row != nil, showing.row == item.row {
-      pops[0] = item
+    // A newer pop of the session or Bot reminder showing takes its place, as a used-up limit does
+    // the failed turn it stopped.
+    if mode == .grown, let showing = pop, samePopTarget(showing, item) {
+      if let index = pops.firstIndex(where: { $0.id == showing.id }) {
+        pops[index] = item
+      } else {
+        pops.insert(item, at: 0)
+      }
       pop = item
       holdPop()
       acknowledgePop(item, receipt: receipt)
       return
     }
-    // A newer pop of the same session replaces the one waiting in line.
-    pops.removeAll { $0.row != nil && $0.row == item.row && $0.id != pop?.id }
+    // A newer pop of the same session or Bot reminder replaces the one waiting in line.
+    pops.removeAll { samePopTarget($0, item) && $0.id != pop?.id }
     pops.append(item)
     let rank = [
       "permission": 0, "error": 1, "limit-reached": 1, "routine-paused": 2, "limit-near": 2,
@@ -518,16 +542,28 @@ final class IslandModel: ObservableObject {
   }
 
   func dismissBotReminder(_ id: Int) {
-    seenBotReminders.remove(id)
-    botReminders.removeAll { $0.id == id }
+    removeBotReminders([id])
+  }
+
+  func clearBotReminder(key: String) {
+    let ids = Set(botReminders.filter { $0.botReminderKey == key }.map(\.id))
+    guard !ids.isEmpty else { return }
+    removeBotReminders(ids)
+  }
+
+  private func removeBotReminders(_ ids: Set<Int>) {
+    seenBotReminders.subtract(ids)
+    botReminders.removeAll { ids.contains($0.id) }
     collapsed = Self.collapse(rows, model: self)
-    pops.removeAll { $0.id == id }
-    if pop?.id == id {
+    pops.removeAll { ids.contains($0.id) }
+    if let current = pop, ids.contains(current.id) {
       showNextPop()
     } else {
       queued = max(0, pops.count - 1)
     }
-    if mode == .open, botReminders.isEmpty, rows.isEmpty, !botRunning, notices.isEmpty, !asking {
+    if [.hidden, .rest, .collapsed].contains(mode) {
+      setMode(resting)
+    } else if mode == .open, botReminders.isEmpty, rows.isEmpty, !botRunning, notices.isEmpty, !asking {
       collapse()
     }
   }
