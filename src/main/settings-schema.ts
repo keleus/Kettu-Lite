@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import {
   migrateSessionSwitches,
   isKettuBuiltinGroup,
+  isSkillPromptMode,
+  DEFAULT_SKILL_PROMPT,
   KETTU_BUILTIN_GROUPS,
   type KettuBuiltinGroup,
 } from '@shared/kettu-builtin'
@@ -1286,7 +1288,7 @@ function checkMcp(value: unknown, path: string): NonNullable<SettingsPatch['mcp'
   if (value.kettu === undefined) return {}
   const kettu = value.kettu
   if (!isRecord(kettu)) return `"${path}.kettu" must be an object`
-  const allowed = new Set(['off', 'external', 'disabledGroups', 'disabledTools'])
+  const allowed = new Set(['off', 'external', 'disabledGroups', 'disabledTools', 'skillPrompt'])
   const unknown = Object.keys(kettu).find((key) => !allowed.has(key))
   if (unknown) return `Unknown setting "${path}.kettu.${unknown}"`
   const checkedKettu: NonNullable<NonNullable<SettingsPatch['mcp']>['kettu']> = {}
@@ -1310,12 +1312,11 @@ function checkMcp(value: unknown, path: string): NonNullable<SettingsPatch['mcp'
     if (typeof tools === 'string') return tools
     checkedKettu.disabledTools = tools
   }
-  if (
-    checkedKettu.off === undefined &&
-    checkedKettu.external === undefined &&
-    checkedKettu.disabledGroups === undefined &&
-    checkedKettu.disabledTools === undefined
-  ) {
+  if (kettu.skillPrompt !== undefined) {
+    if (!isSkillPromptMode(kettu.skillPrompt)) return `Invalid "${path}.kettu.skillPrompt"`
+    checkedKettu.skillPrompt = kettu.skillPrompt
+  }
+  if (Object.keys(checkedKettu).length === 0) {
     return `"${path}.kettu" must include at least one setting`
   }
   return { kettu: checkedKettu }
@@ -2865,6 +2866,7 @@ export function mergeSettings(
     const baseExternal = resolveExternalMcpSettings(current.mcp.kettu.external)
     const kettu: SettingsFile['mcp']['kettu'] = {
       ...current.mcp.kettu,
+      skillPrompt: patch.mcp.kettu.skillPrompt ?? current.mcp.kettu.skillPrompt,
       off:
         patch.mcp.kettu.off !== undefined ? [...patch.mcp.kettu.off] : [...current.mcp.kettu.off],
       external: patch.mcp.kettu.external
@@ -3978,25 +3980,22 @@ function readMcp(raw: Record<string, unknown>): SettingsFile['mcp'] {
   const external = readExternalMcp(kettu.external)
   const disabledGroups = Array.isArray(kettu.disabledGroups)
     ? [...new Set(kettu.disabledGroups.filter(isKettuBuiltinGroup))]
-    : []
+    : [...(DEFAULT_SETTINGS.mcp.kettu.disabledGroups ?? [])]
   const disabledTools = Array.isArray(kettu.disabledTools)
     ? [
         ...new Set(
           kettu.disabledTools.filter((item): item is string => isText(item, MAX_TOOL_NAME)),
         ),
       ].slice(0, MAX_TOOLS_OFF)
-    : []
+    : [...(DEFAULT_SETTINGS.mcp.kettu.disabledTools ?? [])]
   return {
     kettu: {
       off,
       external,
       splitSessions: true,
-      disabledGroups: Array.isArray(kettu.disabledGroups)
-        ? disabledGroups
-        : [...(DEFAULT_SETTINGS.mcp.kettu.disabledGroups ?? [])],
-      disabledTools: Array.isArray(kettu.disabledTools)
-        ? disabledTools
-        : [...(DEFAULT_SETTINGS.mcp.kettu.disabledTools ?? [])],
+      skillPrompt: isSkillPromptMode(kettu.skillPrompt) ? kettu.skillPrompt : DEFAULT_SKILL_PROMPT,
+      disabledGroups,
+      disabledTools,
     },
   }
 }

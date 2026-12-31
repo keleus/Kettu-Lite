@@ -770,6 +770,7 @@ export class DesktopLocalSyncAdapter implements LocalSyncAdapter {
       mcp: {
         kettuBuiltin: {
           off: file.mcp.kettu.off,
+          skillPrompt: file.mcp.kettu.skillPrompt,
           disabledGroups: file.mcp.kettu.disabledGroups,
           disabledTools: file.mcp.kettu.disabledTools,
         },
@@ -1068,6 +1069,7 @@ export class DesktopLocalSyncAdapter implements LocalSyncAdapter {
           nextKettuMcp = {
             kettu: {
               off: withLocalAgentIds(mcpItem.off, current.mcp.kettu.off),
+              skillPrompt: mcpItem.skillPrompt ?? current.mcp.kettu.skillPrompt,
               disabledGroups: [...mcpItem.disabledGroups],
               disabledTools: [...mcpItem.disabledTools],
             },

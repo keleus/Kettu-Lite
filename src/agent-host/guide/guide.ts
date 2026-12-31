@@ -21,6 +21,7 @@ import {
 export type { GuideFlags, GuideTopic }
 
 export const GUIDE_TOOL = 'read_kettu_guide'
+const INDEX_DESCRIPTION_CHARS = 256
 
 /** A skill Kettu ships, as an agent is handed it. */
 export interface KettuSkill {
@@ -113,28 +114,75 @@ function isTopicEnabled(topic: GuideTopic, flags: GuideFlags): boolean {
   return !spec || on(spec, flags)
 }
 
-// Point to one entry per workflow. Some clients show skill names without descriptions.
+// A client can load a tool directly without ever seeing the other tools or skill descriptions.
 const GUIDE_ENTRIES = new Map<string, [GuideTopic, string]>([
   ['list_sessions', ['sessions', 'For history and session links']],
+  ['get_session', ['sessions', 'For status reports']],
+  ['read_session_history', ['sessions', 'For session links']],
   ['start_session', ['delegation', 'For handoffs and reports']],
+  ['send_message', ['delegation', 'For handoffs']],
+  ['report_delivery', ['delegation', 'For merge reviews']],
   ['render_ui', ['genui', 'For spec examples and submissions']],
 ])
 
+function skillDescription(spec: SkillSpec, flags: GuideFlags): string {
+  return flags.profile?.overrides.get(spec.name)?.description ?? spec.description(flags)
+}
+
+/** Some agents list only skill paths. Keep discovery independent of loading the bodies. */
+export function builtinSkillIndex(
+  flags: GuideFlags,
+  native: boolean,
+  groups: ReadonlySet<string>,
+): string {
+  const rows = SKILL_SPECS.flatMap((spec) => {
+    if (!groups.has(TOPIC_TO_GROUP[spec.topic]) || !isTopicEnabled(spec.topic, flags)) return []
+    const description = skillDescription(spec, flags).replace(/\s+/g, ' ').trim()
+    const chars = Array.from(description)
+    const summary =
+      chars.length > INDEX_DESCRIPTION_CHARS
+        ? chars
+            .slice(0, INDEX_DESCRIPTION_CHARS - 1)
+            .join('')
+            .trimEnd() + '…'
+        : description
+    // Keep a local override from closing the hidden guide block.
+    return [`- \`${native ? spec.name : spec.topic}\` — ${summary.replaceAll('<', '&lt;')}`]
+  })
+  if (!rows.length) return ''
+  const heading = native ? 'Kettu skills' : `Kettu guide topics available through \`${GUIDE_TOOL}\``
+  const lines = [heading, ...rows]
+  if (flags.skillPrompt === 'proactive') {
+    lines.push(
+      native
+        ? 'When a task matches, read the relevant SKILL.md before starting that part of the work.'
+        : `When a task matches, call \`${GUIDE_TOOL}\` with the relevant topic before starting that part of the work.`,
+      "Use only tools available in this session and stay within the user's request. Skip unrelated guides.",
+    )
+  }
+  return lines.join('\n')
+}
+
 export function withGuideReferences(tools: Tool[], flags: GuideFlags, native: boolean): Tool[] {
+  if (flags.skillPrompt === 'manual') return tools
   if (!native && !tools.some((tool) => tool.name === GUIDE_TOOL)) return tools
   const ref = native ? skillRef : toolRef
   return tools.map((tool) => {
     const entry = GUIDE_ENTRIES.get(tool.name)
     if (!entry || !isTopicEnabled(entry[0], flags)) return tool
     const [topic, purpose] = entry
-    const description = `${tool.description} ${purpose}, see ${ref(topic)}.`
+    const hint =
+      flags.skillPrompt === 'proactive'
+        ? `Read ${ref(topic)} before first use.`
+        : `${purpose}, see ${ref(topic)}.`
+    const description = `${tool.description} ${hint}`
     return { ...tool, description }
   })
 }
 
 function buildSkill(spec: SkillSpec, flags: GuideFlags): KettuSkill {
   const override = flags.profile?.overrides.get(spec.name)
-  const description = override?.description ?? spec.description(flags)
+  const description = skillDescription(spec, flags)
   const front = `---\nname: ${spec.name}\ndescription: ${JSON.stringify(description)}\n---\n\n`
   return {
     name: spec.name,
@@ -235,7 +283,11 @@ export function guideTool(flags: GuideFlags): Tool {
     name: GUIDE_TOOL,
     title: 'Read the Kettu guide',
     description:
-      'Read the matching built-in skill for a Kettu workflow or an unfamiliar tool before guessing how to use it. Skip for straightforward calls.',
+      flags.skillPrompt === 'manual'
+        ? 'Read a Kettu guide by topic.'
+        : flags.skillPrompt === 'proactive'
+          ? 'Read the matching guide before starting a Kettu workflow. Reuse it for subsequent calls.'
+          : 'Read the matching built-in skill for a Kettu workflow or an unfamiliar tool before guessing how to use it. Skip for straightforward calls.',
     inputSchema: {
       type: 'object',
       properties: {

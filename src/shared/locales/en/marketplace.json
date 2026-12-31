@@ -3421,6 +3421,17 @@
     },
     "reload": "Reload",
     "presetLabel": "Preset",
+    "skillPrompt": {
+      "title": "Built-in skill prompts",
+      "proactive": "Proactive",
+      "auto": "Auto",
+      "manual": "On demand",
+      "help": {
+        "proactive": "List skills and prompt the agent to read relevant guides and track progress.",
+        "auto": "Show brief descriptions by default. The agent decides when to read a guide.",
+        "manual": "Skip extra descriptions and reminders. Skills and tools stay available on demand."
+      }
+    },
     "localProfile": "Files here reload automatically. Allowlist and app switches both apply. Reconnect the session for cached instructions, native skills or direct connections.",
     "localSkills": "Additional skills — {{names}}",
     "localServers": "Servers in mcp.json — {{names}}",

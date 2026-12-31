@@ -5720,6 +5720,8 @@ export class AgentHost {
     if (!isDeepStrictEqual(previous.mcp.kettu.off, next.mcp.kettu.off)) {
       this.artifactService.refreshRoutes()
       void this.artifactService.notifyBuiltinConfigChanged()
+    } else if (previous.mcp.kettu.skillPrompt !== next.mcp.kettu.skillPrompt) {
+      void this.artifactService.notifyBuiltinConfigChanged()
     }
     this.marketKeysChanged(previous.marketplace.mcp)
     if (JSON.stringify(previous.marketplace.mcp) !== JSON.stringify(next.marketplace.mcp)) {

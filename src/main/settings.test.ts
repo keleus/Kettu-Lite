@@ -203,6 +203,23 @@ describe('plan placement setting', () => {
 })
 
 describe('Kettu 内置 MCP 能力组与单工具裁剪配置校验与合并', () => {
+  it('validates, persists and forwards the built-in skill prompt mode', async () => {
+    const patch = (skillPrompt: unknown) =>
+      validateSettingsPatch({ mcp: { kettu: { skillPrompt } } })
+    await save({ version: 1, mcp: { kettu: { skillPrompt: 'unknown' } } })
+    const store = await SettingsStore.load(dir)
+    expect(store.get().mcp.kettu.skillPrompt).toBe('auto')
+    for (const invalid of ['unknown', null, false, ['auto']]) expect(() => patch(invalid)).toThrow()
+    for (const mode of ['proactive', 'auto', 'manual']) {
+      store.update(patch(mode))
+      store.update({ mcp: { kettu: { off: ['codex'] } } })
+      await store.flush()
+      const saved = (await SettingsStore.load(dir)).get()
+      expect(hostSettings(saved, 'en').mcp.kettu.skillPrompt).toBe(mode)
+      expect(saved.mcp.kettu.disabledTools).toEqual(DEFAULT_SETTINGS.mcp.kettu.disabledTools)
+    }
+  })
+
   it('按字段增量合并 mcp.kettu，改 disabledGroups/disabledTools 不覆盖 off，反之亦然', () => {
     const base = mergeSettings(
       DEFAULT_SETTINGS,

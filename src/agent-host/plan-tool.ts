@@ -37,7 +37,8 @@ export const PLAN_TOOLS: Tool[] = [
     name: PLAN_TOOL,
     title: 'Set plan',
     description:
-      'Track work with several milestones when progress helps the user. Replace the plan as milestones change. Skip quick tasks and duplicate plans. Unavailable to subagents.',
+      'Show live progress for multi-stage work. Update the same plan when a step starts or ends, ' +
+      'including the last step. Skip quick tasks and duplicate trackers. Unavailable to subagents.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -45,7 +46,7 @@ export const PLAN_TOOLS: Tool[] = [
           type: 'array',
           minItems: 1,
           maxItems: MAX_STEPS,
-          description: 'Every step of the plan, in order, replacing the previous list.',
+          description: 'Replace the full list, keeping completed steps. Skip unchanged updates.',
           items: {
             type: 'object',
             properties: {
@@ -54,9 +55,14 @@ export const PLAN_TOOLS: Tool[] = [
                 minLength: 1,
                 maxLength: STEP_CHARS,
                 description:
-                  'A short action label: about 4-12 Chinese characters or 3-6 English words. No explanations.',
+                  "Short action in the user's language, like Verify the fix. Omit numbers and status.",
               },
-              status: { type: 'string', enum: [...STATUSES] },
+              status: {
+                type: 'string',
+                enum: [...STATUSES],
+                description:
+                  'Keep future steps pending, the current one in_progress and only finished ones completed.',
+              },
             },
             required: ['content', 'status'],
             additionalProperties: false,

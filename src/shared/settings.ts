@@ -25,6 +25,8 @@ import {
 import {
   LITE_DEFAULT_GROUPS_OFF,
   LITE_DEFAULT_TOOLS_OFF,
+  DEFAULT_SKILL_PROMPT,
+  type SkillPromptMode,
   type KettuBuiltinGroup,
 } from './kettu-builtin'
 import type { ToolLoopAbortCap } from './tool-loop-guard'
@@ -557,6 +559,7 @@ export interface SettingsFile {
       /** 对外开放 Kettu 内置 MCP 给本机其他 Agent 的配置（旧版主机/测试缺省时按默认关闭处理）。 */
       external?: ExternalMcpSettings
       splitSessions?: true
+      skillPrompt?: SkillPromptMode
       disabledGroups?: KettuBuiltinGroup[]
       disabledTools?: string[]
     }
@@ -1616,6 +1619,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
       off: [],
       external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS },
       splitSessions: true,
+      skillPrompt: DEFAULT_SKILL_PROMPT,
       disabledGroups: [...LITE_DEFAULT_GROUPS_OFF],
       disabledTools: [...LITE_DEFAULT_TOOLS_OFF],
     },
@@ -1783,6 +1787,7 @@ export interface SettingsPatch {
     kettu?: {
       off?: AgentId[]
       external?: Partial<ExternalMcpSettings>
+      skillPrompt?: SkillPromptMode
       disabledGroups?: KettuBuiltinGroup[]
       disabledTools?: string[]
     }

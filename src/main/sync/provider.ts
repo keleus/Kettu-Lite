@@ -34,7 +34,12 @@ import {
   type SyncOptionalDomains,
 } from '@shared/config-sync'
 import { syncedModelEdits } from '@shared/model-edits'
-import type { KettuBuiltinGroup } from '@shared/kettu-builtin'
+import {
+  isSkillPromptMode,
+  type BuiltinMcpFilter,
+  type KettuBuiltinGroup,
+  type SkillPromptMode,
+} from '@shared/kettu-builtin'
 import { syncedKeptRuns } from '@shared/kept-runs'
 import { HANDLE, LISTING_ID, VERSION } from '@shared/market-publish'
 import type { MarketServer, MarketSkill, McpRun, McpSpec, McpValue } from '@shared/marketplace'
@@ -486,6 +491,7 @@ export type PortableSkillItem =
 export type PortableMcpItem =
   | {
       kind: 'kettu_builtin'
+      skillPrompt?: SkillPromptMode
       off: HarnessId[]
       disabledGroups: KettuBuiltinGroup[]
       disabledTools: string[]
@@ -843,10 +849,8 @@ export interface LocalSyncInput {
     custom?: LocalCustomSkillInput[]
   }
   mcp?: {
-    kettuBuiltin?: {
+    kettuBuiltin?: BuiltinMcpFilter & {
       off?: AgentId[]
-      disabledGroups?: KettuBuiltinGroup[]
-      disabledTools?: string[]
       external?: unknown
     }
     servers?: MarketServer[]
@@ -2311,6 +2315,7 @@ export function exportPortableWorkspace(
       const builtin = input.mcp.kettuBuiltin
       const candidate: PortableMcpItem = {
         kind: 'kettu_builtin',
+        ...(isSkillPromptMode(builtin.skillPrompt) && { skillPrompt: builtin.skillPrompt }),
         off: (builtin.off ?? []).filter(isPortableAgent),
         disabledGroups: [...new Set(builtin.disabledGroups ?? [])],
         disabledTools: [...new Set(builtin.disabledTools ?? [])],

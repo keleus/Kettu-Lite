@@ -67,7 +67,8 @@ Daemon、SSH 和 WSL 安装默认使用同一个仓库。可以用 `KETTU_RELEAS
 
 - `builtins.json` 可选。参考[最小示例](./examples/lite/builtins.json)。`gateway` 控制托管服务的路由。`tools`、`skills` 是内置名称白名单，省略该字段时沿用应用开关，空数组关闭该类。白名单只收窄权限，无法恢复已移除功能。关闭整组时对应技能也停用。要仅保留外部 MCP，可以使用 `{"tools":[],"skills":[],"gateway":true}`。
 - `descriptions` 可按工具名覆盖说明，每条最多 2048 个字符，参数格式和权限不变。`instructions.md` 可选，存放自行编写的全局补充说明。默认不添加。
-- `skills/<内置技能名>/SKILL.md` 可替换同名内置技能。文件包含 YAML 头部和正文，参见[会话技能示例](./examples/lite/skills/kettu-sessions/SKILL.md)。支持技能目录的 Agent 读取生成的副本，其他 Agent 可通过 `read_kettu_guide` 获取相同正文。自定义白名单时记得保留所需的 `read_kettu_guide`、`list_skills` 和 `read_skill`。
+- 「设置 → 内置工具 → 内置技能提示」默认选中**自动**，在会话提示词中列出可用技能的简介，每条最多 256 个字符。**积极**还会提醒智能体先读相关指南，并在计划工具可用时跟踪多阶段任务进度。**不主动**省略简介和额外提醒。三档都保留原有权限、技能访问和回复卡片偏好。已缓存旧提示词的会话可能需要重连。
+- `skills/<内置技能名>/SKILL.md` 可替换同名内置技能。文件包含 YAML 头部和正文，参见[会话技能示例](./examples/lite/skills/kettu-sessions/SKILL.md)。支持技能目录的 Agent 可按需读取全文，其他 Agent 可通过 `read_kettu_guide` 按主题读取正文。自定义白名单时记得保留所需的 `read_kettu_guide`、`list_skills` 和 `read_skill`。
 - 在 `builtins.json` 中加入 `"extraSkills": ["project-notes"]` 可加载[自定义技能](./examples/lite/skills/project-notes/SKILL.md)。每个名称对应 `skills/<名称>/SKILL.md`，支持最多 128 个单文件技能。即使 `"skills": []` 也可单独启用。它们对启用 Kettu MCP 的会话可用，使用工具读取技能时还需允许 `list_skills` 和 `read_skill`。本地已安装的同名技能优先。多文件技能、脚本和按 Agent 分配的技能可通过本地安装或 Agent 自己的技能目录管理。
 - 所有文件使用 UTF-8。`builtins.json` 和每个 `SKILL.md` 的上限各为 64 KiB，`instructions.md` 为 16 KiB，`mcp.json` 为 256 KiB。配置格式错误、名称无效、软链接越界或文件不可读时，主机会停用内置工具、技能及通过这些文件管理的服务，在管理页标出问题文件。修正后自动恢复。
 

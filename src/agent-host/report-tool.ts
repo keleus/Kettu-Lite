@@ -14,18 +14,16 @@ export const ERROR_CHARS = REPORT_ERROR_MAX
 export const REPORTS_PER_DAY = 3
 
 const REPORT_GUIDANCE =
-  'Only for problems with Kettu itself: a Kettu tool failing or returning something wrong, an ' +
-  'error of the Kettu app or host, or the user saying something in Kettu is wrong or asking you ' +
-  "to report it. Never for bugs in the user's project, outages or limits of your model " +
-  "provider, or your own mistakes. Write in the user's language so they can read what is sent. " +
-  'Leave out secrets, and quote only the lines of code or conversation the report needs. ' +
-  'The report waits in the thread for the user to send it; nothing is sent by this call.'
+  'Use only for a fault in the Kettu app, host or tools. Give task summaries and test reports ' +
+  'in the reply. Exclude project bugs, provider limits or outages, and your own mistakes. ' +
+  "Write in the user's language. Remove secrets and unrelated code or chat from every field. " +
+  'Only the user can send the draft.'
 
 export const REPORT_TOOLS: Tool[] = [
   {
     name: REPORT_TOOL,
     title: 'Report a problem with Kettu',
-    description: `Drafts a problem report for the Kettu team, which the user reviews and sends. ${REPORT_GUIDANCE}`,
+    description: `Draft a Kettu bug report for the user to review in chat. ${REPORT_GUIDANCE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -33,19 +31,19 @@ export const REPORT_TOOLS: Tool[] = [
           type: 'string',
           minLength: 1,
           maxLength: TITLE_CHARS,
-          description: 'One line that names the problem.',
+          description: 'Name the affected feature and observed symptom in one line.',
         },
         details: {
           type: 'string',
           minLength: 1,
           maxLength: DETAILS_CHARS,
           description:
-            'What you were doing, what you expected, what happened instead, and how to reproduce it.',
+            'Give the known steps to reproduce, expected behavior, actual result and impact. Distinguish observations from suspected causes.',
         },
         error: {
           type: 'string',
           maxLength: ERROR_CHARS,
-          description: 'The error text as Kettu returned it, if there was one.',
+          description: 'Quote the relevant Kettu error with secrets redacted. Omit if none.',
         },
       },
       required: ['title', 'details'],

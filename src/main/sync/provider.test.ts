@@ -364,6 +364,7 @@ describe('sync provider whitelist & sanitization', () => {
         mcp: {
           kettuBuiltin: {
             off: ['codex', 'codex~local'],
+            skillPrompt: 'manual',
             disabledGroups: ['browser'],
             disabledTools: ['browser_navigate'],
             external: { enabled: true, port: 9999 },
@@ -381,6 +382,7 @@ describe('sync provider whitelist & sanitization', () => {
     expect(builtin).toEqual({
       kind: 'kettu_builtin',
       off: ['codex'],
+      skillPrompt: 'manual',
       disabledGroups: ['browser'],
       disabledTools: ['browser_navigate'],
     })

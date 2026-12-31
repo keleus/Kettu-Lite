@@ -35,7 +35,9 @@ export const GENUI_TOOLS: Tool[] = [
     name: RENDER_UI_TOOL,
     title: 'Render interactive UI in session',
     description:
-      'Let the user filter results, adjust inputs or submit a choice in an interactive view. Use a spec or offline HTML. Reuse id to update or resume. Block only with a submit control.',
+      'Let the user filter results, adjust inputs or submit a choice. Create with title and either ' +
+      'spec.body or offline html. Reuse the returned id to update. Use blocking only when a submit ' +
+      'control is present and the answer is needed to proceed.',
     inputSchema: {
       type: 'object',
       properties: {

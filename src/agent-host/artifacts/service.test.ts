@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { KETTU_BUILTIN_GROUPS, type BuiltinMcpFilter } from '@shared/kettu-builtin'
 import { GUIDE_TOOL, kettuSkills } from '../guide/guide'
+import { BuiltinProfile } from '../guide/profile'
 import { SUGGEST_MARKER_PROMPT, SUGGEST_PROMPT, SUGGEST_TOOL } from '../next-message'
 import { PLAN_TOOL } from '../plan-tool'
 import { declared, FIND_TOOL, GATEWAY_TOOL, type ToolListing } from '../tool-gateway'
@@ -112,26 +113,76 @@ describe("the service's instructions", () => {
 })
 
 describe('what an agent reads before it searches its tools', () => {
+  it('varies skill discovery without changing access, explicit instructions or guide bodies', async () => {
+    let skillPrompt: BuiltinMcpFilter['skillPrompt']
+    const instructions = 'Use the project glossary.'
+    const service = new ArtifactService({
+      log: () => {},
+      profile: new BuiltinProfile({ instructions }),
+      plan: {},
+      sessions: {},
+      genui: {},
+      builtinFilter: () => ({ skillPrompt }),
+      disabledBuiltinSkills: () => ['kettu-sessions'],
+    } as unknown as ArtifactServiceDeps)
+    services.push(service)
+    await service.start()
+    const index = (native: boolean) => service.guidePrompt(native, 'all')
+    const list = async () => (await rpc<{ tools: Tool[] }>(service, 'tools/list', {})).tools
+    const initial = await list()
+    const auto = index(true)
+    expect(auto).toContain(instructions)
+    expect(auto).toContain('kettu-genui')
+    expect(auto).not.toContain('kettu-sessions')
+    expect(auto).not.toContain(PLAN_TOOL)
+    skillPrompt = 'proactive'
+    expect(index(true)).toContain(instructions)
+    expect(index(true)).toContain(PLAN_TOOL)
+    expect(index(true)).not.toContain('kettu-sessions')
+    expect(index(false)).toContain(GUIDE_TOOL)
+    expect(service.guidePrompt(true, 'all', false, false)).not.toContain(PLAN_TOOL)
+    skillPrompt = 'manual'
+    expect(index(true)).toBe(instructions)
+    expect(index(false)).toBe(instructions)
+    const manual = await list()
+    expect(manual.map((tool) => tool.name)).toEqual(initial.map((tool) => tool.name))
+    expect(manual.find((tool) => tool.name === 'render_ui')?.description).not.toContain(GUIDE_TOOL)
+    const result = await rpc<CallToolResult>(service, 'tools/call', {
+      name: GUIDE_TOOL,
+      arguments: { topic: 'genui' },
+    })
+    expect(result.isError).not.toBe(true)
+    expect(texts(result)).toContain('# Inline cards')
+    skillPrompt = 'auto'
+    expect(index(true)).toBe(auto)
+  })
+
   // Claude Code and Codex put a server's prompt into their own instructions.
-  it('does not inject a guide or plan paragraph in the server prompt', async () => {
+  it('lists native skill names or readable guide topics without their bodies', async () => {
     const service = await everythingOn()
     const [folderServer] = service.servers('s1', '/repo', 'all', false, true, true)
     const folderPrompt = folderServer?.type === 'http' ? folderServer.prompt : undefined
     expect(folderPrompt).toBe(service.guidePrompt(true, 'all', false, true, 's1'))
-    expect(folderPrompt).toBe('')
+    expect(folderPrompt).toContain('`kettu-sessions`')
+    expect(folderPrompt).not.toContain(GUIDE_TOOL)
 
     const [guideServer] = service.servers('s2', '/repo', 'all', false, true, false)
     const guideServerPrompt = guideServer?.type === 'http' ? guideServer.prompt : undefined
     expect(guideServerPrompt).toBe(service.guidePrompt(false, 'all', false, true, 's2'))
-    expect(guideServerPrompt).toBe('')
-    expect(guideServerPrompt).not.toContain('kettu-* skills')
+    expect(guideServerPrompt).toContain(GUIDE_TOOL)
+    expect(guideServerPrompt).toContain('`sessions`')
+    expect(guideServerPrompt).not.toContain('kettu-sessions')
+    for (const prompt of [folderPrompt, guideServerPrompt]) {
+      expect(prompt).not.toContain('# Kettu sessions')
+      expect(prompt).not.toContain(PLAN_TOOL)
+    }
   })
 
   it('keeps the plan tool optional with every listing and skill route', async () => {
     const service = await everythingOn()
     for (const listing of ['all', 'core', 'tiered'] as const) {
       for (const skills of [true, false]) {
-        expect(service.guidePrompt(skills, listing)).toBe('')
+        expect(service.guidePrompt(skills, listing)).not.toContain(PLAN_TOOL)
         expect(service.guidePrompt(skills, listing, false, false)).not.toContain('set_plan')
       }
     }
@@ -255,7 +306,7 @@ describe('per-grant built-in plan and hidden-marker suggestions (#3185)', () => 
     expect(legacyNames).toContain(SUGGEST_TOOL)
 
     const legacyGuide = service.guidePrompt(false, 'core', 'tool', true)
-    expect(legacyGuide).toBe(SUGGEST_PROMPT)
+    expect(legacyGuide).toBe(service.guidePrompt(false, 'core') + '\n\n' + SUGGEST_PROMPT)
     expect(legacyGuide).toContain(SUGGEST_PROMPT)
     expect(legacyGuide).not.toContain(SUGGEST_MARKER_PROMPT)
 
@@ -652,7 +703,9 @@ describe('on-demand browser verification guidance (#7489)', () => {
 
     for (const skills of [true, false]) {
       const prompt = service.guidePrompt(skills, 'all', false, true)
-      expect(prompt).toBe('')
+      expect(prompt).not.toContain('visible UI or interaction changes')
+      expect(prompt).not.toContain('AGENTS.md')
+      expect(prompt).not.toContain('browser_navigate')
     }
     const { instructions } = await rpc<{ instructions?: string }>(service, 'initialize', INITIALIZE)
     expect(instructions).not.toContain('visible UI or interaction changes')
@@ -721,7 +774,8 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     const [codexServer] = service.servers('codex-1', '/repo', 'tiered', false, true, true)
     expect(codexServer?.type).toBe('http')
     if (codexServer?.type !== 'http') throw new Error('Expected HTTP server')
-    expect(codexServer.prompt).toBe('')
+    expect(codexServer.prompt).toContain('`kettu-genui`')
+    expect(codexServer.prompt).not.toContain(GUIDE_TOOL)
     for (const leaked of [
       'kettu-terminals',
       'kettu-browser',
@@ -784,7 +838,9 @@ describe('内置 MCP 与内置 Skills 彻底关闭后的上下文裁剪 (#6109)'
     expect(agyServer?.type).toBe('http')
     if (agyServer?.type !== 'http') throw new Error('Expected HTTP server')
     const agyGuide = service.guidePrompt(false, 'core', 'marker', false, 'agy-1')
-    expect(agyGuide).toBe(SUGGEST_MARKER_PROMPT)
+    expect(agyGuide).toContain(GUIDE_TOOL)
+    expect(agyGuide).toContain('`genui`')
+    expect(agyGuide).toContain(SUGGEST_MARKER_PROMPT)
     expect(agyGuide).not.toContain('or your memory')
     expect(agyGuide).not.toContain('terminals')
     expect(agyGuide).not.toContain('browser_navigate')

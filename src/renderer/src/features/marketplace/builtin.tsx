@@ -31,6 +31,8 @@ import type { McpToolGroup, McpToolSummary } from '@shared/agent-host'
 import { resolveExternalMcpSettings, type ExternalMcpStatus } from '@shared/external-mcp'
 import {
   BUILTIN_GROUP_SKILL,
+  DEFAULT_SKILL_PROMPT,
+  SKILL_PROMPT_MODES,
   isBuiltinToolDisabled,
   matchBuiltinPreset,
   type BuiltinMcpPresetId,
@@ -46,7 +48,8 @@ import { LITE_SERVER_PREFIX } from '@shared/lite'
 import { changedCount, tokensOf } from '@shared/mcp-insight'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
-import { SettingSwitch } from '@renderer/features/settings/controls'
+import { ControlError, Segmented, SettingSwitch } from '@renderer/features/settings/controls'
+import { useApply } from '@renderer/features/settings/use-apply'
 import { useTokenUnit } from '@renderer/hooks/use-token-unit'
 import { copyOrTell, copyWithToast } from '@renderer/lib/clipboard'
 import { tokens } from '@renderer/lib/format'
@@ -252,6 +255,7 @@ export function BuiltInPage() {
           </MarketPick>
         </div>
       )}
+      {parts.length > 0 && <SkillPromptChoice />}
       {!running && (
         <p className="mkt-note" role="status">
           <MarketStatus tone="warn">{t('kettu.notRunning')}</MarketStatus>
@@ -313,6 +317,49 @@ export function BuiltInPage() {
       <AgentsShelf />
       <OtherAppsShelf external={external} cli={cli} />
     </>
+  )
+}
+
+function SkillPromptChoice() {
+  const { t } = useTranslation('marketplace')
+  const { useSettingsStore } = useHostScope()
+  const mode = useSettingsStore((s) => s.settings.mcp.kettu.skillPrompt ?? DEFAULT_SKILL_PROMPT)
+  const [apply, error] = useApply()
+  const label = t('builtinPage.skillPrompt.title')
+  return (
+    <Tray className="mb-4">
+      <TrayLine
+        icon={SparklesIcon}
+        title={label}
+        line={
+          <span className="grid" aria-live="polite">
+            {SKILL_PROMPT_MODES.map((value) => (
+              <span
+                key={value}
+                className="col-start-1 row-start-1 aria-hidden:invisible"
+                aria-hidden={value !== mode}
+              >
+                {t(`builtinPage.skillPrompt.help.${value}`)}
+              </span>
+            ))}
+          </span>
+        }
+        className="flex-wrap [&>div:first-of-type]:basis-52!"
+      >
+        <div className="max-w-full flex-none!">
+          <Segmented
+            label={label}
+            value={mode}
+            options={SKILL_PROMPT_MODES.map((value) => ({
+              value,
+              label: t(`builtinPage.skillPrompt.${value}`),
+            }))}
+            onChange={(skillPrompt) => void apply({ mcp: { kettu: { skillPrompt } } })}
+          />
+          <ControlError error={error} wrap />
+        </div>
+      </TrayLine>
+    </Tray>
   )
 }
 

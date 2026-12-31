@@ -159,8 +159,17 @@ export const BUILTIN_MCP_PRESETS: Readonly<
   ],
 }
 
+export const SKILL_PROMPT_MODES = ['proactive', 'auto', 'manual'] as const
+export type SkillPromptMode = (typeof SKILL_PROMPT_MODES)[number]
+export const DEFAULT_SKILL_PROMPT = 'auto'
+
+export function isSkillPromptMode(value: unknown): value is SkillPromptMode {
+  return SKILL_PROMPT_MODES.some((mode) => mode === value)
+}
+
 /** 内置 MCP 过滤配置切片（对应 `settings.mcp.kettu` 中的裁剪字段）。 */
 export interface BuiltinMcpFilter {
+  skillPrompt?: SkillPromptMode
   disabledGroups?: readonly KettuBuiltinGroup[]
   disabledTools?: readonly string[]
 }

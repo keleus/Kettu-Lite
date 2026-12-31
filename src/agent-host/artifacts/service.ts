@@ -132,7 +132,8 @@ import {
 } from '../workflow/tools'
 import { pathKey } from '../paths'
 import type { Platform } from '@shared/platform'
-import { replyCardsPrompt, type ReplyCardMode, type ReplyCardOffer } from '@shared/reply-cards'
+import type { ReplyCardMode, ReplyCardOffer } from '@shared/reply-cards'
+import { sessionToolPrompt } from './session-tool-prompt'
 import { CARD_TOOLS, isCardToolName, type CardTools } from '../reply-cards/tools'
 import { isReportToolName, REPORT_TOOL, ReportTools, type ReportToolsDeps } from '../report-tool'
 import { COMPUTER_TOOLS } from '../computer/tools'
@@ -1193,6 +1194,7 @@ export class ArtifactService {
     const disabledSkills = this.deps.disabledBuiltinSkills?.()
     return {
       profile: this.deps.profile,
+      skillPrompt: filter?.skillPrompt,
       computer: this.computerOn,
       market: this.marketOn,
       ...(this.deps.extensions !== undefined ? { extensions: true } : {}),
@@ -1259,23 +1261,27 @@ export class ArtifactService {
     return this.deps.devices?.found?.() !== false
   }
 
-  /** Only opt-in instructions belong in the agent's own prompt. */
+  /** Put skill descriptions here once, outside the instructions clients repeat on each tool. */
   guidePrompt(
-    _skills: boolean,
+    skills: boolean,
     _listing?: ToolListing,
     suggests: ServiceSuggestMode = false,
-    _plan?: boolean,
+    plan = true,
     sessionId?: string,
   ): string {
     const id = sessionId ?? null
     const key = id === null ? undefined : this.sessions.get(id)
     const grant = key === undefined ? undefined : this.grants.get(key)
-    if (this.noBuiltins(this.allTools(grant, id))) return this.deps.profile?.instructions ?? ''
-    const cards = this.deps.replyCards?.()
+    const tools = this.allTools(grant, id)
+    if (this.noBuiltins(tools)) return this.deps.profile?.instructions ?? ''
     const mode = normalizeSuggestMode(suggests)
     return [
       this.deps.profile?.instructions,
-      cards && replyCardsPrompt(cards.mode, cards.offers),
+      sessionToolPrompt(tools, skills ? this.guideFlags : this.guideFlagsFor(id), {
+        native: skills,
+        plan,
+        cards: this.deps.replyCards?.(),
+      }),
       mode === 'tool' &&
         this.suggestTools &&
         !this.isToolDisabledForSession(SUGGEST_TOOL, id) &&

@@ -327,7 +327,12 @@ export const WORKFLOW_TOOLS: Tool[] = [
             'In place of a report: what you ask the user, such as to approve an action. The step ' +
             'stays open until they reply in this session.',
         },
-        note: { type: 'string', maxLength: REPORT_NOTE_CHARS },
+        note: {
+          type: 'string',
+          maxLength: REPORT_NOTE_CHARS,
+          description:
+            'Lead with the outcome. Include the requested handoff, file paths, verification results and unresolved issues relevant to the next step.',
+        },
         deliverables: {
           type: 'array',
           maxItems: MAX_STEP_DELIVERABLES,

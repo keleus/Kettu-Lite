@@ -3300,6 +3300,17 @@
     },
     "reload": "重新加载",
     "presetLabel": "预设",
+    "skillPrompt": {
+      "title": "内置技能提示",
+      "proactive": "积极",
+      "auto": "自动",
+      "manual": "不主动",
+      "help": {
+        "proactive": "列出技能简介，提醒智能体先读相关指南，并在多阶段任务中更新进度。",
+        "auto": "默认列出技能简介，由智能体判断何时阅读指南。",
+        "manual": "不额外列出简介或提醒使用。技能和工具仍可按需调用。"
+      }
+    },
     "localProfile": "此目录的配置自动加载。内置工具受白名单和应用开关共同限制。已注入的提示词、原生技能和直连服务可能需要重新连接会话。",
     "localSkills": "附加技能为 {{names}}",
     "localServers": "mcp.json 中的服务为 {{names}}",

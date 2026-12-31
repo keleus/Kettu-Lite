@@ -12,10 +12,10 @@ export const botDeliveryTool = {
   inputSchema: {
     type: 'object',
     properties: {
-      summary: { type: 'string', description: 'What was done, in one line.' },
+      summary: { type: 'string', description: 'One line describing the change and its effect.' },
       checks: {
         type: 'array',
-        description: 'The checks run before delivering, such as the type check, tests and build.',
+        description: 'Only checks actually run, with their results. Omit unknown counts and times.',
         items: {
           type: 'object',
           properties: {
@@ -86,7 +86,7 @@ export function sessionReviewTool(child: boolean | null): Tool {
         : child
           ? 'Use review_by "parent" to attach a merge review card to the completion report for the dispatching session. Leave a review summary in your final reply.'
           : 'When asked to get a separate review, use review_by "agent" and reviewer_session_id to request a merge review from an existing local agent session.') +
-      ' Use "user" only for an explicit human decision in Inbox. A review does not authorize pushing or merging.',
+      ' Use "user" only for an explicit human decision in Inbox. Give routine completion reports in the reply. A review does not authorize pushing or merging.',
     inputSchema: {
       type: 'object',
       properties: {

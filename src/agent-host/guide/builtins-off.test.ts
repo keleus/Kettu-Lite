@@ -135,10 +135,13 @@ describe('what an agent is told with every built-in tool off', () => {
     expect(header(true, false)).not.toContain('in full')
   })
 
-  it('keeps progress and terminal tools independent of prompt instructions', async () => {
+  it('lists the terminal guide without adding plan or terminal commands', async () => {
     const service = await hostWith([])
-    expect(service.guidePrompt(true, 'all')).toBe('')
-    expect(service.guidePrompt(false, 'core')).toBe('')
+    const native = service.guidePrompt(true, 'all')
+    const fallback = service.guidePrompt(false, 'core')
+    expect(native).toContain('`kettu-terminals`')
+    expect(fallback).toContain('`terminals`')
+    expect(native + fallback).not.toMatch(/set_plan|terminal_run/)
     expect(guideBlock('')).toBe('')
     expect(await instructionsOf(service)).toContain('Never request or enter passwords')
   })
