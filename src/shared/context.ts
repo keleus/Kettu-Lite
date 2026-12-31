@@ -44,3 +44,24 @@ export const contextKey = (count: { used: number; size: number } | null | undefi
 
 /** The least time between two reads of a session's context that nobody asked for by hand. */
 export const CONTEXT_REFRESH_MS = 2_000
+
+/**
+ * The effective context window used for display and usage share: the configured auto-compact
+ * threshold when strictly narrower than the model's full `size`, otherwise `size`.
+ */
+export function effectiveContextWindow(
+  usage: { size: number; autoCompactWindow?: number | null } | null | undefined,
+): number {
+  if (!usage) return 0
+  const size = Number.isFinite(usage.size) ? Math.max(0, usage.size) : 0
+  const compact = usage.autoCompactWindow
+  if (
+    typeof compact === 'number' &&
+    Number.isFinite(compact) &&
+    compact > 0 &&
+    (size === 0 || compact < size)
+  ) {
+    return compact
+  }
+  return size
+}
