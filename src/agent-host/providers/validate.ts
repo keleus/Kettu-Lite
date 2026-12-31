@@ -391,6 +391,11 @@ export function validateApiKeyValue(value: unknown, key = 'apiKey'): string {
   return trimmed
 }
 
+function optionalApiKey(value: unknown): string | null {
+  if (value === null || (typeof value === 'string' && !value.trim())) return null
+  return validateApiKeyValue(value)
+}
+
 function validateAuthKind(value: unknown): ProviderAuthKind {
   if (!isProviderAuthKind(value)) {
     throw invalidParams('authKind must be bearer, x-api-key, or none')
@@ -425,9 +430,7 @@ export function validateProviderCreate(params: unknown): ProviderCreateInput {
   }
   if (o.authKind !== undefined) out.authKind = validateAuthKind(o.authKind)
   if (o.headers !== undefined) out.headers = validateHeaders(o.headers)
-  if (o.apiKey !== undefined) {
-    out.apiKey = o.apiKey === null || o.apiKey === '' ? null : validateApiKeyValue(o.apiKey)
-  }
+  if (o.apiKey !== undefined) out.apiKey = optionalApiKey(o.apiKey)
   if (o.currency !== undefined) {
     out.currency = o.currency === null ? null : validateCurrency(o.currency)
   }
@@ -512,9 +515,7 @@ export function validateProviderTest(params: unknown): ProviderTestInput {
   if (o.headers !== undefined) out.headers = validateHeaders(o.headers)
   if (o.balanceSpec !== undefined) out.balanceSpec = validateBalanceSpec(o.balanceSpec)
   if (o.quotaSpec !== undefined) out.quotaSpec = validateQuotaSpec(o.quotaSpec)
-  if (o.apiKey !== undefined) {
-    out.apiKey = o.apiKey === null || o.apiKey === '' ? null : validateApiKeyValue(o.apiKey)
-  }
+  if (o.apiKey !== undefined) out.apiKey = optionalApiKey(o.apiKey)
   if (o.modelId !== undefined) {
     const modelId = reqString(o, 'modelId', PROVIDER_MAX_MODEL_ID_CHARS)
     if (!isValidModelId(modelId)) {

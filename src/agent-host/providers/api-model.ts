@@ -1,4 +1,4 @@
-import { offeredProviderModels } from '@shared/providers'
+import { offeredProviderModels, providerKeyOptional } from '@shared/providers'
 import type { ApiModel } from '@shared/settings'
 import type { HttpOpener } from '../plugin-runtime/http-open'
 import { askProvider } from '../plugin-runtime/model-request'
@@ -30,8 +30,7 @@ export function directModel(
   const model = offeredProviderModels(provider).find((m) => m.id === choice.model)
   if (!model) throw new Error('API model unavailable')
   const key = library.getSecretKey(provider.id)
-  if (!key && provider.authKind !== 'none' && !provider.isLocal)
-    throw new Error('API key unavailable')
+  if (!key && !providerKeyOptional(provider)) throw new Error('API key unavailable')
   return {
     name: provider.name,
     async ask(request) {

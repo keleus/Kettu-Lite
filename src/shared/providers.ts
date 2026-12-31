@@ -397,6 +397,17 @@ export interface ModelProvider {
 /** The part of a provider that says which of its models are offered. */
 export type ProviderModelSelection = Pick<ModelProvider, 'models' | 'modelsPicked' | 'disabled'>
 
+/** Custom API-only endpoints may accept anonymous requests even when a key scheme is saved. */
+export function providerKeyOptional(
+  provider: Pick<ModelProvider, 'kind' | 'apiOnly' | 'authKind' | 'isLocal'>,
+): boolean {
+  return (
+    provider.isLocal ||
+    provider.authKind === 'none' ||
+    (provider.apiOnly === true && provider.kind === 'custom')
+  )
+}
+
 /** Whether the provider offers no model: it is switched off, or the user unticked all of them. */
 export function providerModelsCleared(provider: Partial<ProviderModelSelection>): boolean {
   if (provider.disabled === true) return true
@@ -474,7 +485,7 @@ export interface ProviderCreateInput {
   endpoints: ProviderEndpoints
   authKind?: ProviderAuthKind
   headers?: Record<string, string>
-  /** Stored encrypted by the host; optional for local gateways. */
+  /** Stored encrypted by the host; optional for local gateways and custom API-only endpoints. */
   apiKey?: string | null
   currency?: string | null
   balanceSpec?: ProviderBalanceSpec | null

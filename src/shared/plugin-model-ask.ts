@@ -4,7 +4,12 @@
 // are only usable by plugins that start agent sessions (`sessions.start`) without `models.ask`.
 
 import type { PluginModelChoice } from './plugin-settings'
-import { offeredProviderModels, type ModelProvider, type ProviderModel } from './providers'
+import {
+  offeredProviderModels,
+  providerKeyOptional,
+  type ModelProvider,
+  type ProviderModel,
+} from './providers'
 
 /** Non-chat models (embeddings, audio, image/video generation) that cannot answer `models.ask`. */
 export const NON_CHAT_MODEL_RE =
@@ -12,10 +17,10 @@ export const NON_CHAT_MODEL_RE =
 
 /** Whether a model provider is enabled and has usable credentials for `models.ask`. */
 export function isModelAskReadyProvider(
-  provider: Pick<ModelProvider, 'disabled' | 'key' | 'authKind' | 'isLocal'>,
+  provider: Pick<ModelProvider, 'disabled' | 'key' | 'authKind' | 'isLocal' | 'kind' | 'apiOnly'>,
 ): boolean {
   if (provider.disabled || provider.key.unconfirmed) return false
-  return provider.key.set || provider.authKind === 'none' || provider.isLocal
+  return provider.key.set || providerKeyOptional(provider)
 }
 
 /**

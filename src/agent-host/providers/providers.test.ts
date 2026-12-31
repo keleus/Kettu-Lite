@@ -4,12 +4,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveProviderRoute } from '@shared/agent-providers'
+import { isModelAskReadyProvider } from '@shared/plugin-model-ask'
 import { directModel, runConfiguredTask } from './api-model'
-import { createHttpOpener } from '../plugin-runtime/http-open'
+import { createHttpOpener, type HttpOpener } from '../plugin-runtime/http-open'
 import { translateThoughtSummary } from '../thought-translation'
 import { ProviderLibrary as HostProviderLibrary } from './library'
 import { loadBundledProviderManifest } from './manifest'
 import { createHostProviderLibraryPort } from './port'
+import { validateApiKeyValue, validateProviderCreate, validateProviderTest } from './validate'
 
 const tempDirs: string[] = []
 
@@ -40,6 +42,47 @@ async function removeTempDirs(): Promise<void> {
 afterEach(removeTempDirs)
 
 describe('API-only providers', () => {
+  it('treats a blank optional key as absent without falling back to a stored key', () => {
+    const input = {
+      name: 'Translator',
+      endpoints: { chat: 'https://example.org/v1' },
+      apiOnly: true,
+    }
+    expect(validateProviderCreate({ ...input, apiKey: '  ' }).apiKey).toBeNull()
+    expect(validateProviderTest({ providerId: 'translator', apiKey: '  ' }).apiKey).toBeNull()
+    expect(validateProviderTest({ providerId: 'translator' }).apiKey).toBeUndefined()
+    expect(() => validateApiKeyValue('  ')).toThrow()
+  })
+
+  it('keeps a missing preset key and an unconfirmed address blocked', async () => {
+    const userDataPath = await makeTempDir()
+    const library = new ProviderLibrary({ userDataPath, saveSecretKey: async () => {} })
+    await library.load()
+    const preset = await library.create({
+      name: 'OpenAI',
+      presetId: 'openai',
+      apiOnly: true,
+      endpoints: { responses: 'https://api.openai.com/v1' },
+      models: [{ id: 'small', contextWindow: null, price: null, enabled: true, source: 'custom' }],
+    })
+    const custom = await library.create({
+      name: 'Translator',
+      apiOnly: true,
+      apiKey: 'direct-test-key',
+      endpoints: { chat: 'https://example.org/v1' },
+      models: preset.models,
+    })
+    const changed = await library.update(custom.id, {
+      endpoints: { chat: 'https://example.net/v1' },
+    })
+    expect(changed.key.unconfirmed).toBe(true)
+    for (const provider of [preset, changed]) {
+      const choice = { mode: 'api' as const, providerId: provider.id, model: 'small' }
+      expect(() => directModel(library, createHttpOpener(), choice)).toThrow()
+      expect(isModelAskReadyProvider(provider)).toBe(false)
+    }
+  })
+
   it('keeps API-only credentials out of harnesses across restarts', async () => {
     const userDataPath = await makeTempDir()
     const options = { userDataPath, saveSecretKey: async () => {} }
@@ -64,11 +107,21 @@ describe('API-only providers', () => {
     expect(await port.readProviderKey(created.id)).toBeNull()
   })
 
-  it('sends a translation to the selected endpoint without starting a harness', async () => {
+  it.each([
+    { authKind: 'bearer', apiKey: 'direct-test-key', auth: 'Bearer direct-test-key' },
+    { authKind: 'x-api-key', apiKey: 'test-key', auth: undefined },
+    { authKind: 'bearer', apiKey: null, auth: undefined },
+    { authKind: 'x-api-key', apiKey: '  ', auth: undefined },
+  ] as const)('translates through $authKind without a harness (#$#)', async (entry) => {
+    const { authKind, apiKey, auth } = entry
+    const xApiKey = authKind === 'x-api-key' ? apiKey.trim() || undefined : undefined
     const server = createServer((request, response) => {
       if (
         request.url !== '/v1/chat/completions' ||
-        request.headers.authorization !== 'Bearer direct-test-key'
+        request.headers.authorization !== auth ||
+        request.headers['x-api-key'] !== xApiKey ||
+        request.headers['x-goog-api-key'] !== undefined ||
+        request.headers['x-tenant'] !== 'test'
       ) {
         response.writeHead(403).end()
         return
@@ -86,20 +139,27 @@ describe('API-only providers', () => {
       const provider = await library.create({
         name: 'Direct',
         apiOnly: true,
-        apiKey: 'direct-test-key',
-        authKind: 'bearer',
-        endpoints: { chat: 'http://127.0.0.1:' + address.port + '/v1' },
+        apiKey,
+        authKind,
+        headers: { 'x-tenant': 'test' },
+        endpoints: { chat: 'https://example.org/v1' },
         models: [
           { id: 'small', contextWindow: null, price: null, enabled: true, source: 'custom' },
         ],
       })
       const setting = { mode: 'api' as const, providerId: provider.id, model: 'small' }
+      const open = createHttpOpener()
+      const local: HttpOpener = (request) => {
+        expect(request.url.href).toBe('https://example.org/v1/chat/completions')
+        const url = new URL(request.url.pathname, 'http://127.0.0.1:' + address.port)
+        return open({ ...request, url })
+      }
       const noAgent = (): never => {
         throw new Error('Unexpected harness access')
       }
       const result = await runConfiguredTask({
         setting,
-        api: (choice) => directModel(library, createHttpOpener(), choice),
+        api: (choice) => directModel(library, local, choice),
         preferredAgentId: null,
         candidates: [],
         inspect: noAgent,
@@ -117,6 +177,7 @@ describe('API-only providers', () => {
       })
       expect(result.value).toEqual({ translation: 'translated', model: 'small' })
       expect(result.target.agentId).toBeNull()
+      expect(isModelAskReadyProvider(provider)).toBe(true)
       await library.update(provider.id, { disabled: true })
       expect(() => directModel(library, createHttpOpener(), setting)).toThrow()
     } finally {
