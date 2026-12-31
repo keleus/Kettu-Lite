@@ -316,6 +316,7 @@ export function useProvidersActions(): ProvidersScopeActions {
           patch.models !== undefined ||
           patch.followPresetUpdates !== undefined ||
           patch.name !== undefined ||
+          patch.apiOnly !== undefined ||
           patch.disabled !== undefined ||
           patch.newModels !== undefined
         return providerMutationQueue.enqueue(mHostKey, providerId, {

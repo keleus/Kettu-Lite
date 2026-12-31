@@ -489,6 +489,10 @@ export function validateProviderUpdate(params: unknown): {
   if (p.addedModelIds !== undefined) {
     patch.addedModelIds = validateAddedModelIds(p.addedModelIds, patch.models ?? [])
   }
+  if (p.apiOnly !== undefined) {
+    if (typeof p.apiOnly !== 'boolean') throw invalidParams('patch.apiOnly must be a boolean')
+    patch.apiOnly = p.apiOnly
+  }
   if (p.disabled !== undefined) {
     if (typeof p.disabled !== 'boolean') throw invalidParams('patch.disabled must be a boolean')
     patch.disabled = p.disabled

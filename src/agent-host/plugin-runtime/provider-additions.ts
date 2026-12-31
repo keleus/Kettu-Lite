@@ -43,7 +43,7 @@ export function refuseOfPlugin(
 ): void {
   const owner = pluginProvider(providerId)
   if (!owner) return
-  const own = ['name', 'icon', 'routeId', 'endpoints', 'authKind'] as const
+  const own = ['name', 'icon', 'routeId', 'endpoints', 'authKind', 'apiOnly'] as const
   if (patch && own.every((field) => patch[field] === undefined)) return
   const plugin = titleOf(owner.pluginId)
   if (plugin) throw new HostError('restricted', t('plugins.providerOfPlugin', { plugin }))

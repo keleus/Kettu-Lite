@@ -40,6 +40,8 @@ import { supportsModelProviders, type AgentProvidersConfig } from '@shared/agent
 import { offeredProviderModels, type ModelProvider } from '@shared/providers'
 import {
   clearedBoundProvidersFor,
+  loadHostModelProviders,
+  reloadHostProvidersList,
   useAgentProvidersStore,
   useHostModelProviders,
 } from '@renderer/stores/agent-providers'
@@ -125,6 +127,11 @@ function useLightModelAgents() {
   const load = useCallback(
     (models: boolean) => {
       const seq = ++loadSeq.current
+      if (models) {
+        const state = useAgentProvidersStore.getState().byHost[hostId ?? '__local__']
+        if (state?.loaded) void reloadHostProvidersList(hostId)
+        else void loadHostModelProviders(hostId, { force: true })
+      }
       void fetchLightAgentsOnce(hostId, request, models).then(
         (list) => {
           if (loadSeq.current !== seq) return

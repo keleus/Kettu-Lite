@@ -153,6 +153,7 @@
       "api": "仅通过 API 调用",
       "apiHint": "用于辅助任务和翻译，不会添加到任何智能体。",
       "apiMissing": "API 模型不可用",
+      "apiToggleUnsupported": "该主机版本较旧，不支持在创建后切换「仅通过 API 调用」。请更新该主机，或删除后重新添加。",
       "name": "轻量任务的模型",
       "description": "用于标题、分支名、提交信息、报告草稿、思考翻译和灵动岛命令摘要。可选择智能体或独立 API 模型。",
       "keywords": "模型 小模型 标题 分支 大纲 提交信息 问题报告 思考翻译 思考 推理 翻译 译文 额度 model small title branch outline commit translate translation thought thinking reasoning",

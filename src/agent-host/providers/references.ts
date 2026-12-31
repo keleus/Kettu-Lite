@@ -70,7 +70,12 @@ export class ProviderReferences {
    * only be unread, so they stay, unused. A plugin may add its own again.
    */
   private async dropMissing(): Promise<void> {
-    const listed = new Set(this.deps.providers().map((provider) => provider.id))
+    const listed = new Set(
+      this.deps
+        .providers()
+        .filter((provider) => !provider.apiOnly)
+        .map((provider) => provider.id),
+    )
     const missing = new Set(
       this.deps.allBound().filter((id) => !listed.has(id) && pluginProvider(id) === null),
     )

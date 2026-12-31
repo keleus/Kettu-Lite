@@ -154,6 +154,7 @@
       "api": "API only",
       "apiHint": "Use for lightweight tasks and translation. Never add these models to an agent.",
       "apiMissing": "API model unavailable",
+      "apiToggleUnsupported": "This host runs an older version that cannot change API-only mode after creation. Update that host, or remove and add the provider again.",
       "name": "Model for lightweight tasks",
       "description": "Use an agent or a direct API model for titles, branches, commits, report drafts, thinking translations and island command summaries.",
       "keywords": "model small title branch outline commit report translate translation thought thinking reasoning credits plan",

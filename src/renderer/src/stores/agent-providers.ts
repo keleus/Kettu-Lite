@@ -596,27 +596,37 @@ export function loadHostModelProviders(
     const failures = [providersRes, configsRes].flatMap((res) =>
       res.status === 'rejected' ? [res.reason as unknown] : [],
     )
-    updateHostState(hostId, (prev) => ({
-      providers:
+    let staleInitialRead = false
+    updateHostState(hostId, (prev) => {
+      const mergedProviders =
         providersRes.status === 'fulfilled'
-          ? (providerMutationQueue.mergeHostReadList(
+          ? providerMutationQueue.mergeHostReadList(
               key,
               providersToken,
               prev.providers,
               providersRes.value,
               (p) => p.id,
-            ) ?? prev.providers)
-          : prev.providers,
-      configs:
+            )
+          : undefined
+      const mergedConfigs =
         configsRes.status === 'fulfilled'
-          ? (agentConfigQueue.mergeHostReadMap(key, configsToken, prev.configs, configsRes.value) ??
-            prev.configs)
-          : prev.configs,
-      loaded: prev.loaded || failures.length === 0,
-      loading: false,
-      error: failures.length > 0 ? errorMessage(failures[0]) : null,
-      unsupported: failures.some((failure) => errorCode(failure) === 'unknown_method'),
-    }))
+          ? agentConfigQueue.mergeHostReadMap(key, configsToken, prev.configs, configsRes.value)
+          : undefined
+      const stale = mergedProviders === null || mergedConfigs === null
+      const loaded = prev.loaded || (failures.length === 0 && !stale)
+      if (!loaded && failures.length === 0 && stale) staleInitialRead = true
+      return {
+        providers: mergedProviders ?? prev.providers,
+        configs: mergedConfigs ?? prev.configs,
+        loaded,
+        loading: false,
+        error: failures.length > 0 ? errorMessage(failures[0]) : null,
+        unsupported: failures.some((failure) => errorCode(failure) === 'unknown_method'),
+      }
+    })
+    if (staleInitialRead) {
+      void loadHostModelProviders(hostId, { force: true })
+    }
   })
   hostReads.set(key, run)
   return run

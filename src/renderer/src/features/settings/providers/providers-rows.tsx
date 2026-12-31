@@ -65,7 +65,9 @@ function MenuModels({ provider }: { provider: ModelProvider }) {
   if (provider.disabled) {
     return <span className="kmp-faint">{t('providers.list.switchedOff')}</span>
   }
-  if (unused) return <span className="kmp-faint">{t('providers.list.notConnected')}</span>
+  if (!provider.apiOnly && unused) {
+    return <span className="kmp-faint">{t('providers.list.notConnected')}</span>
+  }
   const inMenu = provider.models.filter((model) => model.enabled)
   if (inMenu.length === 0)
     return <span className="kmp-faint">{t('providers.list.noneInMenu')}</span>

@@ -1262,6 +1262,10 @@ export class ProviderLibrary implements ProviderLibraryService {
       if (patch.models !== undefined) {
         nextEntry.models = nextEntry.models.map(storedModel)
       }
+      if (patch.apiOnly !== undefined) {
+        if (patch.apiOnly) nextEntry.apiOnly = true
+        else delete nextEntry.apiOnly
+      }
       if (patch.disabled !== undefined) nextEntry.disabled = patch.disabled
       if (patch.newModels !== undefined) nextEntry.newModels = patch.newModels ?? undefined
 

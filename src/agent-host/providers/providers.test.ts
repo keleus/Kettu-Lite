@@ -11,7 +11,13 @@ import { translateThoughtSummary } from '../thought-translation'
 import { ProviderLibrary as HostProviderLibrary } from './library'
 import { loadBundledProviderManifest } from './manifest'
 import { createHostProviderLibraryPort } from './port'
-import { validateApiKeyValue, validateProviderCreate, validateProviderTest } from './validate'
+import { ProviderReferences } from './references'
+import {
+  validateApiKeyValue,
+  validateProviderCreate,
+  validateProviderTest,
+  validateProviderUpdate,
+} from './validate'
 
 const tempDirs: string[] = []
 
@@ -105,6 +111,57 @@ describe('API-only providers', () => {
     expect(await port.getProvider(created.id)).toBeNull()
     expect(port.getProviderSync?.(created.id)).toBeNull()
     expect(await port.readProviderKey(created.id)).toBeNull()
+  })
+
+  it('toggles apiOnly on an existing provider, enforces validation and unbinds harnesses', async () => {
+    const userDataPath = await makeTempDir()
+    const options = { userDataPath, saveSecretKey: async () => {} }
+    const library = new ProviderLibrary(options)
+    await library.load()
+    const created = await library.create({
+      name: 'Gemini',
+      apiKey: 'secret-key',
+      endpoints: { gemini: 'https://generativelanguage.googleapis.com/v1beta' },
+    })
+    expect(created.apiOnly).toBeUndefined()
+
+    expect(validateProviderUpdate({ providerId: created.id, patch: { apiOnly: true } })).toEqual({
+      providerId: created.id,
+      patch: { apiOnly: true },
+    })
+    expect(() =>
+      validateProviderUpdate({ providerId: created.id, patch: { apiOnly: 'yes' } }),
+    ).toThrow()
+
+    const switchedOn = await library.update(created.id, { apiOnly: true })
+    expect(switchedOn.apiOnly).toBe(true)
+    await library.flush()
+
+    const reloaded = new ProviderLibrary(options)
+    await reloaded.load()
+    const port = createHostProviderLibraryPort(reloaded)
+    expect(reloaded.get(created.id)?.apiOnly).toBe(true)
+    expect(await port.listProviders()).toEqual([])
+    expect(await port.readProviderKey(created.id)).toBeNull()
+
+    const unbound: string[] = []
+    const refs = new ProviderReferences({
+      providers: () => reloaded.list(),
+      listComplete: () => true,
+      trustList: () => {},
+      allBound: () => [created.id],
+      unbind: async (id) => {
+        unbound.push(id)
+      },
+      updates: [],
+      log: () => {},
+    })
+    await refs.start()
+    expect(unbound).toEqual([created.id])
+
+    const switchedOff = await reloaded.update(created.id, { apiOnly: false })
+    expect(switchedOff.apiOnly).toBeUndefined()
+    expect(await port.getProvider(created.id)).not.toBeNull()
   })
 
   it.each([

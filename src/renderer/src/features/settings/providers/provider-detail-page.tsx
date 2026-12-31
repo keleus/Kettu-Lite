@@ -227,6 +227,19 @@ function ProviderDetailBody({
       if (mounted.current) setError(errorMessage(e))
     })
   }
+  const toggleApiOnly = (apiOnly: boolean) => {
+    setError(null)
+    void actions
+      .updateProvider(provider.id, { apiOnly })
+      .then((updated) => {
+        if (mounted.current && Boolean(updated.apiOnly) !== apiOnly) {
+          setError(t('general.lightModel.apiToggleUnsupported'))
+        }
+      })
+      .catch((e: unknown) => {
+        if (mounted.current) setError(errorMessage(e))
+      })
+  }
   const test = () =>
     guard(
       runTest(async () => {
@@ -360,11 +373,24 @@ function ProviderDetailBody({
         )
       )}
 
-      {provider.apiOnly ? (
-        <p className="kmp-sec text-secondary">{t('general.lightModel.apiHint')}</p>
-      ) : (
-        <ProviderAgentsSection provider={provider} onError={setError} />
+      {!ofPlugin && (
+        <section className="kmp-sec">
+          <div className="kmp-card">
+            <div className="kmp-row py-2">
+              <span className="flex min-w-0 flex-col">
+                <span>{t('general.lightModel.api')}</span>
+                <small className="text-hint text-tertiary">{t('general.lightModel.apiHint')}</small>
+              </span>
+              <SettingSwitch
+                label={t('general.lightModel.api')}
+                checked={provider.apiOnly === true}
+                onChange={toggleApiOnly}
+              />
+            </div>
+          </div>
+        </section>
       )}
+      {!provider.apiOnly && <ProviderAgentsSection provider={provider} onError={setError} />}
 
       <ProviderModelsSection
         provider={provider}

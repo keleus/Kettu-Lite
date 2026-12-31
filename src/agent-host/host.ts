@@ -11788,8 +11788,13 @@ export class AgentHost {
       'providers.get': ({ providerId }) => this.providers.get(providerId),
       'providers.presets': (params) => this.providers.presets(params ?? undefined),
       'providers.create': (input) => this.providers.create(input),
-      'providers.update': ({ providerId, patch }) =>
-        this.changeable(providerId, patch).update(providerId, patch),
+      'providers.update': async ({ providerId, patch }) => {
+        const updated = await this.changeable(providerId, patch).update(providerId, patch)
+        if (patch.apiOnly === true) {
+          await this.providerReferences.removed(providerId)
+        }
+        return updated
+      },
       'providers.setKey': ({ providerId, apiKey }) =>
         this.changeable(providerId).setKey(providerId, apiKey),
       'providers.confirmKey': ({ providerId, endpoints }) =>
