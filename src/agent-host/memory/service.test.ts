@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentId } from '@shared/agents'
 import { MEMORY_BODY_CHARS, type MemoryScope } from '@shared/memory'
+import { BuiltinMarkdownDriver, contentKey, sha256 } from './builtin-driver'
 import { MemoryError, MemoryService, projectDirName } from './service'
 
 let dir: string
@@ -60,6 +61,53 @@ afterEach(async () => {
 })
 
 describe('MemoryService store', () => {
+  it.each(['removeWithRaw', 'delete'] as const)(
+    'records the deletion when the layer scan misses the entry during %s',
+    async (method) => {
+      const driver = new BuiltinMarkdownDriver({
+        root,
+        log: vi.fn(),
+        projects: () => projects,
+        now: () => now,
+      })
+      const layer = driver.globalLayer()
+      const { entry } = await driver.saveWithRaw(layer, null, draft('Recipe', 'Oven 180'), USER)
+      const read = driver.readEntry.bind(driver)
+      const scan = vi.spyOn(driver, 'readEntry')
+      if (method === 'delete') scan.mockImplementationOnce(read)
+      scan.mockRejectedValueOnce(Object.assign(new Error('read failed'), { code: 'EIO' }))
+
+      if (method === 'removeWithRaw') {
+        const removed = await driver.removeWithRaw(layer, entry.id)
+        expect(removed.before).toContain('Oven 180')
+      } else {
+        expect(await driver.delete({ layer: 'global' }, entry.id)).toBe(true)
+      }
+      expect(await read(layer, entry.id)).toBeNull()
+      expect(await driver.deletions(layer)).toEqual([
+        { id: entry.id, content: sha256(contentKey(entry)) },
+      ])
+    },
+  )
+
+  it('restores a missed entry to the index if deleting its file fails', async () => {
+    const driver = new BuiltinMarkdownDriver({
+      root,
+      log: vi.fn(),
+      projects: () => projects,
+      now: () => now,
+      removeFile: async () => {
+        throw new Error('unlink failed')
+      },
+    })
+    const layer = driver.globalLayer()
+    const { entry } = await driver.saveWithRaw(layer, null, draft('Recipe'), USER)
+    vi.spyOn(driver, 'readEntry').mockRejectedValueOnce(new Error('read failed'))
+    await expect(driver.removeWithRaw(layer, entry.id)).rejects.toThrow('unlink failed')
+    expect(await readFile(path.join(layer.dir, 'MEMORY.md'), 'utf8')).toContain(`(${entry.id}.md)`)
+    expect(await driver.deletions(layer)).toEqual([])
+  })
+
   it('removes only the new copy if a move cannot write the global index', async () => {
     const memory = service()
     const { entry: existing } = await memory.save(GLOBAL, null, draft('Tabs'), USER)
