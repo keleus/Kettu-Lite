@@ -2,7 +2,7 @@
 // `<memoryRoot>/{global,projects/<dir>,bots/<botId>}` with a generated `MEMORY.md` index per layer.
 
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { SYNC_TOMBSTONE_TTL_MS } from '@shared/config-sync'
@@ -463,7 +463,7 @@ export class BuiltinMarkdownDriver implements MemoryBackendDriver {
   ): Promise<{ entry: MemoryEntry; existing: boolean; before: string | null; after: string }> {
     return inLayerTurn(layer, async () => {
       const { entries, existing, before } = await this.checkWrite(layer, id, draft)
-      if (existing !== null) {
+      if (existing !== null && before !== null) {
         const now = this.deps.now()
         const entry: MemoryEntry = {
           id: existing.id,
@@ -476,15 +476,45 @@ export class BuiltinMarkdownDriver implements MemoryBackendDriver {
         const text = formatEntry(entry)
         await this.prepare(layer)
         await writeFileAtomic(file, text)
-        await this.writeIndex(layer, [...entries.filter((other) => other.id !== entry.id), entry])
+        try {
+          await this.writeIndex(layer, [...entries.filter((other) => other.id !== entry.id), entry])
+        } catch (error) {
+          try {
+            await writeFileAtomic(file, before)
+            // Without a creation date, readEntryWithRaw uses the file's mtime.
+            if (parseEntry(entry.id, before).created === null) {
+              await utimes(file, new Date(), existing.createdAt / 1000)
+            }
+          } catch (rollback) {
+            this.deps.log('warn', `Could not restore ${file}: ${(rollback as Error).message}`)
+          }
+          throw error
+        }
         return { entry, existing: true, before, after: text }
       }
       const taken = await this.occupiedIds(layer)
       for (const other of entries) taken.add(other.id)
       const { entry, text } = await this.createEntryFile(layer, draft, source, taken)
-      await this.writeIndex(layer, [...entries, entry])
+      await this.indexNewEntry(layer, entries, entry)
       return { entry, existing: false, before: null, after: text }
     })
+  }
+
+  private async indexNewEntry(
+    layer: BuiltinLayer,
+    entries: readonly MemoryEntry[],
+    entry: MemoryEntry,
+  ): Promise<void> {
+    try {
+      await this.writeIndex(layer, [...entries, entry])
+    } catch (error) {
+      // readLayer lists files directly, so a retry would duplicate even an unindexed entry.
+      const file = path.join(layer.dir, `${entry.id}.md`)
+      await this.unlinkEntry(file).catch((left: unknown) => {
+        this.deps.log('warn', `Could not remove ${file}: ${(left as Error).message}`)
+      })
+      throw error
+    }
   }
 
   private unlinkEntry(file: string): Promise<void> {
@@ -557,7 +587,7 @@ export class BuiltinMarkdownDriver implements MemoryBackendDriver {
         createdAt: timestamps?.createdAt,
         updatedAt: timestamps?.updatedAt,
       })
-      await this.writeIndex(layer, [...entries, entry])
+      await this.indexNewEntry(layer, entries, entry)
       return entry
     })
   }
