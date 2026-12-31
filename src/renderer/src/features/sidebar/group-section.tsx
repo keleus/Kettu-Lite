@@ -96,6 +96,7 @@ export function GroupSection<T extends GroupItem>({
   group,
   items,
   collapseKey,
+  rowHost,
   open,
   away,
   busy = false,
@@ -133,6 +134,7 @@ export function GroupSection<T extends GroupItem>({
   group: { id: string; name: string }
   items: readonly T[]
   collapseKey: string
+  rowHost?: string
   open: boolean
   /** No computer that keeps the group can be reached. */
   away: boolean
@@ -350,6 +352,8 @@ export function GroupSection<T extends GroupItem>({
   return (
     <section
       className="kettu-pg-section"
+      data-row-host={rowHost}
+      data-away={(rowHost && away) || undefined}
       data-pg-group-id={allowGroupDrag ? group.id : undefined}
       data-dragging={allowGroupDrag && isDraggingGroup ? true : undefined}
       data-drop={allowGroupDrag ? groupDropPos || undefined : undefined}

@@ -120,6 +120,7 @@ export function SessionRows({
 }
 
 export function ProjectStatusRows({
+  warm,
   scope,
   rows,
   limit,
@@ -127,9 +128,13 @@ export function ProjectStatusRows({
   scope: string
   rows: readonly SidebarRow[]
   limit: Limit
+  warm: ReadonlySet<string>
 }) {
   const order = useViewStore((s) => s.sidebarStatusGroups)
-  const groups = useMemo(() => Map.groupBy(rows, (row) => rowGroup(row, order)), [rows, order])
+  const groups = useMemo(
+    () => Map.groupBy(rows, (row) => rowGroup(row, order, warm)),
+    [rows, order, warm],
+  )
   const visible = useMemo(() => new Set(limit.visible), [limit.visible])
   return order.map((status) => {
     const members = groups.get(status)

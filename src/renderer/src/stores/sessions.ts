@@ -21,6 +21,7 @@ import {
   orderHostSidebarItems,
   summarizeProjectActivity,
   type HostSidebarEntry,
+  type OrderHostSidebarItemsParams,
   type ProjectSortMode,
 } from '@shared/project-sort'
 import { harnessOf, type HarnessId } from '@shared/thread'
@@ -3770,7 +3771,7 @@ export type SidebarTabStop = { kind: 'session'; id: string } | { kind: 'group'; 
  * Orders a host's unpinned No project group, named project groups, and projects according to
  * `mode`, using live session trees and workflow tasks when sorting by activity.
  */
-export function hostOrderedSidebarEntries(params: {
+interface HostSidebarOptions {
   mode: ProjectSortMode
   hostId: string | null
   projects: readonly Project[]
@@ -3783,7 +3784,13 @@ export function hostOrderedSidebarEntries(params: {
   tasks: Record<string, TaskSummary>
   shownBotIds?: ReadonlySet<string>
   hasNoProjectDraft?: boolean
-}): HostSidebarEntry<Project>[] {
+}
+
+export function hostOrderedSidebarEntries(params: HostSidebarOptions): HostSidebarEntry<Project>[] {
+  return orderHostSidebarItems(hostSidebarItems(params))
+}
+
+export function hostSidebarItems(params: HostSidebarOptions): OrderHostSidebarItemsParams<Project> {
   const {
     mode,
     hostId,
@@ -3801,7 +3808,7 @@ export function hostOrderedSidebarEntries(params: {
   const unpinned = projects.filter((project) => project.pinnedAt == null)
   const scratchTree = !pinned ? sessionTree(byId, null, hostId) : []
   const includeNoProject = !pinned && (scratchTree.length > 0 || Boolean(hasNoProjectDraft))
-  return orderHostSidebarItems({
+  return {
     mode,
     projects: unpinned,
     groups,
@@ -3834,7 +3841,7 @@ export function hostOrderedSidebarEntries(params: {
               baselineActivityAt: scratchArchivedActivityAt(byId, hostId, noProjectLastActivityAt),
             })
         : undefined,
-  })
+  }
 }
 
 /**

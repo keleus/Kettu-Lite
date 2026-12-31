@@ -14,8 +14,9 @@ import { setAllGroupsCollapsed } from './sidebar-group-actions'
 
 const DAY = 86_400_000
 
-function background(summary: SessionSummary, states: Set<SessionState>) {
+function background(summary: SessionSummary, states: Set<SessionState>, warm: ReadonlySet<string>) {
   if (summary.archivedAt != null) return
+  if (warm.has(summary.id)) states.add('warm')
   const work = sessionBackgroundWorkState(summary)
   if (work === 'running' || summary.workPending) states.add('running')
   if (work === 'scheduled') states.add('scheduled')
@@ -29,35 +30,39 @@ function background(summary: SessionSummary, states: Set<SessionState>) {
     states.add('quota')
 }
 
-function nodeBackground(node: SessionNode, states: Set<SessionState>) {
-  background(node.summary, states)
-  for (const agent of node.subagents) background(agent, states)
-  for (const side of node.sides ?? []) background(side, states)
-  for (const child of node.children) nodeBackground(child, states)
+function nodeBackground(node: SessionNode, states: Set<SessionState>, warm: ReadonlySet<string>) {
+  background(node.summary, states, warm)
+  for (const agent of node.subagents) background(agent, states, warm)
+  for (const side of node.sides ?? []) background(side, states, warm)
+  for (const child of node.children) nodeBackground(child, states, warm)
 }
 
-function rowStates(row: SidebarRow): Set<SessionState> {
+function rowStates(row: SidebarRow, warm: ReadonlySet<string>): Set<SessionState> {
   const states = new Set<SessionState>()
   const flags = sidebarRowStatusFlags(row)
   if (flags.waiting) states.add('waiting')
   if (flags.running || flags.starting) states.add('running')
   if (flags.unread) states.add('unread')
-  if (row.kind === 'session') nodeBackground(row.node, states)
+  if (row.kind === 'session') nodeBackground(row.node, states, warm)
   else if (row.kind === 'task') {
     if (row.task.status === 'running' && !flags.waiting) states.add('running')
-    if (row.origin) nodeBackground(row.origin, states)
+    if (row.origin) nodeBackground(row.origin, states, warm)
   } else {
     for (const node of row.nodes) {
       if (sessionNodeStatusFlags(node).unread) states.add('unread')
-      nodeBackground(node, states)
+      nodeBackground(node, states, warm)
     }
   }
   return states
 }
 
 /** A row with several signals belongs to its first matching group. Idle is the fallback only. */
-export function rowGroup(row: SidebarRow, groups: readonly StatusGroup[]): StatusGroup {
-  const states = rowStates(row)
+export function rowGroup(
+  row: SidebarRow,
+  groups: readonly StatusGroup[],
+  warm: ReadonlySet<string>,
+): StatusGroup {
+  const states = rowStates(row, warm)
   if (!states.size) states.add('other')
   return groups.find((group) => group.states.some((state) => states.has(state)))!
 }
@@ -73,6 +78,8 @@ export function containsSession(row: SidebarRow, id: string): boolean {
     allTaskStepSessionIds(row.task).includes(id)
   )
 }
+
+export const FLAT_STATUS_SCOPE = 'flat'
 
 export function statusSectionKey(scope: string, status: StatusGroup): string {
   return `status:${status.id}:${scope}`
@@ -96,6 +103,7 @@ export function useRowLimit(
   drafted: ReadonlySet<string>,
   open: boolean,
   bypass: boolean,
+  warm: ReadonlySet<string>,
 ) {
   const days = useViewStore((s) => s.sidebarFoldDays)
   const all = useViewStore((s) => !!s.allRowsShown[scope])
@@ -106,9 +114,9 @@ export function useRowLimit(
       (row) =>
         !(row.kind === 'task' && isProjectPinned(row.task)) &&
         !rowInSight(row, null, drafted) &&
-        !rowStates(row).size,
+        !rowStates(row, warm).size,
     )
-  }, [rows, drafted, bypass])
+  }, [rows, drafted, bypass, warm])
   const recentCount = useClock((now) => {
     if (!days) return 0
     const cutoff = now - days * DAY

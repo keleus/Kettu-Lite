@@ -317,16 +317,7 @@ export interface OrderHostSidebarItemsParams<
 export function orderHostSidebarItems<TProject extends { path: string; groupId?: string | null }>(
   params: OrderHostSidebarItemsParams<TProject>,
 ): HostSidebarEntry<TProject>[] {
-  const {
-    mode,
-    projects,
-    groups,
-    includeNoProject,
-    noProjectKey,
-    groupKey,
-    projectActivity,
-    noProjectActivity,
-  } = params
+  const { mode, projects, groups, includeNoProject, noProjectKey, groupKey } = params
 
   if (mode === 'manual') {
     const out: HostSidebarEntry<TProject>[] = []
@@ -345,6 +336,24 @@ export function orderHostSidebarItems<TProject extends { path: string; groupId?:
     return out
   }
 
+  return scoreHostSidebarItems(params)
+    .sort(compareProjectActivity)
+    .map((item) => item.entry)
+}
+
+/** Keep the scores until all displayed computers have contributed their entries in Flat. */
+export function scoreHostSidebarItems<TProject extends { path: string; groupId?: string | null }>(
+  params: OrderHostSidebarItemsParams<TProject>,
+) {
+  const {
+    projects,
+    groups,
+    includeNoProject,
+    noProjectKey,
+    groupKey,
+    projectActivity,
+    noProjectActivity,
+  } = params
   const scored: Array<ScoredProjectEntry & { entry: HostSidebarEntry<TProject> }> = []
   let manualIndex = 0
 
@@ -400,8 +409,7 @@ export function orderHostSidebarItems<TProject extends { path: string; groupId?:
     }
   }
 
-  scored.sort(compareProjectActivity)
-  return scored.map((item) => item.entry)
+  return scored
 }
 
 /**

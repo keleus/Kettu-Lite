@@ -522,6 +522,8 @@ interface ViewStore {
    * then. It is this window's, since each computer connects to hosts of its own.
    */
   hostOrder: string[]
+  /** Cross-computer placement of ungrouped projects and named groups in Flat. */
+  flatProjectOrder: string[]
   /**
    * The order the user dragged each host's Bots into, by the host's id or `THIS_COMPUTER`; kept on
    * this device, like the hosts' order.
@@ -620,6 +622,7 @@ interface Persisted {
   activeProjectsOnly?: boolean
   hostFilter?: string | null
   hostOrder?: string[]
+  flatProjectOrder?: string[]
   botOrder?: Record<string, string[]>
   globalBotOrder?: string[]
   globalBotGroupOrder?: string[]
@@ -710,6 +713,9 @@ export const useViewStore = create<ViewStore>()(() => ({
   hostFilter: readHostFilter(saved.hostFilter),
   hostOrder: Array.isArray(saved.hostOrder)
     ? saved.hostOrder.filter((id): id is string => typeof id === 'string')
+    : [],
+  flatProjectOrder: Array.isArray(saved.flatProjectOrder)
+    ? [...new Set(saved.flatProjectOrder.filter((key): key is string => typeof key === 'string'))]
     : [],
   botOrder: savedBotOrder(saved.botOrder),
   globalBotOrder: Array.isArray(saved.globalBotOrder)
@@ -1050,6 +1056,7 @@ function serializePersistedView(state: ViewStore): string {
     activeProjectsOnly: state.activeProjectsOnly,
     hostFilter: state.hostFilter,
     hostOrder: state.hostOrder,
+    flatProjectOrder: state.flatProjectOrder,
     botOrder: state.botOrder,
     globalBotOrder: state.globalBotOrder,
     globalBotGroupOrder: state.globalBotGroupOrder,
@@ -1118,6 +1125,7 @@ useViewStore.subscribe((state, previous) => {
     state.activeProjectsOnly === previous.activeProjectsOnly &&
     state.hostFilter === previous.hostFilter &&
     state.hostOrder === previous.hostOrder &&
+    state.flatProjectOrder === previous.flatProjectOrder &&
     state.botOrder === previous.botOrder &&
     state.globalBotOrder === previous.globalBotOrder &&
     state.globalBotGroupOrder === previous.globalBotGroupOrder &&

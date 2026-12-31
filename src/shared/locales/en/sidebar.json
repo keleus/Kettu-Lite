@@ -1048,6 +1048,7 @@
       "waiting": "Needs you",
       "running": "Running",
       "unread": "Unread",
+      "warm": "Unexpired context",
       "scheduled": "Waiting for a schedule",
       "quota": "Waiting for quota to resume",
       "other": "Remaining sessions"

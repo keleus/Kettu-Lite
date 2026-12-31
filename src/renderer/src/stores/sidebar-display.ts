@@ -17,6 +17,7 @@ export const SESSION_STATES = [
   'waiting',
   'running',
   'unread',
+  'warm',
   'scheduled',
   'quota',
   'other',
@@ -32,7 +33,7 @@ export interface StatusGroup {
 }
 
 export const DEFAULT_STATUS_GROUPS: StatusGroup[] = [
-  { id: 'active', states: ['waiting', 'running', 'unread'] },
+  { id: 'active', states: ['waiting', 'running', 'unread', 'warm'] },
   { id: 'deferred', states: ['scheduled', 'quota'] },
   { id: 'other', states: ['other'] },
 ]
@@ -42,6 +43,7 @@ export function readStatusGroups(value: unknown): StatusGroup[] {
     return DEFAULT_STATUS_GROUPS
   }
   const ids = new Set<string>()
+  const customIds = SESSION_STATES.map((_, i) => `group-${i + 1}`)
   const remaining = new Set<string>(SESSION_STATES)
   const groups: StatusGroup[] = []
   for (const item of value) {
@@ -50,7 +52,7 @@ export function readStatusGroups(value: unknown): StatusGroup[] {
     if (
       typeof id !== 'string' ||
       ids.has(id) ||
-      (!DEFAULT_GROUP_IDS.some((key) => key === id) && (!/^group-[1-6]$/.test(id) || !name)) ||
+      (!DEFAULT_GROUP_IDS.some((key) => key === id) && (!customIds.includes(id) || !name)) ||
       !Array.isArray(item.states) ||
       !item.states.length ||
       !item.states.every((key: string) => remaining.delete(key))
@@ -58,6 +60,14 @@ export function readStatusGroups(value: unknown): StatusGroup[] {
       return DEFAULT_STATUS_GROUPS
     ids.add(id)
     groups.push({ id, name: name || undefined, states: item.states })
+  }
+  // Earlier layouts had no cache state. Keep their names, order and assignments.
+  if (remaining.size === 1 && remaining.has('warm')) {
+    const target =
+      groups.find((group) => group.id === 'active') ??
+      groups.find((group) => group.states.includes('running'))!
+    target.states = [...target.states, 'warm']
+    return groups
   }
   return remaining.size ? DEFAULT_STATUS_GROUPS : groups
 }

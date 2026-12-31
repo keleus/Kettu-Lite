@@ -7,7 +7,7 @@ interface ActiveOrder {
   rows: SidebarRow[]
   sortMode: SessionSortMode
   customOrder: readonly string[] | undefined
-  away: boolean
+  away: boolean | ((row: SidebarRow) => boolean)
   result: SidebarRow[]
   snapshot: ActiveSessionOrderSnapshot | null
 }
@@ -22,7 +22,7 @@ export function useStableActiveRows(
   enabled: boolean,
   sortMode: SessionSortMode,
   customOrder: readonly string[] | undefined,
-  away: boolean,
+  away: boolean | ((row: SidebarRow) => boolean),
 ): SidebarRow[] {
   const order = (previous: ActiveSessionOrderSnapshot | null): ActiveOrder => {
     const next = orderSidebarRowsActiveFirst(rows, { enabled: true, away, previous })

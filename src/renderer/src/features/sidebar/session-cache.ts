@@ -1,7 +1,9 @@
+import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { isActivelyRunning, type SessionSummary } from '@shared/agent-host'
 import { expiryOf, knownExpiry, type CachePhase, type KnownExpiry } from '@shared/prompt-cache'
-import { useCachePhase } from '@renderer/features/prompt-cache/cache-phase'
+import { useCachePhase, useNextCacheExpiry } from '@renderer/features/prompt-cache/cache-phase'
 import { agentsOn, useAgentsStore } from '@renderer/stores/agents'
 import { hostOfSession } from '@renderer/stores/sessions'
 
@@ -37,4 +39,38 @@ export function useGoneLabel(cache: SessionCache): string | null {
   if (cache?.state === 'none') return t('indicator.noCache')
   if (cache?.state !== 'expired') return null
   return t(cache.cache.estimate ? 'indicator.cacheLikelyExpired' : 'indicator.cacheExpired')
+}
+
+const EMPTY_WARM: ReadonlySet<string> = new Set()
+
+/** Use the same reported or estimated lifetime as the sidebar's cache indicator. */
+export function useWarmSessions(
+  summaries: readonly SessionSummary[],
+  sideChats?: readonly SessionSummary[],
+): ReadonlySet<string> {
+  const candidates = useMemo(
+    () =>
+      (sideChats?.length ? [...summaries, ...sideChats] : summaries).filter(
+        (s) => s.cache && s.archivedAt == null && s.origin !== 'subagent',
+      ),
+    [summaries, sideChats],
+  )
+  const expiries = useAgentsStore(
+    useShallow((agents) =>
+      candidates.map((summary) => {
+        const { agentId, cache, model } = summary
+        const account = agentsOn(agents, hostOfSession(summary)).byId[agentId]?.account ?? null
+        return expiryOf(agentId, cache, model, account)?.expiresAt ?? 0
+      }),
+    ),
+  )
+  const next = useNextCacheExpiry(expiries)
+  return useMemo(() => {
+    if (next === null) return EMPTY_WARM
+    const ids = new Set<string>()
+    for (const [i, at] of expiries.entries()) {
+      if (at >= next) ids.add(candidates[i]!.id)
+    }
+    return ids
+  }, [candidates, expiries, next])
 }

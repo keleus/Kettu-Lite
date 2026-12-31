@@ -345,7 +345,7 @@ export function orderSidebarRowsActiveFirst<TRow extends SidebarViewRow>(
   rows: readonly TRow[],
   options?: {
     enabled?: boolean
-    away?: boolean
+    away?: boolean | ((row: TRow) => boolean)
     previous?: ActiveSessionOrderSnapshot | null
   },
 ): { rows: TRow[]; snapshot: ActiveSessionOrderSnapshot | null } {
@@ -371,7 +371,7 @@ export function orderSidebarRowsActiveFirst<TRow extends SidebarViewRow>(
       projectPinned.push(row)
       continue
     }
-    const tier = activeSessionTier(row, { away })
+    const tier = activeSessionTier(row, { away: typeof away === 'function' ? away(row) : away })
     if (tier === 3) {
       inactive.push(row)
     } else {

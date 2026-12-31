@@ -31,7 +31,8 @@ import { HostStateText } from './host-groups'
 import { useHostLabel } from './host-label'
 import { locateCurrentSession, useActiveSessionLocateState } from './reveal-session'
 import { hostGroup } from '@renderer/stores/sessions'
-import { statusSectionKey } from './row-limit'
+import { useSettingsStore } from '@renderer/stores/settings'
+import { FLAT_STATUS_SCOPE, statusSectionKey } from './row-limit'
 import { setAllGroupsCollapsed } from './sidebar-group-actions'
 import {
   HeadingDisplayMenus,
@@ -84,8 +85,13 @@ export function HeadingViewMenuItems({
   const { t } = useTranslation('sidebar')
   const statusFirst = useViewStore((s) => s.sidebarGrouping.startsWith('status'))
   const order = useViewStore((s) => s.sidebarStatusGroups)
+  const flat = useSettingsStore((s) => s.settings.appearance.sidebarArrangement === 'flat')
   const keys = statusFirst
-    ? sort.hosts.flatMap((host) => order.map((status) => statusSectionKey(hostGroup(host), status)))
+    ? flat && sort.hosts.length > 1
+      ? order.map((status) => statusSectionKey(FLAT_STATUS_SCOPE, status))
+      : sort.hosts.flatMap((host) =>
+          order.map((status) => statusSectionKey(hostGroup(host), status)),
+        )
     : collapse.keys
   const anyOpen = useViewStore((s) =>
     statusFirst ? keys.some((key) => !s.collapsedProjects[key]) : collapse.anyOpen,

@@ -23,14 +23,15 @@ let cachedNow = Date.now()
  * change of its clock.
  */
 export function subscribeCachePhase(
-  expiresAt: number,
+  expiresAt: number | ((now: number) => number | null),
   ending: number,
   changed: () => void,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const arm = () => {
     clearTimeout(timer)
-    const wait = nextPhaseIn(expiresAt, ending, cachedNow)
+    const deadline = typeof expiresAt === 'function' ? expiresAt(cachedNow) : expiresAt
+    const wait = deadline === null ? null : nextPhaseIn(deadline, ending, cachedNow)
     timer = wait === null ? undefined : setTimeout(onTimer, Math.min(wait, MAX_DELAY))
   }
   const tick = (now: number) => {
@@ -47,6 +48,26 @@ export function subscribeCachePhase(
     clearTimeout(timer)
     stopClock()
   }
+}
+
+/** One timer for a list, including sessions whose rows are folded or not mounted. */
+export function useNextCacheExpiry(expiries: readonly number[]): number | null {
+  const next = useCallback(
+    (now: number) => {
+      let earliest: number | null = null
+      for (const at of expiries) {
+        if (at > now && (earliest === null || at < earliest)) earliest = at
+      }
+      return earliest
+    },
+    [expiries],
+  )
+  const subscribe = useCallback(
+    (changed: () => void) => (expiries.length ? subscribeCachePhase(next, 0, changed) : () => {}),
+    [expiries, next],
+  )
+  const read = () => next(cachedNow)
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 /**

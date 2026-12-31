@@ -24,23 +24,14 @@
 .kettu-side-list [data-same-host] [data-same-host]::before {
   display: none;
 }
-.kettu-side-list .kettu-flat-host + .kettu-flat-host[data-same-host]::before {
-  top: -3px;
-}
 @media (hover: none), (pointer: coarse) {
   .kettu-side-list [data-same-host]::before {
     display: none;
   }
 }
-/* Flat: other computers' projects follow this computer's, offline ones last and faded. */
-.kettu-flat-host {
-  display: flex;
-  flex-direction: column;
-}
-.kettu-flat-host + .kettu-flat-host {
-  margin-top: var(--kettu-side-row-gap);
-}
-.kettu-flat-host[data-away] {
+/* Flat rows keep their own computer's connection state after sorting. */
+.kettu-ordered-entry[data-away],
+.kettu-pg-section[data-row-host][data-away] {
   opacity: 0.55;
 }
 /* Flat: a project whose name another computer's project shares names its computer, faint. */

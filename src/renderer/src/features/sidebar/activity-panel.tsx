@@ -89,7 +89,6 @@ import {
 import { ActivityView } from './activity-view'
 import {
   AutoFollowActiveSession,
-  FlatHostProjects,
   HostSection,
   ProjectGroup,
   ProjectList,
@@ -523,7 +522,6 @@ export function ActivityPanel() {
   const showPinnedView = pinnedModel.count > 0 || pinnedModel.showDropSlot
 
   // Projects header count, collapse-all scope, and folded signals.
-  const projectSort = useViewStore((s) => s.projectSort)
   const [projectsViewOpen, setProjectsViewOpen] = useState(false)
   const toggleBots = () => {
     if (flat) toggleGlobalBotsGroup()
@@ -1117,20 +1115,18 @@ export function ActivityPanel() {
                           {!hasProjectsViewMatches && (
                             <span className="ui-as-side__empty">{t('view.noMatches')}</span>
                           )}
-                          {flatHosts.map((h) => (
-                            <FlatHostProjects
-                              key={h ?? THIS_COMPUTER}
-                              hostId={h}
-                              projects={visibleProjects}
-                              nameHints={nameHints}
-                              shownBotIds={shownBotIds}
-                              statusMatches={statusMatches}
-                              onImport={importSessions}
-                              onArchive={archiveProject}
-                              onRemove={removeProject}
-                              onCreateGroup={createGroup}
-                            />
-                          ))}
+                          <ProjectList
+                            flatHosts={flatHosts}
+                            awayHosts={away}
+                            projects={visibleProjects}
+                            nameHints={nameHints}
+                            shownBotIds={shownBotIds}
+                            statusMatches={statusMatches}
+                            onImport={importSessions}
+                            onArchive={archiveProject}
+                            onRemove={removeProject}
+                            onCreateGroup={createGroup}
+                          />
                         </>
                       ) : (
                         <>
@@ -1149,8 +1145,6 @@ export function ActivityPanel() {
                           <div data-row-host={hostGroup(singleHostId)}>
                             <ProjectList
                               projects={singleHostProjects}
-                              noProjectPinned={singleNoProjPinned}
-                              projectSort={projectSort}
                               nameHints={nameHints}
                               shownBotIds={shownBotIds}
                               statusMatches={statusMatches}

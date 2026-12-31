@@ -132,10 +132,10 @@ function markRail(container: HTMLElement, hostKey: string | null, scope?: Elemen
   for (const el of root.querySelectorAll(`[data-row-host="${CSS.escape(hostKey)}"]`)) {
     el.setAttribute('data-same-host', '')
   }
-  // Pinned sessions and tasks sit together whatever their computer, so each is looked up.
+  // Pinned and status-only rows sit together whatever their computer, so each is looked up.
   const sessions = useSessionsStore.getState().byId
   const tasks = useTasksStore.getState().summaries
-  for (const el of root.querySelectorAll('[data-pinned-rows] > *')) {
+  for (const el of root.querySelectorAll('[data-pinned-rows] > *, [data-status-rows] > *')) {
     const row = el.querySelector('[data-task-id], [data-session-id]')
     if (!row) continue
     const taskId = row.getAttribute('data-task-id')

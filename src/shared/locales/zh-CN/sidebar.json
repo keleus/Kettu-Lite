@@ -936,6 +936,7 @@
       "waiting": "等你处理",
       "running": "运行中",
       "unread": "未读",
+      "warm": "上下文未过期",
       "scheduled": "等待定时执行",
       "quota": "等待限额恢复后自动继续",
       "other": "其余会话"
